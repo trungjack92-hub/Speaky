@@ -223,13 +223,39 @@ def get_lesson(key: str):
     if not r: raise HTTPException(404,'Lesson not found')
     return {'kind':r[0],'title':r[1],'data':json.loads(r[2])}
 
-@app.get('/api/history/{key}/audio')
-def lesson_audio(key: str):
+@app.api_route('/api/history/{key}/audio', methods=['GET', 'HEAD'])
+def lesson_audio(key: str, request: Request):
     with db() as conn:
         r=conn.execute('SELECT audio,title FROM lessons WHERE id=?',(key,)).fetchone()
-    if not r or r[0] is None: raise HTTPException(404,'Audio not found')
-    import mimetypes
-    return Response(r[0],media_type=mimetypes.guess_type(r[1])[0] or 'application/octet-stream')
+    if not r or not r[0]: raise HTTPException(404,'Audio not found')
+    audio, title = r
+    size = len(audio)
+    mime = {'.mp3':'audio/mpeg', '.mpga':'audio/mpeg', '.mpeg':'audio/mpeg',
+            '.wav':'audio/wav', '.m4a':'audio/mp4', '.mp4':'video/mp4',
+            '.ogg':'audio/ogg', '.webm':'audio/webm'}.get(Path(title or '').suffix.lower(), 'application/octet-stream')
+    headers = {'Accept-Ranges':'bytes', 'Cache-Control':'no-store'}
+    start, end, status = 0, size-1, 200
+    value = request.headers.get('range') if request.method == 'GET' else None
+    if value:
+        import re
+        match = re.fullmatch(r'bytes=(\d*)-(\d*)', value.strip())
+        try:
+            if not match or not any(match.groups()): raise ValueError()
+            first, last = match.groups()
+            if first:
+                start = int(first)
+                end = min(int(last), size-1) if last else size-1
+            else:
+                count = int(last)
+                if count <= 0: raise ValueError()
+                start = max(0, size-count)
+            if start >= size or end < start: raise ValueError()
+        except ValueError:
+            return Response(status_code=416, headers={**headers, 'Content-Range':f'bytes */{size}'})
+        status = 206
+        headers['Content-Range'] = f'bytes {start}-{end}/{size}'
+    headers['Content-Length'] = str(end-start+1)
+    return Response(b'' if request.method == 'HEAD' else audio[start:end+1], status_code=status, media_type=mime, headers=headers)
 
 @app.delete('/api/history/{key}')
 def delete_lesson(key: str):
