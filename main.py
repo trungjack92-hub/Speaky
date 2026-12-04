@@ -509,7 +509,7 @@ def youtube_lesson(req: YouTubeRequest):
         return payload
     except HTTPException: raise
     except APIStatusError as e:
-        raise HTTPException(502,f'OpenAI API error ({e.status_code}). Check Luna model access and billing.') from None
+        raise HTTPException(502,f'OpenAI API error ({e.status_code}). Code: {e.code}; Parameter: {e.param}; Type: {e.type}') from None
     except (requests.RequestException,ValueError,KeyError,IndexError,TypeError,AttributeError):
         raise HTTPException(502,'Caption or analysis request failed or returned invalid data') from None
 
