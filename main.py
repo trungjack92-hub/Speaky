@@ -245,7 +245,7 @@ def everyday(request: Request, req: EverydayRequest):
         'more': 'Return object with troll (exactly 6 new sentence items). Do not repeat any previous examples. Use varied playful angles, friendly only, no insults or jokes about appearance, ethnicity or religion. For sad situations use gentle supportive humour.'
     }
     try:
-        r = generate(request, model='gpt-6.2-sol', instructions=common+prompts[req.mode], input=json.dumps({'text':req.text,'previous':req.previous},ensure_ascii=False),max_output_tokens=6500)
+        r = generate(request, model='gpt-6.2-sol', instructions=common+prompts[req.mode], input="Analyse these English captions and return a JSON object: " + json.dumps({'text':req.text,'previous':req.previous},ensure_ascii=False),max_output_tokens=6500)
         data=json.loads(r.output_text.strip().removeprefix('```json').removeprefix('```').removesuffix('```').strip())
         if not isinstance(data,dict): raise ValueError()
         if req.mode != 'more':
@@ -384,7 +384,7 @@ def grammar_generate(request: Request, req: GrammarRequest):
     else:
         instruction+='Create exactly one exercise of the requested kind, based on the pattern and saved vocabulary if relevant. Return object with pattern, question, explanation, example strings, options array of four distinct complete answer strings, answer string exactly matching one option. Only one option may be correct. For Correction ask which corrected sentence is right; for Transformation ask which rewrite preserves meaning; for Fill in the blanks provide a gap.'
     try:
-        r=generate(request, model='gpt-6.2-sol',instructions=instruction,input=json.dumps({'request':req.model_dump(),'vocabulary':words},ensure_ascii=False),max_output_tokens=2000)
+        r=generate(request, model='gpt-6.2-sol',instructions=instruction,input="Analyse these English captions and return a JSON object: " + json.dumps({'request':req.model_dump(),'vocabulary':words},ensure_ascii=False),max_output_tokens=2000)
         d=json.loads(r.output_text.strip().removeprefix('```json').removeprefix('```').removesuffix('```').strip())
         if req.kind=='Free writing':
             if not isinstance(d.get('correct'),bool) or not all(isinstance(d.get(k),str) for k in ('feedback','improved','explanation')): raise ValueError()
@@ -412,7 +412,7 @@ def conversation(request: Request, req: ConversationRequest):
     if req.answer:
         instruction += " Also return improved, praise, explanation, independent, meaning, structure (object with answer, reason, detail strings), expressions (array of objects with text, meaning, example). Improved preserves learner meaning and only fixes real errors or awkwardness. Independent is your own distinct viewpoint, not a rewrite. Structure identifies actual learner answer/reason/detail, noting missing parts without inventing them. Question continues conversation naturally. Also return independent_meaning (translation or explanation in requested language), answer_level (integer 1-4, or 0 when a short social reply does not need argument structure), development (object with answer, reason, detail, complete, meaning strings). Level 1 is answer only, 2 answer and reason, 3 answer reason and concrete detail, 4 additionally develops a comparison or counterpoint. Development provides English suggestions for each component and a coherent complete Level 3 example preserving the learner viewpoint, with hypothetical examples clearly marked as such; never present invented personal details as facts. For level 0 use empty development strings. Keep improved separate from development and independent. Angles should offer specific actionable ideas, not generic labels."
     try:
-        r=generate(request, model='gpt-6.2-sol',instructions=instruction,input=json.dumps(req.model_dump(exclude={'history_id'}),ensure_ascii=False),max_output_tokens=3000)
+        r=generate(request, model='gpt-6.2-sol',instructions=instruction,input="Analyse these English captions and return a JSON object: " + json.dumps(req.model_dump(exclude={'history_id'}),ensure_ascii=False),max_output_tokens=3000)
         d=json.loads(r.output_text.strip().removeprefix('```json').removeprefix('```').removesuffix('```').strip())
         if not isinstance(d.get('question'),str) or not isinstance(d.get('angles'),list) or not all(isinstance(a,dict) and isinstance(a.get('title'),str) and isinstance(a.get('hint'),str) for a in d['angles']): raise ValueError()
         if req.answer and (not all(isinstance(d.get(k),str) for k in ('improved','praise','explanation','independent','meaning')) or not isinstance(d.get('structure'),dict) or not isinstance(d.get('expressions'),list)): raise ValueError()
@@ -488,7 +488,7 @@ def youtube_lesson(req: YouTubeRequest):
                 raise HTTPException(422,'Choose a shorter video (up to 10 minutes of captions)')
             with db() as conn:
                 conn.execute('INSERT OR REPLACE INTO youtube_caption_cache VALUES (?,?)',(vid,json.dumps(segs,ensure_ascii=False)))
-        result=OpenAI(timeout=150,max_retries=0).responses.create(model=model,instructions=prompt,input=json.dumps([{'id':x['id'],'text':x['text']} for x in segs],ensure_ascii=False),reasoning={'effort':'low'},max_output_tokens=14000,text={'format':{'type':'json_object'}})
+        result=OpenAI(timeout=150,max_retries=0).responses.create(model=model,instructions=prompt,input="Analyse these English captions and return a JSON object: " + json.dumps([{'id':x['id'],'text':x['text']} for x in segs],ensure_ascii=False),reasoning={'effort':'low'},max_output_tokens=14000,text={'format':{'type':'json_object'}})
         usage=getattr(result,'usage',None)
         counts=[getattr(usage,k,None) for k in ('input_tokens','output_tokens','total_tokens')]
         with db() as conn:
