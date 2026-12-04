@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+
+.env
+.env.*
+.venv/
+__pycache__/
+*.db
+*.db-*
+*.sqlite*
+*.mp3
+*.wav
+*.m4a
+.DS_Store
