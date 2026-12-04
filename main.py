@@ -13,7 +13,85 @@ from openai import OpenAI, APIStatusError
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / '.env')
-app = FastAPI(title='Speaky')
+import hashlib
+import hmac
+import secrets
+import threading
+from collections import deque
+from fastapi import Request
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+
+CLOUD = bool(os.getenv('RAILWAY_ENVIRONMENT_ID') or os.getenv('RAILWAY_PROJECT_ID') or os.getenv('RAILWAY_VOLUME_MOUNT_PATH'))
+AUTH = CLOUD or bool(os.getenv('SPEAKY_PASSWORD'))
+DATA_DIR = Path(os.getenv('RAILWAY_VOLUME_MOUNT_PATH', '/data') if CLOUD else ROOT)
+USER = os.getenv('SPEAKY_USERNAME', 'speaky')
+PASSWORD = os.getenv('SPEAKY_PASSWORD', '')
+SECRET = os.getenv('SPEAKY_SESSION_SECRET', '')
+READY = len(PASSWORD) >= 16 and len(SECRET) >= 32
+COOKIE = 'speaky_session'
+TTL = 7 * 86400
+attempts = deque()
+lock = threading.Lock()
+app = FastAPI(title='Speaky', docs_url=None, redoc_url=None, openapi_url=None)
+
+def signature(value):
+    return hmac.new(SECRET.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+def valid_session(token):
+    try:
+        expiry, nonce, sig = token.split('.')
+        return int(expiry) > time.time() and hmac.compare_digest(sig, signature(expiry+'.'+nonce))
+    except (ValueError, AttributeError):
+        return False
+
+def login_page(error=False):
+    return HTMLResponse("""<!doctype html><html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Speaky Login</title><style>body{font:16px system-ui;background:#eef3f8;color:#17374a;display:grid;place-items:center;min-height:95vh;margin:0}form{background:white;padding:32px;border-radius:18px;width:min(320px,80vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid #b9cbd5;border-radius:8px;font:inherit}button{background:#197ba7;color:white;border:0}</style><form method='post' action='/login'><h1>Speaky</h1><p>Personal English Coach</p>""" + ('<p>Invalid credentials. Try again.</p>' if error else '') + """<label>Username<input name='username' autocomplete='username' required></label><label>Password<input name='password' type='password' autocomplete='current-password' required></label><button>Sign in</button></form></html>""", status_code=401 if error else 200, headers={'Cache-Control':'no-store'})
+
+@app.middleware('http')
+async def protect(request: Request, call_next):
+    if not AUTH:
+        return await call_next(request)
+    if not READY:
+        return JSONResponse({'detail':'Speaky authentication is not configured'}, status_code=503)
+    if request.method not in ('GET','HEAD','OPTIONS'):
+        origin = request.headers.get('origin')
+        if request.headers.get('sec-fetch-site') == 'cross-site' or (origin and origin not in ('https://'+request.headers.get('host',''), 'http://'+request.headers.get('host',''))):
+            return JSONResponse({'detail':'Invalid origin'}, status_code=403)
+    if request.url.path != '/login' and not valid_session(request.cookies.get(COOKIE,'')):
+        if request.url.path.startswith('/api/'):
+            return JSONResponse({'detail':'Login required'}, status_code=401)
+        return RedirectResponse('/login', status_code=303)
+    response = await call_next(request)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+@app.get('/login')
+def login_get():
+    return login_page() if AUTH else RedirectResponse('/', status_code=303)
+
+@app.post('/login')
+def login_post(username: str = Form(...), password: str = Form(...)):
+    if not AUTH:
+        return RedirectResponse('/', status_code=303)
+    with lock:
+        now = time.monotonic()
+        while attempts and attempts[0] < now-300: attempts.popleft()
+        if len(attempts) >= 10:
+            return HTMLResponse('Too many attempts. Try again in five minutes.', status_code=429)
+        attempts.append(now)
+    if not (hmac.compare_digest(username.encode(), USER.encode()) & hmac.compare_digest(password.encode(), PASSWORD.encode())):
+        return login_page(True)
+    value = str(int(time.time())+TTL)+'.'+secrets.token_hex(24)
+    response = RedirectResponse('/', status_code=303)
+    response.set_cookie(COOKIE, value+'.'+signature(value), max_age=TTL, httponly=True, secure=CLOUD, samesite='strict')
+    return response
+
+@app.post('/logout')
+def logout():
+    response = RedirectResponse('/login' if AUTH else '/', status_code=303)
+    response.delete_cookie(COOKIE, secure=CLOUD, httponly=True, samesite='strict')
+    return response
+
 
 @app.post('/api/analyse')
 def analyse(file: UploadFile = File(...), lang: str = Form('vi'), accent: str = Form('Australian English'), audio_mode: str = Form('standard')):
@@ -70,7 +148,7 @@ class Word(BaseModel):
     related: list[str] = Field(default_factory=list)
 
 def db():
-    conn = sqlite3.connect(ROOT / 'vocabulary.db')
+    conn = sqlite3.connect(DATA_DIR / 'vocabulary.db', timeout=15)
     conn.execute('CREATE TABLE IF NOT EXISTS words (phrase TEXT PRIMARY KEY COLLATE NOCASE, data TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS lessons (id TEXT PRIMARY KEY, kind TEXT, title TEXT, created REAL, data TEXT, audio BLOB)')
     conn.execute('CREATE TABLE IF NOT EXISTS reviews (phrase TEXT PRIMARY KEY COLLATE NOCASE, due REAL, rating TEXT)')
