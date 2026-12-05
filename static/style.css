@@ -123,3 +123,20 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-compare>div{min-width:0;overflow-wrap:anywhere}
 @media(max-width:760px){.say-page .say-fix{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:360px){.say-page .say-compare{grid-template-columns:minmax(0,1fr)}}
+
+/* V5.3.10 — Compact learning flow */
+.say-page .say-column>.say-summary{background:#fff;padding:16px;display:flex;flex-direction:column;gap:12px}
+.say-page .say-summary>.say-card{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0;min-width:0}
+.say-page .say-summary>.say-original{display:flex;flex-direction:column;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--say-line)}
+.say-page .say-summary>.say-best{background:transparent}
+.say-page .say-summary h3{margin:0 0 4px;font-size:16px}
+.say-page .say-summary .say-best h3{color:#29704f}
+.say-page .say-summary .say-best .everyday-sentence{padding:0;gap:8px}
+.say-page .say-fix{grid-template-columns:minmax(0,52fr) minmax(0,48fr);align-items:center;gap:12px;padding:10px 0}
+.say-page .say-compare{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);align-items:center;gap:8px}
+.say-page .say-compare-arrow{color:#8495a5;text-align:center;font-size:18px}
+.say-page .say-compare.say-no-error{grid-template-columns:minmax(0,1fr)}
+.say-page .say-fix:not(:first-child) .say-compare small{display:none}
+.say-page .say-details{padding:10px;gap:0}
+@media(max-width:760px){.say-page .say-fix{grid-template-columns:minmax(0,1fr)}.say-page .say-column>.say-summary{padding:12px}}
+@media(max-width:360px){.say-page .say-compare{grid-template-columns:minmax(0,1fr)}.say-page .say-compare-arrow{transform:rotate(90deg)}}
