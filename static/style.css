@@ -107,3 +107,11 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-alternatives .everyday-sentence::before{content:none}
 .say-page .say-alternatives .everyday-sentence+.everyday-sentence{border-top:1px solid var(--say-line)}
 @media(max-width:600px){.say-page .say-column>.say-card{padding:12px}.say-page .say-original p,.say-page .say-best .sentence-body strong{font-size:22px}.say-page .say-details,.say-page .say-fix-grid{grid-template-columns:1fr}.say-page .say-compare{grid-template-columns:1fr}}
+
+/* V5.3.8 — one correction per row */
+.say-page .say-fix-grid{grid-template-columns:minmax(0,1fr);gap:0}
+.say-page .say-fix{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:12px;padding:12px 0}
+.say-page .say-fix+.say-fix{border-top:1px solid var(--say-line)}
+.say-page .say-compare{grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.say-page .say-details{grid-template-columns:minmax(0,1fr);min-width:0}
+@media(max-width:600px){.say-page .say-fix{grid-template-columns:minmax(0,1fr);gap:10px}}
