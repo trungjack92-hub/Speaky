@@ -57,7 +57,7 @@ function showEveryday(restored=null){
  const entries=Array.isArray(d.breakdown)?d.breakdown:[];const changed=entries.filter(x=>x.literal&&String(x.literal).trim().toLowerCase()!==String(x.en||'').trim().toLowerCase());
  for(const x of (changed.length?changed:entries)){
  const c=el('div',null,'say-fix'), compare=el('div',null,'say-compare');
- if(x.literal&&String(x.literal).trim().toLowerCase()!==String(x.en||'').trim().toLowerCase()){const wrong=el('div');wrong.append(el('p',x.literal,x.type==='naturalness'?'say-original-phrase':'literal'));compare.append(wrong,el('span','↓','say-compare-arrow'))}else{compare.classList.add('say-no-error')}
+ if(x.literal&&String(x.literal).trim().toLowerCase()!==String(x.en||'').trim().toLowerCase()){const wrong=el('div');wrong.append(el('p',x.literal,x.type==='naturalness'?'say-original-phrase':'literal'));compare.append(wrong,el('span','→','say-compare-arrow'))}else{compare.classList.add('say-no-error')}
  const correct=el('div');correct.append(el('p',x.en||'','say-correct'));compare.append(correct);c.append(compare);
  if(x.why){const details=el('div',null,'say-details');const part=el('div');const explanation=el('p');for(const [i,t] of String(x.why).split('**').entries())explanation.append(i%2?el('strong',t):document.createTextNode(t));part.append(explanation);details.append(part);c.append(details)}fixes.append(c)}
  if(!entries.length)breakdown.hidden=true;
