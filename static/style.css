@@ -115,3 +115,11 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-compare{grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
 .say-page .say-details{grid-template-columns:minmax(0,1fr);min-width:0}
 @media(max-width:600px){.say-page .say-fix{grid-template-columns:minmax(0,1fr);gap:10px}}
+
+/* V5.3.9 — compact comparison */
+.say-page .say-fix{grid-template-columns:minmax(0,55fr) minmax(0,45fr);align-items:start}
+.say-page .say-compare{grid-template-columns:minmax(0,25fr) minmax(0,30fr);gap:12px;align-items:start}
+.say-page .say-compare.say-no-error{grid-template-columns:minmax(0,1fr)}
+.say-page .say-compare>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){.say-page .say-fix{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.say-page .say-compare{grid-template-columns:minmax(0,1fr)}}

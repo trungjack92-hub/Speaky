@@ -56,8 +56,8 @@ function showEveryday(restored=null){
  const entries=Array.isArray(d.breakdown)?d.breakdown:[];const changed=entries.filter(x=>x.literal&&String(x.literal).trim().toLowerCase()!==String(x.en||'').trim().toLowerCase());
  for(const x of (changed.length?changed:entries)){
  const c=el('div',null,'say-fix'), compare=el('div',null,'say-compare');
- if(x.literal&&String(x.literal).trim().toLowerCase()!==String(x.en||'').trim().toLowerCase()){const wrong=el('div');wrong.append(el('small','Incorrect'),el('p',x.literal,'literal'));compare.append(wrong)}
- const correct=el('div');correct.append(el('small','Natural English'),el('p',x.en||'','say-correct'));compare.append(correct);if(x.vi)compare.append(el('p',x.vi,'translation'));c.append(compare);
+ if(x.literal&&String(x.literal).trim().toLowerCase()!==String(x.en||'').trim().toLowerCase()){const wrong=el('div');wrong.append(el('small','Incorrect'),el('p',x.literal,'literal'));compare.append(wrong)}else{compare.classList.add('say-no-error')}
+ const correct=el('div');correct.append(el('small','Natural English'),el('p',x.en||'','say-correct'));compare.append(correct);c.append(compare);
  if(x.why){const details=el('div',null,'say-details');const part=el('div');part.append(el('small','Why'),el('p',x.why));details.append(part);c.append(details)}fixes.append(c)}
  if(!entries.length)breakdown.hidden=true;
  if(d.practice?.prompt&&d.practice?.answer){const practice=card(right,'Make it yours','say-practice');practice.append(el('p',d.practice.prompt));const field=el('textarea');field.rows=3;field.placeholder='Type your answer in English…';const check=el('button','Check my answer','primary'), reveal=el('button','Show answer'), feedback=el('div');practice.append(field,check,reveal,feedback);reveal.onclick=()=>{feedback.replaceChildren(el('strong',d.practice.answer))};check.onclick=async()=>{if(!field.value.trim())return;check.disabled=true;try{const r=await request('practice',JSON.stringify({exercise:d.practice.prompt,answer:field.value}));feedback.replaceChildren(sentence(r.feedback,'Practice'))}catch(e){feedback.textContent=e.message}finally{check.disabled=false}}}
