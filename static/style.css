@@ -140,3 +140,11 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-details{padding:10px;gap:0}
 @media(max-width:760px){.say-page .say-fix{grid-template-columns:minmax(0,1fr)}.say-page .say-column>.say-summary{padding:12px}}
 @media(max-width:360px){.say-page .say-compare{grid-template-columns:minmax(0,1fr)}.say-page .say-compare-arrow{transform:rotate(90deg)}}
+
+/* V5.3.11 — contextual learning */
+.say-page .say-fix{grid-template-columns:minmax(0,40fr) minmax(0,60fr);align-items:center}
+.say-page .say-compare{grid-template-columns:minmax(0,1fr);gap:4px;justify-items:start}
+.say-page .say-compare-arrow{transform:none;text-align:left;line-height:1}
+.say-page .say-fix .say-original-phrase{font-size:20px;font-weight:600;color:var(--say-muted)}
+.say-page .say-details strong{font-weight:600;color:var(--say-ink)}
+@media(max-width:760px){.say-page .say-fix{grid-template-columns:minmax(0,1fr)}}
