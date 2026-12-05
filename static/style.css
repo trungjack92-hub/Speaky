@@ -80,3 +80,30 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-best .sentence-body strong{font-size:24px}
 .say-page .say-action-icon{font-size:24px}
 @media(max-width:600px){.say-page .say-fix-grid{grid-template-columns:1fr}.say-page .say-original p,.say-page .say-best .sentence-body strong{font-size:22px}.say-page .say-card .sentence-body strong{overflow-wrap:anywhere}}
+
+/* V5.3.6 — shared Say it Right design system */
+.say-page{--say-ink:#203b56;--say-muted:#596b7c;--say-line:#dfe6ed;--say-soft:#f2f6fa;--say-accent:#39749c}
+.say-page .say-column>.say-card{padding:16px;border:1px solid var(--say-line);border-radius:12px;box-shadow:none}
+.say-page .say-column>.say-breakdown,.say-page .say-column>.say-alternatives{background:#fff}
+.say-page .say-card h3,.say-page .say-original h3{font-size:18px;font-weight:600;line-height:1.4;margin:0 0 10px;color:var(--say-ink)}
+.say-page .say-breakdown h3,.say-page .say-alternatives h3{display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--say-line)}
+.say-page .say-breakdown h3::before{content:'▤';color:var(--say-accent);font-size:20px}
+.say-page .say-alternatives h3::before{color:var(--say-accent);font-size:20px}
+.say-page .say-original p,.say-page .say-best .sentence-body strong{font-size:24px;font-weight:600;line-height:1.4;letter-spacing:normal}
+.say-page .say-fix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
+.say-page .say-fix{background:transparent;border:0;border-radius:0;padding:4px 0;margin:0;display:flex;flex-direction:column;gap:10px}
+.say-page .say-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.say-page .say-fix small{display:block;margin:0 0 4px;font-size:13px;font-weight:600;color:var(--say-muted)}
+.say-page .say-fix p{margin:0;font-size:14px;line-height:1.5;color:var(--say-muted)}
+.say-page .say-fix .literal,.say-page .say-fix .say-correct,.say-page .say-fix .say-example,.say-page .say-alternatives .sentence-body strong,.say-page .say-idea .sentence-body strong{font-size:20px!important;font-weight:600;line-height:1.4;color:var(--say-ink)}
+.say-page .say-fix .literal{color:#b33c3c;text-decoration:line-through}
+.say-page .say-fix .say-correct{color:#29704f}
+.say-page .say-details{background:var(--say-soft);padding:12px;border-radius:8px;display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.say-page .say-details>div{min-width:0;overflow-wrap:anywhere}
+.say-page .say-fix .say-pattern{font-size:16px;font-weight:500;color:var(--say-ink)}
+.say-page .say-example-block{padding-top:4px}
+.say-page .say-card .sentence-body .translation,.say-page .say-fix .translation{font-size:14px;font-weight:400;color:var(--say-muted);line-height:1.5}
+.say-page .say-alternatives .everyday-sentence{padding:10px 0;gap:12px}
+.say-page .say-alternatives .everyday-sentence::before{content:none}
+.say-page .say-alternatives .everyday-sentence+.everyday-sentence{border-top:1px solid var(--say-line)}
+@media(max-width:600px){.say-page .say-column>.say-card{padding:12px}.say-page .say-original p,.say-page .say-best .sentence-body strong{font-size:22px}.say-page .say-details,.say-page .say-fix-grid{grid-template-columns:1fr}.say-page .say-compare{grid-template-columns:1fr}}
