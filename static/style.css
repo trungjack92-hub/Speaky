@@ -156,3 +156,6 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-compare.say-no-error{grid-template-columns:minmax(0,1fr)}
 @media(max-width:760px){.say-page .say-fix{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:360px){.say-page .say-compare{grid-template-columns:minmax(0,1fr)}.say-page .say-compare-arrow{transform:rotate(90deg);text-align:left}}
+
+/* V5.3.13: compact top navigation */
+header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}header .top-tools button{font-size:14px;padding:7px 10px;white-space:nowrap}header .top-tools button.active{background:#197a9f;color:white;border-color:#197a9f}header .logo{flex-shrink:0} @media(max-width:760px){header{flex-wrap:wrap;gap:8px}header .right{flex:1 1 100%;justify-content:flex-start}header .top-tools{justify-content:flex-start;gap:4px}header .top-tools button{font-size:12px;padding:6px 8px}}
