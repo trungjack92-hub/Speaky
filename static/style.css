@@ -62,3 +62,21 @@ main{max-width:1080px}header{background:#fff}h1{letter-spacing:-1.2px}h2,h3{line
 .say-page .say-original p{font-size:clamp(24px,2.05vw,30px);font-weight:700;line-height:1.3;letter-spacing:-.35px;overflow-wrap:anywhere;margin:0}
 .say-page .say-original .literal{color:#b52c2c;text-decoration-thickness:2px;text-decoration-color:#b52c2c;background:#fbe9e9;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 @media(max-width:600px){.say-page .say-column>.say-original{padding:12px;gap:5px}.say-page .say-original p{font-size:23px}}
+
+/* V5.3.5 — full-width sequential learning rows */
+.say-page .say-layout{grid-template-columns:minmax(0,1fr)}
+.say-page .say-column{gap:12px}
+.say-page .everyday-panel>h2{font-size:24px}
+.say-page .say-original p,.say-page .say-best .sentence-body strong{font-size:24px;font-weight:600;line-height:1.4;letter-spacing:normal}
+.say-page .say-original h3,.say-page .say-card h3{font-size:16px;font-weight:600}
+.say-page .say-best .everyday-sentence{padding-left:0}
+.say-page .say-repaired{color:#26704f}
+.say-page .say-fix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.say-page .say-fix{margin:0;min-width:0;overflow-wrap:anywhere}
+.say-page .say-fix-head strong,.say-page .say-fix .literal,.say-page .say-fix .say-correct{font-size:20px;font-weight:600}
+.say-page .say-fix .say-example{font-size:18px!important;font-weight:500}
+.say-page .say-fix p,.say-page .say-fix .translation{font-size:14px}
+.say-page .say-card .sentence-body strong,.say-page .say-alternatives .sentence-body strong,.say-page .say-idea .sentence-body strong{font-size:20px;font-weight:600}
+.say-page .say-best .sentence-body strong{font-size:24px}
+.say-page .say-action-icon{font-size:24px}
+@media(max-width:600px){.say-page .say-fix-grid{grid-template-columns:1fr}.say-page .say-original p,.say-page .say-best .sentence-body strong{font-size:22px}.say-page .say-card .sentence-body strong{overflow-wrap:anywhere}}
