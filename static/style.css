@@ -354,3 +354,26 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 }
 .youtube-transcript-list .youtube-readable-text { margin: .4rem 0 .2rem; line-height: 1.55; }
 .youtube-transcript-list .translation { margin: 0; line-height: 1.5; }
+
+.youtube-vocab-search { width: 100%; }
+.youtube-vocab-group > h3 { margin: 1rem 0 .55rem; }
+.youtube-vocab-card {
+  margin-bottom: .65rem;
+  padding: .85rem 1rem;
+  border: 1px solid #dce7eb;
+  border-radius: 14px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.youtube-vocab-card > h4 { margin: 0; color: #166e8a; font-size: 1.1rem; }
+.youtube-vocab-card p { margin: .35rem 0; }
+.youtube-vocab-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+  margin-top: .55rem;
+}
+.youtube-vocab-footer details[open] { flex-basis: 100%; }
+.youtube-vocab-footer summary { color: #166e8a; cursor: pointer; }
