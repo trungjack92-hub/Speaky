@@ -754,8 +754,11 @@ function youtubeMindmap(section, data) {
     const response = await speakyFetch('/api/history/' + encodeURIComponent(data.history_id) + '/youtube-mindmap', {
      method: 'POST',
     });
-    if (!response.ok) throw Error('Mindmap could not be generated.');
-    return response.json();
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(result.detail || 'Mindmap request failed (HTTP ' + response.status + ').');
+    if (!result.outline) throw Error('Mindmap response did not include an outline.');
+    if (!result.url) youtubeMindmaps.delete(data);
+    return result;
    })().catch(error => {
     youtubeMindmaps.delete(data);
     throw error;
@@ -763,17 +766,8 @@ function youtubeMindmap(section, data) {
    youtubeMindmaps.set(data, job);
   }
   try {
-   const { url, outline } = await job;
+   const { url, outline, image_error } = await job;
    if (!section.isConnected || rendered) return;
-   const image = el('img', null, 'visual-mindmap');
-   image.alt = outline.topic;
-   image.src = url;
-   await image.decode();
-   if (!section.isConnected || rendered) return;
-   const view = el('a', vi ? 'Mở ảnh lớn' : 'Open full-size map');
-   view.href = url;
-   view.target = '_blank';
-   view.rel = 'noopener';
    const text = el('details', null, 'youtube-mindmap-outline');
    text.append(el('summary', vi ? 'Đọc nội dung sơ đồ' : 'Read the map as text'));
    const branches = el('ol');
@@ -790,13 +784,40 @@ function youtubeMindmap(section, data) {
     const to = outline.branches[link.target - 1].heading;
     text.append(el('p', from + ' → ' + link.label + ' → ' + to));
    }
-   section.replaceChildren(image, view, text);
-   rendered = true;
-  } catch {
-   youtubeMindmaps.delete(data);
-   if (section.isConnected) status.textContent = vi
-    ? 'Chưa tạo được Mindmap. Đóng rồi mở lại để thử lại.'
-    : 'Could not draw the Mindmap. Close and reopen to retry.';
+   let imageError = image_error;
+   if (url) {
+    const image = el('img', null, 'visual-mindmap');
+    image.alt = outline.topic;
+    image.src = url;
+    try {
+     await image.decode();
+     if (!section.isConnected || rendered) return;
+     const view = el('a', vi ? 'Mở ảnh lớn' : 'Open full-size map');
+     view.href = url;
+     view.target = '_blank';
+     view.rel = 'noopener';
+     section.replaceChildren(image, view, text);
+     rendered = true;
+     return;
+    } catch {
+     imageError = vi ? 'Không tải được ảnh.' : 'Could not load the image.';
+     youtubeMindmaps.delete(data);
+    }
+   }
+   if (!section.isConnected || rendered) return;
+   text.open = true;
+   const retry = el('button', vi ? 'Thử vẽ lại' : 'Retry image');
+   retry.onclick = () => {
+    section.hidden = true;
+    button.click();
+   };
+   status.textContent = (vi ? 'Đã tạo dàn ý. Lỗi ở bước vẽ ảnh: ' : 'Outline ready. Image error: ') +
+    (imageError || '');
+   section.replaceChildren(status, retry, text);
+  } catch (error) {
+   if (!section.isConnected) return;
+   status.textContent = (vi ? 'Chưa tạo được Mindmap: ' : 'Could not create Mindmap: ') + error.message;
+   section.replaceChildren(status);
   }
  };
  return button;
