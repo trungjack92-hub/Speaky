@@ -297,3 +297,50 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
   border-color: #167ba0;
   color: white;
 }
+
+.quick-lesson-block {
+  margin: 0 0 14px;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid #dce7eb;
+  border-radius: 16px;
+  background: #fff;
+}
+.quick-lesson-block h3 { margin: 0 0 10px; }
+.quick-lesson-block p { margin: 4px 0 8px; }
+.quick-lesson-flow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.quick-lesson-step {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  text-align: left;
+  border-radius: 12px;
+  padding: 12px;
+  background: #f0f7fa;
+  white-space: normal;
+}
+.quick-lesson-step small { color: #166e8a; font-weight: 700; }
+.quick-lesson-step span { font-weight: 400; }
+.quick-lesson-word {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+}
+.quick-lesson-word + .quick-lesson-word { border-top: 1px solid #dce7eb; }
+.quick-lesson-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+.quick-lesson-actions button[aria-pressed="true"] { color: #fff; background: #166e8a; }
+.quick-lesson-range { margin: 10px 0; }
+.quick-lesson-range label { display: grid; gap: 4px; }
+.quick-lesson-range input { width: 8em; }
+.quick-lesson-range summary, .quick-lesson-block summary { cursor: pointer; color: #166e8a; }
+.quick-lesson-range .quick-lesson-actions { margin-top: 8px; }
+@media (max-width: 660px) {
+  .quick-lesson-flow { grid-template-columns: 1fr; }
+}

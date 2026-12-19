@@ -11,7 +11,7 @@ function showResults(d){
  const title=el('div',null,'result-heading');title.append(el('small','LEARNING SESSION'),el('h2',d.youtube_id?'YouTube Intelligence':'Audio Intelligence'),el('p',d.title||historyAudio?.title||chosen?.name||''));out.append(title);const tabs=el('nav',null,'result-tabs'),panel=el('div',null,'result-panel');out.append(tabs,panel);
  function block(label,value,cls){const x=el('div',null,cls||'lesson-block');x.append(el('small',label),el('p',typeof value==='string'?value:'—'));return x}
  function highlight(host,text){const phrases=words.map(w=>w.phrase).filter(Boolean).sort((a,b)=>b.length-a.length);let pos=0;const lower=text.toLowerCase();while(pos<text.length){let hit=-1,word='';for(const phrase of phrases){const i=lower.indexOf(phrase.toLowerCase(),pos);if(i>=0&&(hit<0||i<hit)){hit=i;word=phrase}}if(hit<0){host.append(document.createTextNode(text.slice(pos)));break}host.append(document.createTextNode(text.slice(pos,hit)),el('mark',text.slice(hit,hit+word.length)));pos=hit+word.length}}
- const entries=['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];for(const name of entries){const b=el('button',name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);panel.replaceChildren();if(name==='Vocabulary'){cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);return}
+ const entries=['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];if(d.youtube_id)entries.unshift('Lesson');for(const name of entries){const b=el('button',d.youtube_id&&lang==='vi'?({Lesson:'Bài học',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);panel.replaceChildren();if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Vocabulary'){cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);return}
  if(name==='Transcript'&&Array.isArray(d.segments)&&d.segments.length){if(d.youtube_id)youtubeTranscript(panel,d,highlight);else interactiveTranscript(panel,d,words,highlight);return}if(name==='Transcript'){const toggle=el('button',lang==='vi'?'Ẩn bản dịch':'Hide translation');const list=el('div',null,'dialogue');let visible=true;toggle.onclick=()=>{visible=!visible;list.classList.toggle('hide-translation',!visible);toggle.textContent=visible?'Hide translation':'Show translation'};panel.append(toggle,list);const chunks=Array.isArray(a.dialogue)?a.dialogue.filter(x=>x&&typeof x.text==='string'):[];const norm=t=>String(t).replace(/\s+/g,' ').trim();if(norm(chunks.map(x=>x.text).join(' '))!==norm(d.transcript)){list.append(el('p',lang==='vi'?'Bản gốc đầy đủ (bản chia đoạn chưa khớp hoàn toàn).':'Full original (segmented version did not match exactly).'));for(const t of String(d.transcript||'').match(/[^.!?]+[.!?]*|[.!?]+/g)||[]){const p=el('p',null,'utterance');highlight(p,t.trim());list.append(p)}return}for(const [i,c] of chunks.entries()){const row=el('article',null,'utterance');row.append(el('small',String(i+1).padStart(2,'0')));const p=el('p');highlight(p,c.text);row.append(p,el('p',c.translation,'translation'));list.append(row)}return}
  const value=a[name.toLowerCase()];if(!Array.isArray(value)){panel.append(el('p',String(value||'—'),'result-text'));return}for(const [i,v] of value.entries()){if(!v||typeof v!=='object')continue;const card=el('article',null,'lesson');card.append(el('small',name.toUpperCase()+' / '+String(i+1).padStart(2,'0')));if(v.title)card.append(el('h3',v.title));if(v.pattern){const pat=el('div',null,'pattern');pat.append(el('small','PATTERN'));const parts=el('div',null,'pattern-parts');for(const [i,t] of v.pattern.split('+').entries()){if(i)parts.append(el('span','+'));parts.append(el('b',t.trim()))}pat.append(parts);card.append(pat)}card.append(block('ORIGINAL',v.original));if(v.alternative)card.append(block('ALTERNATIVE',v.alternative,'pattern'));card.append(el('p',v.explanation));if(typeof v.example==='string'&&v.example.trim())card.append(block('EXAMPLE',v.example,'pattern'));else if(Array.isArray(v.example))for(const e of v.example.filter(x=>typeof x==='string'))card.append(block('EXAMPLE',e,'pattern'));if(Array.isArray(v.examples))for(const e of v.examples.filter(x=>typeof x==='string'&&x.trim()!==String(v.original||'').trim()))card.append(block('PRACTICE',e));for(const [label,key] of [['CASUAL','casual'],['AUSTRALIAN CASUAL','australian'],['PROFESSIONAL','professional'],['DIRECT','direct'],['BALANCED','balanced'],['DIPLOMATIC','diplomatic'],['WHEN TO USE','usage']])if(v[key])card.append(block(label,v[key],'variant'));panel.append(card)}if(!value.length)panel.append(el('p','—'))};tabs.append(b)}$('workspace').append(out);tabs.firstChild.click();return out}
 
@@ -470,7 +470,7 @@ function youtubeController(frame) {
         player.pauseVideo();
        }
       }
-     }, 125);
+     }, 60);
     },
     onStateChange: event => {
      if (event.data === YT.PlayerState.ENDED && selection?.repeat) playSelection();
@@ -491,8 +491,187 @@ function youtubeController(frame) {
  return controller;
 }
 
+function lessonTimestamp(seconds) {
+ const whole = Math.floor(seconds);
+ const pad = value => String(value).padStart(2, '0');
+ return [pad(Math.floor(whole / 3600)), pad(Math.floor(whole / 60) % 60), pad(whole % 60)].join(':');
+}
+
+function lessonPlayback(host, data) {
+ const vi = lang === 'vi';
+ const status = el('p', '', 'note');
+ status.setAttribute('role', 'status');
+ const frame = $('youtubePlayer');
+ let controller;
+ let active;
+ function clear() {
+  active?.setAttribute('aria-pressed', 'false');
+  active = null;
+ }
+ function run(start, end, repeat, button) {
+  if (!controller) {
+   status.textContent = vi ? 'Đang kết nối trình phát…' : 'Connecting to the player…';
+   return;
+  }
+  if (!Number.isFinite(start) || !(end > start)) return;
+  if (repeat && active === button) {
+   clear();
+   controller.stopRepeat();
+   return;
+  }
+  clear();
+  if (repeat) {
+   active = button;
+   active.setAttribute('aria-pressed', 'true');
+  }
+  status.textContent = '';
+  controller.play(start, end, repeat);
+ }
+ if (frame) {
+  youtubeController(frame).then(connected => {
+   if (!host.isConnected) return;
+   controller = connected;
+   controller.stopRepeat();
+   status.textContent = '';
+  }).catch(error => { status.textContent = error.message; });
+ }
+ const minimum = data.clip_start ?? data.segments?.[0]?.start;
+ const maximum = data.clip_end ?? data.duration;
+ const controls = el('details', null, 'quick-lesson-range');
+ controls.append(el('summary', vi ? 'Chọn đoạn lặp theo mốc giờ' : 'Set a custom loop'));
+ const fields = el('div', null, 'quick-lesson-actions');
+ const inputs = [vi ? 'Bắt đầu' : 'Start', vi ? 'Kết thúc' : 'End'].map(name => {
+  const label = el('label', name);
+  const input = el('input');
+  input.placeholder = '00:59:15';
+  label.append(input);
+  fields.append(label);
+  return input;
+ });
+ function parse(value) {
+  const parts = value.trim().match(/^(?:(\d+):)?([0-5]?\d):([0-5]\d(?:[.,]\d{1,3})?)$/);
+  if (!parts) return NaN;
+  return Number(parts[1] || 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3].replace(',', '.'));
+ }
+ const loop = el('button', vi ? '↻ Lặp đoạn này' : '↻ Loop this range');
+ loop.setAttribute('aria-pressed', 'false');
+ loop.onclick = () => {
+  const [start, end] = inputs.map(input => parse(input.value));
+  if (!(start >= minimum && end <= maximum && end > start && end - start <= 120)) {
+   status.textContent = vi
+    ? 'Nhập hai mốc hợp lệ trong đoạn bài học, ví dụ 00:59:15 và 00:59:18.'
+    : 'Enter two valid times within the lesson, for example 00:59:15 and 00:59:18.';
+   return;
+  }
+  run(start, end, true, loop);
+ };
+ fields.append(loop);
+ controls.append(fields);
+ if (!frame) status.textContent = vi ? 'Mở video để nghe.' : 'Open the video to listen.';
+ host.append(controls, status);
+ return {
+  run,
+  repeat(cue, button) {
+   if (data.native_cue_timing && cue.end - cue.start <= 20) run(cue.start, cue.end, true, button);
+   else {
+    controls.open = true;
+    inputs[0].value = lessonTimestamp(cue.start);
+    inputs[1].value = '';
+    status.textContent = vi ? 'Phụ đề chưa có mốc đủ chi tiết. Nhập mốc bắt đầu và kết thúc muốn lặp.' : 'This caption has coarse timing. Set the exact start and end of your loop.';
+    inputs[1].focus();
+   }
+  },
+ };
+}
+
+function youtubeQuickLesson(host, data, words) {
+ const vi = lang === 'vi';
+ const a = data.analysis || {};
+ const content = a.quick_lesson || {};
+ const cues = data.segments || [];
+ const playback = lessonPlayback(host, data);
+ const overview = el('section', null, 'quick-lesson-block');
+ overview.append(el('h3', vi ? 'Hiểu trong 10 giây' : 'Understand in 10 seconds'));
+ if (typeof content.summary === 'string' && content.summary.trim()) overview.append(el('p', content.summary));
+ else overview.append(el('p', a.overview?.summary || a.overview?.takeaway || '—'));
+ const flow = el('div', null, 'quick-lesson-flow');
+ for (const step of Array.isArray(content.steps) ? content.steps : []) {
+  const cue = cues.find(item => item.id === step?.segment_id);
+  if (!cue) continue;
+  const card = el('button', null, 'quick-lesson-step');
+  card.append(el('small', '▶ ' + lessonTimestamp(cue.start)), el('strong', step.title), el('span', step.detail));
+  card.onclick = () => playback.run(cue.start, data.clip_end ?? data.duration, false);
+  flow.append(card);
+ }
+ if (flow.children.length) overview.append(flow);
+ host.prepend(overview);
+
+ const vocab = el('section', null, 'quick-lesson-block');
+ const featured = words.slice(0, 3);
+ vocab.append(el('h3', vi ? 'Cụm đáng học' : 'Chunks worth learning'));
+ const normalize = text => String(text).toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu)?.join(' ') || '';
+ let practice;
+ for (const word of featured) {
+  const tokens = normalize(word.phrase);
+  const cue = tokens && cues.find(item => (' ' + normalize(item.text) + ' ').includes(' ' + tokens + ' '));
+  const row = el('div', null, 'quick-lesson-word');
+  const definition = el('div');
+  definition.append(el('strong', word.phrase), el('p', word.meaning));
+  const actions = el('div', null, 'quick-lesson-actions');
+  const listen = el('button', vi ? '▶ Nghe' : '▶ Listen');
+  const repeat = el('button', vi ? '↻ Lặp' : '↻ Loop');
+  repeat.setAttribute('aria-pressed', 'false');
+  listen.disabled = repeat.disabled = !cue || !$('youtubePlayer');
+  if (cue) {
+   listen.onclick = () => playback.run(cue.start, cue.end, false);
+   repeat.onclick = () => playback.repeat(cue, repeat);
+  }
+  const isSaved = saved.some(item => item.phrase.toLowerCase() === word.phrase.toLowerCase());
+  const save = el('button', isSaved ? (vi ? '✓ Đã lưu' : '✓ Saved') : (vi ? '+ Lưu' : '+ Save'));
+  const feedback = el('small');
+  feedback.setAttribute('role','status');
+  save.disabled = isSaved;
+  save.onclick = async () => {
+   save.disabled = true;
+   feedback.textContent = '';
+   try {
+    const response = await speakyFetch('/api/vocabulary', {
+     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(word),
+    });
+    if (!response.ok) throw Error();
+    save.textContent = vi ? '✓ Đã lưu' : '✓ Saved';
+    await refreshBook();
+   } catch {
+    save.disabled = false;
+    feedback.textContent = vi ? 'Chưa lưu được. Thử lại.' : 'Could not save. Try again.';
+   }
+  };
+  actions.append(listen, repeat, save, feedback);
+  row.append(definition, actions);
+  vocab.append(row);
+  if (!practice && cue) {
+   const escaped = word.phrase.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+   const pattern = new RegExp(escaped, 'i');
+   const sample = [word.example, cue.text].find(text => typeof text === 'string' && pattern.test(text));
+   if (sample) practice = [sample.replace(pattern, '________'), sample.match(pattern)[0]];
+  }
+ }
+ if (!featured.length) vocab.append(el('p', vi ? 'Đoạn này chưa có cụm từ.' : 'No chunks for this clip.'));
+ host.insertBefore(vocab, overview.nextSibling);
+ if (practice) {
+  const quiz = el('section', null, 'quick-lesson-block');
+  const answer = el('details');
+  answer.append(el('summary', vi ? 'Xem đáp án' : 'Show answer'), el('strong', practice[1]));
+  quiz.append(el('h3', vi ? 'Thử nhớ' : 'Try to recall'), el('p', practice[0]), answer);
+  host.insertBefore(quiz, vocab.nextSibling);
+ }
+}
+
 function youtubeTranscript(panel, data, highlight) {
  const list = el('div', null, 'dialogue youtube-transcript-list');
+ const custom = el('div');
+ panel.append(custom);
+ const playback = lessonPlayback(custom, data);
  const toggle = el('button', 'Hide translation');
  toggle.onclick = () => {
   toggle.textContent = list.classList.toggle('hide-translation') ? 'Show translation' : 'Hide translation';
@@ -503,15 +682,9 @@ function youtubeTranscript(panel, data, highlight) {
 
  const frame = $('youtubePlayer');
  let controller;
- let repeatButton = null;
  let activeRows = [];
  const rows = [];
  const translations = new Map((data.analysis.segment_translations || []).map(item => [item.id, item.translation]));
- function clearRepeat() {
-  if (!repeatButton) return;
-  repeatButton.setAttribute('aria-pressed', 'false');
-  repeatButton = null;
- }
  function sync(time) {
   if (!list.isConnected) {
    controller?.watch(null);
@@ -541,21 +714,8 @@ function youtubeTranscript(panel, data, highlight) {
   repeat.setAttribute('aria-label', 'Lặp phụ đề tại ' + stamp);
   repeat.setAttribute('aria-pressed', 'false');
   play.disabled = repeat.disabled = true;
-  play.onclick = () => {
-   clearRepeat();
-   controller.play(segment.start, segment.end, false);
-  };
-  repeat.onclick = () => {
-   if (repeatButton === repeat) {
-    clearRepeat();
-    controller.stopRepeat();
-    return;
-   }
-   clearRepeat();
-   repeatButton = repeat;
-   repeat.setAttribute('aria-pressed', 'true');
-   controller.play(segment.start, segment.end, true);
-  };
+  play.onclick = () => playback.run(segment.start, segment.end, false);
+  repeat.onclick = () => playback.repeat(segment, repeat);
   if (segment.speaker) head.append(el('span', 'Speaker ' + segment.speaker, 'speaker'));
   head.append(play, repeat);
   const text = el('p');
@@ -571,7 +731,6 @@ function youtubeTranscript(panel, data, highlight) {
  }
  frame.addEventListener('spokey-player-error', () => {
   if (list.isConnected) {
-   clearRepeat();
    notice.textContent = 'Video này không phát được trong trình phát nhúng.';
   }
  }, { once: true });
@@ -579,7 +738,6 @@ function youtubeTranscript(panel, data, highlight) {
  youtubeController(frame).then(connected => {
   if (!list.isConnected) return;
   controller = connected;
-  controller.stopRepeat();
   controller.watch(sync);
   notice.textContent = '';
   for (const { segment, play, repeat } of rows) {
