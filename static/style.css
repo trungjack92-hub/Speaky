@@ -347,12 +347,7 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 
 .youtube-transcript-list .utterance { padding: .8rem 1rem; }
 .youtube-transcript-list .segment-head { align-items: center; }
-.youtube-transcript-list .segment-head select {
-  min-width: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
-}
-.youtube-transcript-list .youtube-readable-text { margin: .4rem 0 .2rem; line-height: 1.55; }
+.youtube-transcript-list .youtube-readable-text { margin: .4rem 0 .2rem; line-height: 1.55; white-space: pre-wrap; }
 .youtube-transcript-list .translation { margin: 0; line-height: 1.5; }
 
 .youtube-vocab-search { width: 100%; }

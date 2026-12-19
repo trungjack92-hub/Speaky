@@ -569,15 +569,6 @@ from urllib.parse import urlsplit, parse_qs
 import re
 import math
 
-def split_caption_segments(segs):
-    output=[]
-    for x in segs:
-        pieces=re.split(r'(?=>>)|(?<=[.!?])\s+(?=[A-Z])',x['text'])
-        for part in pieces:
-            if part.strip():
-                output.append({**x,'id':str(len(output)+1),'text':part.strip()})
-    return output
-
 class YouTubeVideoRequest(BaseModel):
     url: str = Field(max_length=1000)
 
@@ -705,12 +696,9 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         segments, cached = load_youtube_captions(vid)
         if req.end > math.ceil(max(cue['end'] for cue in segments)):
             raise HTTPException(422, 'The end time exceeds the English caption timeline.')
-        selected = [cue for cue in segments if req.start <= cue['start'] < req.end and cue['end'] <= req.end]
-        if not selected:
-            raise HTTPException(422, 'No complete English captions in this segment. Adjust the start or end time.')
-        segs = split_caption_segments(selected)
+        segs = [cue for cue in segments if req.start <= cue['start'] < req.end and cue['end'] <= req.end]
         if not segs:
-            raise HTTPException(422, 'No usable English captions in this segment.')
+            raise HTTPException(422, 'No complete English captions in this segment. Adjust the start or end time.')
         result=OpenAI(timeout=150,max_retries=0).responses.create(model=model,instructions=prompt,input="Analyse these English captions and return a JSON object: " + json.dumps([{'id':x['id'],'text':x['text']} for x in segs],ensure_ascii=False),reasoning={'effort':'low'},max_output_tokens=14000,text={'format':{'type':'json_object'}})
         usage=getattr(result,'usage',None)
         counts=[getattr(usage,k,None) for k in ('input_tokens','output_tokens','total_tokens')]

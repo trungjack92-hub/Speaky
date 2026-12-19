@@ -571,10 +571,6 @@ function lessonPlayback(host, data) {
  host.append(controls, status);
  return {
   run,
-  stop() {
-   clear();
-   controller?.stopRepeat();
-  },
   repeat(cue, button) {
    if (data.native_cue_timing && cue.end - cue.start <= 20) run(cue.start, cue.end, true, button);
    else {
@@ -733,27 +729,6 @@ function youtubeQuickLesson(host, data, words) {
  }
 }
 
-function groupYoutubeCaptions(segments) {
- const groups = [];
- let group;
- for (const cue of segments) {
-  const previous = group?.at(-1);
-  const atSentenceEnd = previous && /[.!?]["'”’)]*$/.test(previous.text.trim());
-  const sameCue = previous?.start === cue.start && previous?.end === cue.end;
-  const continuation = previous && previous.speaker === cue.speaker &&
-   !/^\s*>>/.test(cue.text) && cue.start - previous.end <= 1.25 &&
-   cue.end - group[0].start <= 15 && group.length < 6 &&
-   group.map(item => item.text).join(' ').length + cue.text.length <= 260 &&
-   (!atSentenceEnd || sameCue);
-  if (!continuation) {
-   group = [];
-   groups.push(group);
-  }
-  group.push(cue);
- }
- return groups;
-}
-
 function youtubeTranscript(panel, data, highlight) {
  const list = el('div', null, 'dialogue youtube-transcript-list');
  const custom = el('div');
@@ -777,7 +752,7 @@ function youtubeTranscript(panel, data, highlight) {
    controller?.watch(null);
    return;
   }
-  const current = rows.filter(({ cues }) => cues.some(cue => cue.start <= time && time < cue.end));
+  const current = rows.filter(({ cue }) => cue.start <= time && time < cue.end);
   if (current.length === activeRows.length && current.every((row, index) => row === activeRows[index])) return;
   for (const { row } of activeRows) row.classList.remove('is-playing');
   for (const { row } of current) row.classList.add('is-playing');
@@ -790,53 +765,28 @@ function youtubeTranscript(panel, data, highlight) {
    list.scrollTo({ top: list.scrollTop + item.top - viewport.top - 12, behavior: 'smooth' });
   }
  }
- for (const cues of groupYoutubeCaptions(data.segments)) {
+ for (const cue of data.segments) {
   const row = el('article', null, 'utterance timed');
   const head = el('div', null, 'segment-head');
-  const play = el('button');
+  const seconds = Math.floor(cue.start);
+  const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  const play = el('button', '▶ ' + time);
   const repeat = el('button', '↻ Repeat', 'youtube-line-repeat');
-  const picker = el('select');
-  picker.setAttribute('aria-label', lang === 'vi' ? 'Chọn mẩu phụ đề để nghe hoặc lặp' : 'Choose a cue to play or repeat');
-  let segment = cues[0];
-  function stamp(cue) {
-   const seconds = Math.floor(cue.start);
-   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-  }
-  function updateControls() {
-   const time = stamp(segment);
-   play.textContent = '▶ ' + time;
-   play.setAttribute('aria-label', 'Phát phụ đề tại ' + time);
-   repeat.setAttribute('aria-label', 'Lặp phụ đề tại ' + time);
-   play.disabled = repeat.disabled = !controller || !(segment.end > segment.start);
-  }
-  for (const [index, cue] of cues.entries()) {
-   const text = cue.text.trim();
-   const option = el('option', stamp(cue) + ' · ' + (text.length > 54 ? text.slice(0, 54) + '…' : text));
-   option.value = String(index);
-   picker.append(option);
-  }
-  picker.onchange = () => {
-   playback.stop();
-   segment = cues[Number(picker.value)];
-   updateControls();
-  };
+  play.setAttribute('aria-label', 'Phát phụ đề tại ' + time);
+  repeat.setAttribute('aria-label', 'Lặp phụ đề tại ' + time);
   repeat.setAttribute('aria-pressed', 'false');
-  play.onclick = () => playback.run(segment.start, segment.end, false);
-  repeat.onclick = () => playback.repeat(segment, repeat);
-  if (segment.speaker) head.append(el('span', 'Speaker ' + segment.speaker, 'speaker'));
-  head.append(play);
-  if (cues.length > 1) head.append(picker);
-  head.append(repeat);
+  play.disabled = repeat.disabled = true;
+  play.onclick = () => playback.run(cue.start, cue.end, false);
+  repeat.onclick = () => playback.repeat(cue, repeat);
+  if (cue.speaker) head.append(el('span', 'Speaker ' + cue.speaker, 'speaker'));
+  head.append(play, repeat);
   const text = el('p', null, 'youtube-readable-text');
-  const join = fragments => fragments.map(fragment => fragment.trim()).filter(Boolean)
-   .join(' ').replace(/\s+([.,!?;:])/g, '$1');
-  highlight(text, join(cues.map(cue => cue.text)));
-  const translated = join(cues.map(cue => translations.get(cue.id) || ''));
+  highlight(text, cue.text);
   row.append(head, text);
+  const translated = translations.get(cue.id);
   if (translated) row.append(el('p', translated, 'translation'));
   list.append(row);
-  rows.push({ cues, row, updateControls });
-  updateControls();
+  rows.push({ cue, row, play, repeat });
  }
 
  if (!frame) {
@@ -854,7 +804,9 @@ function youtubeTranscript(panel, data, highlight) {
   controller = connected;
   controller.watch(sync);
   notice.textContent = '';
-  for (const { updateControls } of rows) updateControls();
+  for (const { cue, play, repeat } of rows) {
+   play.disabled = repeat.disabled = !(cue.end > cue.start);
+  }
  }).catch(error => {
   if (list.isConnected) notice.textContent = error.message;
  });
