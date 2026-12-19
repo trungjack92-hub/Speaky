@@ -417,6 +417,7 @@ function youtubeController(frame) {
    return;
   }
   let selection = null;
+  let nextRewind = 0;
   let player;
   let watcher = null;
   const timer = setTimeout(() => {
@@ -427,7 +428,8 @@ function youtubeController(frame) {
    player.loadVideoById({
     videoId: frame.dataset.videoId,
     startSeconds: selection.start,
-    endSeconds: selection.end,
+    // Repeat uses the live playhead so rewinding does not reload the video.
+    ...(selection.repeat ? {} : { endSeconds: selection.end }),
    });
   }
   player = new YT.Player(frame, {
@@ -438,6 +440,7 @@ function youtubeController(frame) {
       watch(listener) { watcher = listener; },
       play(start, end, repeat) {
        selection = { start, end, repeat };
+       nextRewind = performance.now() + 500;
        playSelection();
       },
       stopRepeat() { if (selection) selection.repeat = false; },
@@ -450,10 +453,19 @@ function youtubeController(frame) {
       }
       const position = player.getCurrentTime();
       if (Number.isFinite(position)) watcher?.(position);
+      if (selection?.repeat && position >= selection.start && position < selection.end) {
+       nextRewind = 0;
+      }
       if (selection && player.getPlayerState() === YT.PlayerState.PLAYING &&
           position >= selection.end) {
-       if (selection.repeat) playSelection();
-       else {
+       if (selection.repeat) {
+        const now = performance.now();
+        // The iframe may report the previous position until the seek completes.
+        if (now >= nextRewind) {
+         nextRewind = now + 500;
+         player.seekTo(selection.start, true);
+        }
+       } else {
         selection = null;
         player.pauseVideo();
        }
