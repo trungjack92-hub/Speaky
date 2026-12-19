@@ -729,6 +729,79 @@ function youtubeQuickLesson(host, data, words) {
  }
 }
 
+const youtubeMindmaps = new WeakMap();
+
+function youtubeMindmap(section, data) {
+ const vi = lang === 'vi';
+ const button = el('button', '✦ Mindmap');
+ button.type = 'button';
+ button.setAttribute('aria-expanded', 'false');
+ button.setAttribute('aria-controls', section.id);
+ section.hidden = true;
+ const status = el('p', '', 'note');
+ status.setAttribute('role', 'status');
+ section.append(status);
+ let rendered = false;
+ button.disabled = !data.history_id;
+ button.onclick = async () => {
+  section.hidden = !section.hidden;
+  button.setAttribute('aria-expanded', String(!section.hidden));
+  if (section.hidden || rendered) return;
+  status.textContent = vi ? 'Đang vẽ Mindmap từ phụ đề…' : 'Drawing the Mindmap from captions…';
+  let job = youtubeMindmaps.get(data);
+  if (!job) {
+   job = (async () => {
+    const response = await speakyFetch('/api/history/' + encodeURIComponent(data.history_id) + '/youtube-mindmap', {
+     method: 'POST',
+    });
+    if (!response.ok) throw Error('Mindmap could not be generated.');
+    return response.json();
+   })().catch(error => {
+    youtubeMindmaps.delete(data);
+    throw error;
+   });
+   youtubeMindmaps.set(data, job);
+  }
+  try {
+   const { url, outline } = await job;
+   if (!section.isConnected || rendered) return;
+   const image = el('img', null, 'visual-mindmap');
+   image.alt = outline.topic;
+   image.src = url;
+   await image.decode();
+   if (!section.isConnected || rendered) return;
+   const view = el('a', vi ? 'Mở ảnh lớn' : 'Open full-size map');
+   view.href = url;
+   view.target = '_blank';
+   view.rel = 'noopener';
+   const text = el('details', null, 'youtube-mindmap-outline');
+   text.append(el('summary', vi ? 'Đọc nội dung sơ đồ' : 'Read the map as text'));
+   const branches = el('ol');
+   for (const branch of outline.branches) {
+    const item = el('li');
+    const points = el('ul');
+    for (const point of branch.points) points.append(el('li', point));
+    item.append(el('strong', branch.heading), points);
+    branches.append(item);
+   }
+   text.append(branches);
+   for (const link of outline.links) {
+    const from = outline.branches[link.source - 1].heading;
+    const to = outline.branches[link.target - 1].heading;
+    text.append(el('p', from + ' → ' + link.label + ' → ' + to));
+   }
+   section.replaceChildren(image, view, text);
+   rendered = true;
+  } catch {
+   youtubeMindmaps.delete(data);
+   if (section.isConnected) status.textContent = vi
+    ? 'Chưa tạo được Mindmap. Đóng rồi mở lại để thử lại.'
+    : 'Could not draw the Mindmap. Close and reopen to retry.';
+  }
+ };
+ return button;
+}
+
 function youtubeTranscript(panel, data, highlight) {
  const list = el('div', null, 'dialogue youtube-transcript-list');
  const custom = el('div');
@@ -740,7 +813,11 @@ function youtubeTranscript(panel, data, highlight) {
  };
  const notice = el('p', '', 'note');
  notice.setAttribute('role', 'status');
- panel.append(toggle, notice, list);
+ const tools = el('div', null, 'youtube-transcript-tools');
+ const map = el('section', null, 'youtube-transcript-map');
+ map.id = 'youtube-caption-mindmap';
+ tools.append(toggle, youtubeMindmap(map, data));
+ panel.append(tools, map, notice, list);
 
  const frame = $('youtubePlayer');
  let controller;

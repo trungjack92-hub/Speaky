@@ -372,3 +372,13 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 }
 .youtube-vocab-footer details[open] { flex-basis: 100%; }
 .youtube-vocab-footer summary { color: #166e8a; cursor: pointer; }
+
+.youtube-transcript-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.youtube-transcript-tools button[aria-expanded="true"] { background: #166e8a; color: white; }
+.youtube-transcript-map { margin: .75rem 0; }
+.youtube-transcript-map .visual-mindmap { display: block; width: 100%; height: auto; }
+.youtube-mindmap-outline { margin-top: .5rem; }
