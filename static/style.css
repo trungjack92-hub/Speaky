@@ -280,3 +280,20 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-clip-track input[type="range"]:focus-visible { z-index: 1; outline: 2px solid #167ba0; }
 .youtube-clip-scale { display: flex; justify-content: space-between; font-size: .9rem; }
 .youtube-clip-media iframe { display: block; width: 100%; aspect-ratio: 16/9; border: 0; }
+
+.youtube-transcript-list {
+  max-height: min(52vh, 34rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.youtube-transcript-list .utterance.is-playing {
+  background: #e8f5fa;
+  border-color: #167ba0;
+}
+.youtube-transcript-list .segment-head { display: flex; flex-wrap: wrap; gap: .4rem; }
+.youtube-line-repeat[aria-pressed="true"] {
+  background: #167ba0;
+  border-color: #167ba0;
+  color: white;
+}

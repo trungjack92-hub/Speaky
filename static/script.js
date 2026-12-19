@@ -283,6 +283,7 @@ function showYouTube(restored = null) {
  function player(id, from, to, autoplay = false) {
   const frame = el('iframe');
   frame.id = 'youtubePlayer';
+  frame.dataset.videoId = id;
   frame.title = 'Xem đoạn video';
   frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   frame.allowFullscreen = true;
@@ -366,15 +367,215 @@ function showYouTube(restored = null) {
 
 function youtubeClipURL(id, start, end, autoplay = false) {
  const url = new URL('https://www.youtube.com/embed/' + encodeURIComponent(id));
+ url.searchParams.set('enablejsapi', '1');
+ url.searchParams.set('origin', window.location.origin);
  if (Number.isInteger(start)) url.searchParams.set('start', String(start));
  if (Number.isInteger(end)) url.searchParams.set('end', String(end));
  if (autoplay) url.searchParams.set('autoplay', '1');
  return url.href;
 }
 
-function youtubeTranscript(panel,d,highlight){
- panel.append(el('p',d.transcript_source==='supadata_native'?'Source captions via Supadata · '+d.segments.length+' segments · split sentences share source caption timestamps · last caption ends at '+Math.floor(d.duration/60)+':'+String(Math.floor(d.duration%60)).padStart(2,'0')+'. Caption accuracy and completeness depend on the source. Click a timestamp to seek.':'AI-generated transcript · approximate timestamps and speaker labels. Click a timestamp to reload the embedded player at that position.'));const list=el('div',null,'dialogue'),toggle=el('button','Hide translation');toggle.onclick=()=>{toggle.textContent=list.classList.toggle('hide-translation')?'Show translation':'Hide translation'};panel.append(toggle,list);const tr=new Map((d.analysis.segment_translations||[]).map(x=>[x.id,x.translation]));
- for(const x of d.segments){const row=el('article',null,'utterance timed'),head=el('div',null,'segment-head'),t=Math.floor(x.start),b=el('button','▶ '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0'));b.onclick=()=>{const f=$('youtubePlayer');if(f){f.src=youtubeClipURL(d.youtube_id,t,d.clip_end,true);f.scrollIntoView({behavior:'smooth',block:'center'})}};if(x.speaker)head.append(el('span','Speaker '+x.speaker,'speaker'));head.append(b);const p=el('p');highlight(p,x.text);row.append(head,p,el('p',tr.get(x.id)||'—','translation'));list.append(row)}
+let youtubeAPI;
+const youtubeControllers = new WeakMap();
+
+function loadYouTubeAPI() {
+ if (window.YT?.Player) return Promise.resolve(window.YT);
+ if (youtubeAPI) return youtubeAPI;
+ youtubeAPI = new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = 'https://www.youtube.com/iframe_api';
+  const previous = window.onYouTubeIframeAPIReady;
+  const timer = setTimeout(() => fail(), 12000);
+  function fail() {
+   clearTimeout(timer);
+   if (window.onYouTubeIframeAPIReady === ready) window.onYouTubeIframeAPIReady = previous;
+   script.remove();
+   reject(Error('Không tải được trình phát YouTube. Hãy thử lại.'));
+  }
+  function ready() {
+   clearTimeout(timer);
+   window.onYouTubeIframeAPIReady = previous;
+   resolve(window.YT);
+   if (typeof previous === 'function') previous();
+  }
+  window.onYouTubeIframeAPIReady = ready;
+  script.onerror = fail;
+  document.head.append(script);
+ }).catch(error => {
+  youtubeAPI = null;
+  throw error;
+ });
+ return youtubeAPI;
+}
+
+function youtubeController(frame) {
+ const existing = youtubeControllers.get(frame);
+ if (existing) return existing;
+ const controller = loadYouTubeAPI().then(YT => new Promise((resolve, reject) => {
+  if (!frame.isConnected) {
+   reject(Error('Trình phát đã đóng.'));
+   return;
+  }
+  let selection = null;
+  let player;
+  let watcher = null;
+  const timer = setTimeout(() => {
+   player?.destroy();
+   reject(Error('Trình phát YouTube chưa sẵn sàng.'));
+  }, 12000);
+  function playSelection() {
+   player.loadVideoById({
+    videoId: frame.dataset.videoId,
+    startSeconds: selection.start,
+    endSeconds: selection.end,
+   });
+  }
+  player = new YT.Player(frame, {
+   events: {
+    onReady: () => {
+     clearTimeout(timer);
+     resolve({
+      watch(listener) { watcher = listener; },
+      play(start, end, repeat) {
+       selection = { start, end, repeat };
+       playSelection();
+      },
+      stopRepeat() { if (selection) selection.repeat = false; },
+     });
+     const tick = setInterval(() => {
+      if (!frame.isConnected) {
+       clearInterval(tick);
+       player.destroy();
+       return;
+      }
+      const position = player.getCurrentTime();
+      if (Number.isFinite(position)) watcher?.(position);
+      if (selection && player.getPlayerState() === YT.PlayerState.PLAYING &&
+          position >= selection.end) {
+       if (selection.repeat) playSelection();
+       else {
+        selection = null;
+        player.pauseVideo();
+       }
+      }
+     }, 125);
+    },
+    onStateChange: event => {
+     if (event.data === YT.PlayerState.ENDED && selection?.repeat) playSelection();
+    },
+    onError: () => {
+     selection = null;
+     frame.dispatchEvent(new Event('spokey-player-error'));
+     clearTimeout(timer);
+     reject(Error('Video này không phát được trong trình phát nhúng.'));
+    },
+   },
+  });
+ })).catch(error => {
+  youtubeControllers.delete(frame);
+  throw error;
+ });
+ youtubeControllers.set(frame, controller);
+ return controller;
+}
+
+function youtubeTranscript(panel, data, highlight) {
+ const list = el('div', null, 'dialogue youtube-transcript-list');
+ const toggle = el('button', 'Hide translation');
+ toggle.onclick = () => {
+  toggle.textContent = list.classList.toggle('hide-translation') ? 'Show translation' : 'Hide translation';
+ };
+ const notice = el('p', '', 'note');
+ notice.setAttribute('role', 'status');
+ panel.append(toggle, notice, list);
+
+ const frame = $('youtubePlayer');
+ let controller;
+ let repeatButton = null;
+ let activeRows = [];
+ const rows = [];
+ const translations = new Map((data.analysis.segment_translations || []).map(item => [item.id, item.translation]));
+ function clearRepeat() {
+  if (!repeatButton) return;
+  repeatButton.setAttribute('aria-pressed', 'false');
+  repeatButton = null;
+ }
+ function sync(time) {
+  if (!list.isConnected) {
+   controller?.watch(null);
+   return;
+  }
+  const current = rows.filter(({ segment }) => segment.start <= time && time < segment.end);
+  if (current.length === activeRows.length && current.every((row, index) => row === activeRows[index])) return;
+  for (const { row } of activeRows) row.classList.remove('is-playing');
+  for (const { row } of current) row.classList.add('is-playing');
+  activeRows = current;
+  if (!current.length) return;
+  const row = current[0].row;
+  const item = row.getBoundingClientRect();
+  const viewport = list.getBoundingClientRect();
+  if (item.top < viewport.top || item.bottom > viewport.bottom) {
+   list.scrollTo({ top: list.scrollTop + item.top - viewport.top - 12, behavior: 'smooth' });
+  }
+ }
+ for (const segment of data.segments) {
+  const row = el('article', null, 'utterance timed');
+  const head = el('div', null, 'segment-head');
+  const seconds = Math.floor(segment.start);
+  const stamp = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  const play = el('button', '▶ ' + stamp);
+  const repeat = el('button', '↻ Repeat', 'youtube-line-repeat');
+  play.setAttribute('aria-label', 'Phát phụ đề tại ' + stamp);
+  repeat.setAttribute('aria-label', 'Lặp phụ đề tại ' + stamp);
+  repeat.setAttribute('aria-pressed', 'false');
+  play.disabled = repeat.disabled = true;
+  play.onclick = () => {
+   clearRepeat();
+   controller.play(segment.start, segment.end, false);
+  };
+  repeat.onclick = () => {
+   if (repeatButton === repeat) {
+    clearRepeat();
+    controller.stopRepeat();
+    return;
+   }
+   clearRepeat();
+   repeatButton = repeat;
+   repeat.setAttribute('aria-pressed', 'true');
+   controller.play(segment.start, segment.end, true);
+  };
+  if (segment.speaker) head.append(el('span', 'Speaker ' + segment.speaker, 'speaker'));
+  head.append(play, repeat);
+  const text = el('p');
+  highlight(text, segment.text);
+  row.append(head, text, el('p', translations.get(segment.id) || '—', 'translation'));
+  list.append(row);
+  rows.push({ segment, row, play, repeat });
+ }
+
+ if (!frame) {
+  notice.textContent = 'Mở video để đồng bộ phụ đề.';
+  return;
+ }
+ frame.addEventListener('spokey-player-error', () => {
+  if (list.isConnected) {
+   clearRepeat();
+   notice.textContent = 'Video này không phát được trong trình phát nhúng.';
+  }
+ }, { once: true });
+ notice.textContent = 'Đang kết nối phụ đề với video…';
+ youtubeController(frame).then(connected => {
+  if (!list.isConnected) return;
+  controller = connected;
+  controller.stopRepeat();
+  controller.watch(sync);
+  notice.textContent = '';
+  for (const { segment, play, repeat } of rows) {
+   play.disabled = repeat.disabled = !(segment.end > segment.start);
+  }
+ }).catch(error => {
+  if (list.isConnected) notice.textContent = error.message;
+ });
 }
 
 async function showNews(){
