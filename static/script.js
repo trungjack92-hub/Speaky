@@ -156,17 +156,225 @@ $('aiSettings').onclick=async()=>{
  try{const d=await localAPI('/api/ai-settings');const select=el('select');for(const key of ['openai','gemini','luna']){const opt=el('option',key+' · '+d.models[key]+(d[key]?'':' (not configured)'));opt.value=key;opt.disabled=!d[key];select.append(opt)}select.value=['gemini','luna'].includes(localStorage.getItem('speakyEngine'))?localStorage.getItem('speakyEngine'):'openai';const save=el('button','Save engine','primary');save.onclick=()=>{if(!d[select.value])return;localStorage.setItem('speakyEngine',select.value);dialog.close()};dialog.append(el('p','Text analysis engine · audio transcription remains OpenAI · YouTube uses Luna independently'),select,save,el('h3','AI usage since V5.1'));for(const x of d.usage)dialog.append(el('p',`${x.engine} / ${x.model}: ${x.calls} calls · input ${x.input??'unknown'} · output ${x.output??'unknown'} · total ${x.total??'unknown'} tokens`));const luna=d.usage.filter(x=>x.model==='gpt-6-luna');dialog.append(el('h3','Estimated Luna generation cost'),el('p','$'+luna.reduce((sum,x)=>sum+((x.input||0)*0.1+(x.output||0)*0.5)/1000000,0).toFixed(5)+' USD · cumulative · excludes Supadata and other models'));dialog.append(el('p','Reported generation tokens (including YouTube media input); OpenAI transcription and exact billing not included.'))}catch(e){dialog.append(el('p',e.message))}
 };
 
-function showYouTube(restored=null){
- const host=$('workspace');host.replaceChildren();const panel=el('section',null,'everyday-panel');host.append(panel);panel.append(el('h2','▶ YouTube Learning'),el('p','Supadata + GPT-6 Luna · Existing English captions only. Choose a public video under 10 minutes that you have permission to use.'));
- const input=el('input');input.type='url';input.placeholder='https://www.youtube.com/watch?v=...';input.style.width='100%';input.setAttribute('aria-label','YouTube URL');
- const level=el('select');for(const x of ['Beginner','Intermediate','Advanced'])level.append(el('option',x));level.value=localStorage.getItem('speakyLevel')||'Intermediate';const go=el('button','Analyse & Create Lesson','primary'), status=el('p',null,'note'), media=el('div');panel.append(input,level,go,status,media);
- function display(d){media.replaceChildren();const frame=el('iframe');frame.id='youtubePlayer';frame.title='YouTube video';frame.src='https://www.youtube.com/embed/'+encodeURIComponent(d.youtube_id);frame.allow='encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';frame.style.cssText='width:100%;aspect-ratio:16/9;border:0';media.append(frame);status.textContent='Saved lesson · '+d.model+' · '+(d.usage?.total??'unknown')+' reported tokens'+(d.transcript_source?' · '+d.segments.length+' captions · '+(d.caption_cache_hit?'cached captions':'new captions')+(d.estimated_openai_usd!=null?' · OpenAI est. $'+d.estimated_openai_usd.toFixed(5):''):'');showResults(d)}
- go.onclick=async()=>{if(!input.value.trim()||busy)return;busy=true;go.disabled=true;status.textContent='Fetching captions and analysing text with Luna…';$('results')?.remove();media.replaceChildren();try{const r=await speakyFetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:input.value.trim(),lang,level:level.value})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');if(panel.isConnected)display(d)}catch(e){status.textContent=e.message}finally{busy=false;go.disabled=false}};
- if(restored){input.value=restored.youtube_url;display(restored)}
+function showYouTube(restored = null) {
+ const host = $('workspace');
+ host.replaceChildren();
+ const panel = el('section', null, 'everyday-panel');
+ host.append(panel);
+ panel.append(el('h2', '▶ YouTube Learning'));
+
+ const input = el('input');
+ input.type = 'url';
+ input.placeholder = 'https://www.youtube.com/watch?v=...';
+ input.style.width = '100%';
+ input.setAttribute('aria-label', 'YouTube URL');
+ const load = el('button', 'Tải thời lượng');
+ load.type = 'button';
+ const loadRow = el('div', null, 'youtube-clip-actions');
+ loadRow.append(input, load);
+
+ const picker = el('section', null, 'youtube-clip-picker');
+ picker.hidden = true;
+ const timeline = el('div', null, 'youtube-clip-track');
+ function handle(label) {
+  const slider = el('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.step = '1';
+  slider.setAttribute('aria-label', label);
+  timeline.append(slider);
+  return slider;
+ }
+ const first = handle('Mốc bắt đầu');
+ const last = handle('Mốc kết thúc');
+ const scale = el('div', null, 'youtube-clip-scale');
+ const limit = el('span');
+ scale.append(el('span', '00:00'), limit);
+ const times = el('div', null, 'youtube-clip-times');
+ function timeField(title) {
+  const label = el('label', title);
+  const field = el('input');
+  field.type = 'text';
+  field.placeholder = 'mm:ss';
+  label.append(field);
+  times.append(label);
+  return field;
+ }
+ const startField = timeField('Bắt đầu');
+ const endField = timeField('Kết thúc');
+ const duration = el('output');
+ const durationLabel = el('div', 'Thời lượng');
+ durationLabel.append(duration);
+ times.append(durationLabel);
+
+ const actions = el('div', null, 'youtube-clip-actions');
+ const preview = el('button', '▶ Xem đoạn đã chọn');
+ const level = el('select');
+ level.setAttribute('aria-label', 'Trình độ bài học');
+ for (const name of ['Beginner', 'Intermediate', 'Advanced']) level.append(el('option', name));
+ level.value = localStorage.getItem('speakyLevel') || 'Intermediate';
+ const go = el('button', 'Tạo bài học', 'primary');
+ actions.append(preview, level, go);
+ picker.append(el('h3', 'Chọn đoạn video'), el('p', 'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 120 giây.'),
+  timeline, scale, times, actions);
+ const status = el('p', '', 'note');
+ status.setAttribute('role', 'status');
+ const media = el('div', null, 'youtube-clip-media');
+ panel.append(loadRow, picker, status, media);
+
+ let video = null;
+ let start = 0;
+ let end = 0;
+ let loading = false;
+ let generating = false;
+
+ function format(seconds) {
+  const pad = n => String(n).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  return (hours ? pad(hours) + ':' : '') + pad(Math.floor(seconds / 60) % 60) + ':' + pad(seconds % 60);
+ }
+ function parse(value) {
+  const parts = value.trim().split(':');
+  if (!/^\d{1,6}(?::[0-5]\d){1,2}$/.test(value.trim())) return NaN;
+  return parts.reduce((seconds, part) => seconds * 60 + Number(part), 0);
+ }
+ function renderRange() {
+  first.max = last.max = String(video.end);
+  first.value = String(start);
+  last.value = String(end);
+  first.setAttribute('aria-valuetext', format(start));
+  last.setAttribute('aria-valuetext', format(end));
+  timeline.style.setProperty('--clip-start', (start / video.end * 100) + '%');
+  timeline.style.setProperty('--clip-end', (end / video.end * 100) + '%');
+  startField.value = format(start);
+  endField.value = format(end);
+  duration.value = format(end - start);
+  limit.textContent = format(video.end) + ' · hết phụ đề';
+ }
+ function setRange(edge, value) {
+  if (!video || !Number.isFinite(value)) return;
+  if (edge === 'start') {
+   start = Math.min(video.end - 1, Math.max(0, value));
+   end = Math.max(start + 1, Math.min(end, start + 120));
+  } else {
+   end = Math.max(1, Math.min(video.end, value));
+   start = Math.min(end - 1, Math.max(start, end - 120));
+  }
+  media.replaceChildren();
+  $('results')?.remove();
+  status.textContent = '';
+  renderRange();
+ }
+ first.oninput = () => setRange('start', Number(first.value));
+ last.oninput = () => setRange('end', Number(last.value));
+ for (const [field, edge] of [[startField, 'start'], [endField, 'end']]) {
+  field.onchange = () => {
+   const value = parse(field.value);
+   if (!Number.isFinite(value)) {
+    renderRange();
+    status.textContent = 'Nhập mốc theo mm:ss hoặc hh:mm:ss.';
+   } else {
+    setRange(edge, value);
+   }
+  };
+  field.onkeydown = event => { if (event.key === 'Enter') field.blur(); };
+ }
+
+ function player(id, from, to, autoplay = false) {
+  const frame = el('iframe');
+  frame.id = 'youtubePlayer';
+  frame.title = 'Xem đoạn video';
+  frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  frame.allowFullscreen = true;
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.src = youtubeClipURL(id, from, to, autoplay);
+  media.replaceChildren(frame);
+ }
+ function display(data, reusePlayer = false) {
+  if (!reusePlayer) player(data.youtube_id, data.clip_start, data.clip_end);
+  const range = Number.isInteger(data.clip_start) ? ' · ' + format(data.clip_start) + '–' + format(data.clip_end) : '';
+  status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề';
+  showResults(data);
+ }
+ async function post(path, body) {
+  const response = await speakyFetch(path, {
+   method: 'POST',
+   headers: { 'Content-Type': 'application/json' },
+   body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Yêu cầu không thành công.');
+  return data;
+ }
+ input.oninput = () => {
+  video = null;
+  picker.hidden = true;
+  media.replaceChildren();
+  $('results')?.remove();
+  status.textContent = '';
+ };
+ input.onkeydown = event => { if (event.key === 'Enter') load.click(); };
+ load.onclick = async () => {
+  const url = input.value.trim();
+  if (!url || loading || generating) return;
+  loading = true;
+  load.disabled = true;
+  status.textContent = 'Đang tải mốc phụ đề tiếng Anh…';
+  try {
+   const data = await post('/api/youtube/timeline', { url });
+   if (!panel.isConnected || input.value.trim() !== url) return;
+   if (!Number.isInteger(data.end) || data.end < 1) throw Error('Video chưa có mốc phụ đề hợp lệ.');
+   video = { ...data, url };
+   start = 0;
+   end = Math.min(120, video.end);
+   picker.hidden = false;
+   renderRange();
+   status.textContent = '';
+  } catch (error) {
+   if (input.value.trim() === url) status.textContent = error.message;
+  } finally {
+   loading = false;
+   load.disabled = false;
+  }
+ };
+ preview.onclick = () => {
+  if (video) player(video.youtube_id, start, end, true);
+ };
+ go.onclick = async () => {
+  if (!video || busy || loading || generating) return;
+  const selected = video;
+  const range = { start, end };
+  busy = generating = true;
+  go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
+  status.textContent = 'Đang tạo bài học từ phụ đề trong đoạn đã chọn…';
+  $('results')?.remove();
+  try {
+   const data = await post('/api/youtube', { url: selected.url, lang, level: level.value, ...range });
+   if (panel.isConnected && video === selected) display(data, Boolean(media.firstElementChild));
+  } catch (error) {
+   status.textContent = error.message;
+  } finally {
+   busy = generating = false;
+   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;
+  }
+ };
+ if (restored) {
+  input.value = restored.youtube_url;
+  display(restored);
+ }
 }
+
+function youtubeClipURL(id, start, end, autoplay = false) {
+ const url = new URL('https://www.youtube.com/embed/' + encodeURIComponent(id));
+ if (Number.isInteger(start)) url.searchParams.set('start', String(start));
+ if (Number.isInteger(end)) url.searchParams.set('end', String(end));
+ if (autoplay) url.searchParams.set('autoplay', '1');
+ return url.href;
+}
+
 function youtubeTranscript(panel,d,highlight){
  panel.append(el('p',d.transcript_source==='supadata_native'?'Source captions via Supadata · '+d.segments.length+' segments · split sentences share source caption timestamps · last caption ends at '+Math.floor(d.duration/60)+':'+String(Math.floor(d.duration%60)).padStart(2,'0')+'. Caption accuracy and completeness depend on the source. Click a timestamp to seek.':'AI-generated transcript · approximate timestamps and speaker labels. Click a timestamp to reload the embedded player at that position.'));const list=el('div',null,'dialogue'),toggle=el('button','Hide translation');toggle.onclick=()=>{toggle.textContent=list.classList.toggle('hide-translation')?'Show translation':'Hide translation'};panel.append(toggle,list);const tr=new Map((d.analysis.segment_translations||[]).map(x=>[x.id,x.translation]));
- for(const x of d.segments){const row=el('article',null,'utterance timed'),head=el('div',null,'segment-head'),t=Math.floor(x.start),b=el('button','▶ '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0'));b.onclick=()=>{const f=$('youtubePlayer');if(f){f.src='https://www.youtube.com/embed/'+encodeURIComponent(d.youtube_id)+'?start='+t+'&autoplay=1';f.scrollIntoView({behavior:'smooth',block:'center'})}};if(x.speaker)head.append(el('span','Speaker '+x.speaker,'speaker'));head.append(b);const p=el('p');highlight(p,x.text);row.append(head,p,el('p',tr.get(x.id)||'—','translation'));list.append(row)}
+ for(const x of d.segments){const row=el('article',null,'utterance timed'),head=el('div',null,'segment-head'),t=Math.floor(x.start),b=el('button','▶ '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0'));b.onclick=()=>{const f=$('youtubePlayer');if(f){f.src=youtubeClipURL(d.youtube_id,t,d.clip_end,true);f.scrollIntoView({behavior:'smooth',block:'center'})}};if(x.speaker)head.append(el('span','Speaker '+x.speaker,'speaker'));head.append(b);const p=el('p');highlight(p,x.text);row.append(head,p,el('p',tr.get(x.id)||'—','translation'));list.append(row)}
 }
 
 async function showNews(){
