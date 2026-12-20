@@ -825,31 +825,68 @@ function youtubeVocabulary(host, data, words) {
  const expand=el('button',vi?'Bổ sung từ vựng (AI)':'Expand vocabulary (AI)');
  expand.type='button';
  expand.title=vi?'Phân tích lại phụ đề đã lưu, dùng một lượt AI.':'Analyse saved captions with one AI request.';
+ const enrich=el('button',vi?'Bổ sung cách tư duy (AI)':'Add word insights (AI)');
+ enrich.type='button';
+ enrich.title=vi?'Dùng một lượt AI để giải thích các cụm còn thiếu từ phụ đề đã lưu.':'Use one AI request to explain missing chunks from saved captions.';
  const updateStatus=el('small',null,'youtube-vocab-update-status');
  updateStatus.setAttribute('role','status');
- tools.append(search,expand,updateStatus);
+ tools.append(search,expand,enrich,updateStatus);
  host.append(tools, featured, more, empty);
  const playback = lessonPlayback(host, data);
  const cues = data.segments || [];
  const originalSentences=window.SpeakyListeningLab?.captionSentences?.(data)||[];
- let items=[];
+ let items=[], updating=false;
+ const validThinking=t=>t&&typeof t==='object'&&['simple','simple_focus','source_focus','difference','why'].every(k=>typeof t[k]==='string'&&t[k].trim());
+ function thinkingPanel(word){
+  const t=word.thinking;
+  if(!validThinking(t))return null;
+  const right=el('div',null,'youtube-vocab-thinking');
+  const compare=el('section',null,'youtube-vocab-compare');
+  compare.append(el('h5',vi?'Cách tư duy khi dùng từ':'How the expression works'));
+  function row(label,phrase,focus,source){
+   const item=el('div',null,'youtube-vocab-compare-row'+(source?' is-source':''));
+   item.append(el('small',label),el(source?'strong':'span',phrase),el('span',focus,'youtube-vocab-focus'));
+   return item;
+  }
+  compare.append(row(vi?'Cách nói đơn giản':'Simpler wording',t.simple,t.simple_focus,false),
+   row(vi?'Cách nói trong video':'Source wording',word.phrase,t.source_focus,true),
+   el('p',t.difference,'youtube-vocab-difference'));
+  const decode=el('section',null,'youtube-vocab-decode');
+  const hasImage=typeof t.imagery==='string'&&t.imagery.trim();
+  decode.append(el('h5',hasImage?(vi?'Giải mã hình ảnh':'Decode the imagery'):(vi?'Giải mã cách dùng từ':'Decode the wording')));
+  const body=el('div',null,'youtube-vocab-decode-body');
+  const icons={container:'📦',reflex:'🦵',mind:'💭',movement:'👣',force:'💪',vision:'👁️'};
+  if(hasImage&&Object.prototype.hasOwnProperty.call(icons,t.cue)){
+   const icon=el('span',icons[t.cue],'youtube-vocab-imagery-icon');
+   icon.setAttribute('aria-hidden','true');body.append(icon);
+  }
+  const points=el('ul',null,'youtube-vocab-points');
+  for(const part of Array.isArray(t.parts)?t.parts.slice(0,3):[]){
+   if(!part||typeof part.term!=='string'||typeof part.meaning!=='string')continue;
+   const li=el('li');li.append(el('strong',part.term),document.createTextNode(' = '+part.meaning));points.append(li);
+  }
+  if(hasImage)points.append(el('li',t.imagery));
+  const why=el('li');why.append(el('strong',vi?'Vì sao dùng ở đây? ':'Why here? '),document.createTextNode(t.why));points.append(why);
+  body.append(points);decode.append(body);right.append(compare,decode);return right;
+ }
  function draw(){
   featured.replaceChildren(el('h3',vi?'Cụm nên học trước':'Learn these chunks first'));
   more.replaceChildren(el('h3',vi?'Các cụm / từ khác':'More chunks and words'));
   items=words.map((word,index)=>{
    const cue = youtubeVocabularyCue(word, cues);
    const card = el('article', null, 'youtube-vocab-card');
-   card.append(el('h4', word.phrase));
-   if(word.category)card.append(el('small',word.category,'youtube-vocab-category'));
-   if (word.meaning) card.append(el('p', word.meaning));
+   const left=el('div',null,'youtube-vocab-main');
+   left.append(el('h4', word.phrase));
+   if(word.category)left.append(el('small',word.category,'youtube-vocab-category'));
+   if (word.meaning) left.append(el('p', word.meaning));
    if(typeof word.study_form==='string'&&word.study_form.trim()&&word.study_form.trim().toLowerCase()!==word.phrase.trim().toLowerCase()){
     const form=el('p',null,'youtube-vocab-study-form');
     form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(word.study_form));
-    card.append(form);
+    left.append(form);
    }
    const footer=el('div',null,'youtube-vocab-footer');
    footer.append(youtubeVocabularyActions(word,cue,playback,true));
-   card.append(footer);
+   left.append(footer);
    const original=window.SpeakyListeningLab?.findOriginalSentence?.(word.phrase,originalSentences);
    const details=el('details',null,'youtube-vocab-original');
    details.append(el('summary',vi?'Câu gốc trong video':'Original sentence in video'));
@@ -865,12 +902,17 @@ function youtubeVocabulary(host, data, words) {
    }else{
     details.append(el('p',vi?'Không tìm thấy cụm từ này trong một câu của phụ đề gốc.':'This phrase was not found within an original caption sentence.','note'));
    }
-   footer.append(details);
+   details.open=Boolean(original);
+   left.append(details);
+   card.append(left);
+   const thinking=thinkingPanel(word);
+   if(thinking){card.className+=' has-thinking';card.append(thinking);}
    const group=index<3?featured:more;
    group.append(card);
-   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category].filter(Boolean).join(' ').toLowerCase()};
+   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
   });
   expand.hidden=!data.history_id||data.vocabulary_expanded||words.length>=8;
+  enrich.hidden=!data.history_id||!words.some(w=>!validThinking(w.thinking)&&youtubeVocabularyCue(w,cues));
   filter();
  }
  function filter(){
@@ -881,8 +923,8 @@ function youtubeVocabulary(host, data, words) {
   empty.hidden=!featured.hidden||!more.hidden;
  }
  expand.onclick=async()=>{
-  if(expand.disabled||!data.history_id||data.vocabulary_expanded)return;
-  expand.disabled=true;updateStatus.textContent=vi?'Đang bổ sung từ phụ đề đã lưu…':'Analysing saved captions…';
+  if(updating||expand.disabled||!data.history_id||data.vocabulary_expanded)return;
+  updating=true;expand.disabled=enrich.disabled=true;updateStatus.textContent=vi?'Đang bổ sung từ phụ đề đã lưu…':'Analysing saved captions…';
   const previous=words.length;
   try{
    const res=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/youtube-vocabulary?lang='+(vi?'vi':'en'),{method:'POST'});
@@ -898,7 +940,26 @@ function youtubeVocabulary(host, data, words) {
    }
   }catch(e){
    updateStatus.textContent=vi?'Chưa bổ sung được. '+(e.message||'Hãy thử lại.'):'Could not expand vocabulary. '+(e.message||'Try again.');
-  }finally{expand.disabled=false;}
+  }finally{updating=false;expand.disabled=enrich.disabled=false;}
+ };
+ enrich.onclick=async()=>{
+  if(updating||enrich.disabled||enrich.hidden||!data.history_id)return;
+  updating=true;expand.disabled=enrich.disabled=true;
+  updateStatus.textContent=vi?'Đang giải mã cách dùng từ…':'Explaining word choices…';
+  try{
+   const res=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/youtube-vocabulary-thinking?lang='+(vi?'vi':'en'),{method:'POST'});
+   const result=await res.json();
+   if(!res.ok||!Array.isArray(result.vocabulary))throw Error(typeof result.detail==='string'?result.detail:'Vocabulary insights failed.');
+   const updated=result.vocabulary.filter(x=>x&&typeof x.phrase==='string');
+   words.splice(0,words.length,...updated);
+   data.analysis=data.analysis||{};data.analysis.vocabulary=updated;
+   if(host.isConnected){
+    draw();
+    updateStatus.textContent=vi?'Đã bổ sung giải thích cho '+(result.updated||0)+' cụm từ.':'Added explanations for '+(result.updated||0)+' chunks.';
+   }
+  }catch(e){
+   updateStatus.textContent=vi?'Chưa bổ sung được. '+(e.message||'Hãy thử lại.'):'Could not add insights. '+(e.message||'Try again.');
+  }finally{updating=false;expand.disabled=enrich.disabled=false;}
  };
  search.oninput=filter;
  draw();
