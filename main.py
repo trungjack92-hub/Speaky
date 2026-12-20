@@ -985,6 +985,7 @@ def listening_caption_text(text):
         (r'&(?:#0*41|#x0*29|rpar);', ')'),
         (r'<\/?(?:i|b|u|c|font)(?:\s+[^>]*?)?>', ' '),
         (r'[♪♫♬♩]+', ' '),
+        (r'(?:&gt;){2,}|>{2,}', ' '),
     ):
         value = re.sub(pattern, replacement, value, flags=re.I)
     value = LISTENING_NON_SPEECH.sub(' ', value)
@@ -996,36 +997,61 @@ def listening_words(text):
     return re.findall(r"[^\W_]+(?:['’\-][^\W_]+)*", listening_caption_text(text).lower().replace('’', "'"), re.UNICODE)
 
 
-def listening_source(data, req):
-    # Bind the request to timed captions saved by Speaky, not arbitrary submitted video URLs.
-    if not req.start < req.end:
-        raise HTTPException(422, 'Invalid clip range.')
-    matching = []
+def listening_timed_words(data):
+    """Mirror the browser's caption-word estimates; never accept arbitrary playback windows."""
+    import math
+    lower = data.get('clip_start', 0)
+    upper = data.get('clip_end', float('inf'))
+    lower = lower if isinstance(lower, (int, float)) and math.isfinite(lower) else 0
+    upper = upper if isinstance(upper, (int, float)) and math.isfinite(upper) else float('inf')
+    valid = []
     for cue in data.get('segments', []):
         if not isinstance(cue, dict) or not isinstance(cue.get('text'), str):
             continue
         start, end = cue.get('start'), cue.get('end')
-        if not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (start, end)):
             continue
-        if start >= req.start - .001 and end <= req.end + .001 and start < end:
-            clean = listening_caption_text(cue['text'])
-            if clean and listening_words(clean):
-                matching.append((start, end, clean))
-    matching = sorted(set(matching))
-    if not matching or abs(min(x[0] for x in matching) - req.start) > .001 or abs(max(x[1] for x in matching) - req.end) > .001:
-        raise HTTPException(422, 'The clip does not match saved caption timestamps.')
+        if start < lower or end > upper or start < 0 or end <= start:
+            continue
+        clean = listening_caption_text(cue['text'])
+        if clean and listening_words(clean):
+            valid.append((start, end, clean))
+    valid.sort(key=lambda c: (c[0], c[1]))
+    groups = []
+    for start, end, text in valid:
+        if groups and groups[-1]['start'] == start:
+            group = groups[-1]
+            group['end'] = max(group['end'], end)
+            if text not in group['texts']:
+                group['texts'].append(text)
+        else:
+            groups.append({'start': start, 'end': end, 'texts': [text]})
+    result = []
+    for i, group in enumerate(groups):
+        start = group['start']
+        end = min(group['end'], groups[i+1]['start']) if i+1 < len(groups) else group['end']
+        words = listening_words(' '.join(group['texts']))
+        for j, word in enumerate(words):
+            result.append((word, start+(end-start)*j/len(words), start+(end-start)*(j+1)/len(words)))
+    return result
+
+
+def listening_source(data, req):
+    # Bind the exact submitted text and estimated timestamp span to saved captions.
+    # A sentence may now start/end inside a native cue; a tiny numerical tolerance
+    # only accounts for floating-point arithmetic, not arbitrary time changes.
+    if not req.start < req.end:
+        raise HTTPException(422, 'Invalid clip range.')
+    timed = listening_timed_words(data)
     sentence = listening_words(req.sentence)
-    # Search saved text in source order. Keep order for captions sharing timestamps.
-    ordered = []
-    for cue in data.get('segments', []):
-        if isinstance(cue, dict):
-            item = (cue.get('start'), cue.get('end'), listening_caption_text(cue.get('text', '')))
-            if item in matching and item not in ordered:
-                ordered.append(item)
-    ordered.sort(key=lambda x: (x[0], x[1]))
-    source = listening_words(' '.join(x[2] for x in ordered))
-    if not sentence or not any(source[i:i+len(sentence)] == sentence for i in range(len(source)-len(sentence)+1)):
-        raise HTTPException(422, 'The sentence does not match this saved clip.')
+    source = [w[0] for w in timed]
+    if not sentence or not any(
+        source[i:i+len(sentence)] == sentence
+        and abs(timed[i][1] - req.start) <= .002
+        and abs(timed[i+len(sentence)-1][2] - req.end) <= .002
+        for i in range(len(source)-len(sentence)+1)
+    ):
+        raise HTTPException(422, 'The sentence or timing does not match the saved captions.')
     used = set()
     for mistake in req.mistakes:
         expected = listening_words(mistake.expected)

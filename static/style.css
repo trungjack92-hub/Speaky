@@ -486,3 +486,6 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
  .ll-grade-actions .ll-check{padding:8px 11px;font-size:13px}
  .ll-explanation-wide{grid-template-columns:minmax(0,1fr);padding:14px 16px;gap:10px}
 }
+
+.ll-timing-note{display:block;color:#657789;font-size:12px;line-height:1.4;margin-top:4px}
+.ll-timing-note[hidden]{display:none}

@@ -13,6 +13,7 @@ function stripNonSpeech(value){
   .replace(/&(?:#0*40|#x0*28|lpar);/gi,'(').replace(/&(?:#0*41|#x0*29|rpar);/gi,')')
   .replace(/<\/?(?:i|b|u|c|font)(?:\s+[^>]*?)?>/gi,' ')
   .replace(markerPattern,' ').replace(/[♪♫♬♩]+/g,' ')
+  .replace(/(?:&gt;){2,}|>{2,}/gi,' ')
   .split(/\r?\n/).filter(line=>!standaloneMarker.test(line)).join(' ')
   .replace(/\s+/g,' ').trim();
 }
@@ -51,57 +52,82 @@ function makeBlanks(text,vocabulary=[]){
  }
  return chosen.sort((a,b)=>a.index-b.index).map(({word,index})=>({word,index}));
 }
-/* A cue's start/end describe ALL text in that cue. Never split it into
-   separate exercises with identical audio, and never invent word timings. */
+/* Split by real sentence punctuation, never by overlapping caption durations.
+   Word positions inside a single timed cue are estimates, not word-level alignment. */
 const danglingWords=new Set(('to and or but because if when while that which who whose where of for from with into at by in on about than as the a an my your his her our their its this these those is are was were be been being have has had will would should could can may might must do does did am').split(' '));
 function dangling(text){
  const w=tokens(text).map(x=>norm(x.word));
- if(!w.length)return true;
- if(danglingWords.has(w.at(-1)))return true;
- return /(?:\bat least|\bI mean|\bkind of|\bsort of|\bgoing to|\btrying to)\s*[.,;:…!?]*$/i.test(text);
+ return !w.length||danglingWords.has(w.at(-1))||/(?:\bat least|\bI mean|\bkind of|\bsort of|\bgoing to|\btrying to)\s*[.,;:…!?]*$/i.test(text);
 }
-function terminal(text){return /[.!?]["'”’)]*\s*$/.test(text)&&!dangling(text)}
-function independentStart(text){
- // Conservative only; never use a length threshold to cut before a continuation like "aim for".
- return /^(?:I\b|We\b|You\b|They\b|He\b|She\b|It\b|So\b|Well\b|Anyway\b|Now\b|Okay\b|Of course\b|Yes\b|No\b|What\b|How\b|Why\b)/.test(text.trim());
+function sentenceRanges(text){
+ const ranges=[];let start=0;
+ // Recognise punctuation followed by whitespace/end, including quoted sentences.
+ // Do not split decimals, common title abbreviations or a dangling false period.
+ for(const m of text.matchAll(/[.!?]+["'”’)\]]*(?=\s|$)|…+["'”’)\]]*(?=\s|$)/g)){
+  const end=m.index+m[0].length,part=text.slice(start,end).trim(),rest=text.slice(end).trimStart();
+  if(!tokens(part).length)continue;
+  if(rest&&/(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|e\.g|i\.e|U\.S)\.|\b[A-Z]\.)$/i.test(part)&&m[0][0]==='.')continue;
+  if(rest&&dangling(part)&&/^[a-z]/.test(rest)&&m[0][0]==='.')continue;
+  ranges.push({start,end,terminal:true});start=end;
+ }
+ if(tokens(text.slice(start)).length)ranges.push({start,end:text.length,terminal:false});
+ return ranges;
 }
 function makeLesson(data){
- const grouped=new Map(),min=Number.isFinite(data.clip_start)?data.clip_start:0,max=Number.isFinite(data.clip_end)?data.clip_end:Infinity;
+ const min=Number.isFinite(data.clip_start)?data.clip_start:0,max=Number.isFinite(data.clip_end)?data.clip_end:Infinity;
+ const valid=[];
  for(const s of Array.isArray(data.segments)?data.segments:[]){
   if(typeof s?.text!=='string'||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<min||s.end>max||s.start<0||s.end<=s.start)continue;
   const text=stripNonSpeech(s.text);
-  if(!text||!tokens(text).length)continue;
-  const key=s.start+':'+s.end;
-  if(!grouped.has(key))grouped.set(key,{start:s.start,end:s.end,texts:[]});
-  const g=grouped.get(key);if(!g.texts.includes(text))g.texts.push(text);
+  if(text&&tokens(text).length)valid.push({start:s.start,end:s.end,text});
  }
- const cues=[...grouped.values()].sort((a,b)=>a.start-b.start||a.end-b.end);
- const clips=[];let pending=null;
- const vocabulary=data.analysis?.vocabulary;
- function flush(){
-  if(!pending)return;
-  const text=pending.text.trim(),blanks=makeBlanks(text,vocabulary);
-  if(blanks.length)clips.push({id:'sentence-'+(clips.length+1),start:pending.start,end:pending.end,text,blanks});
-  pending=null;
+ valid.sort((a,b)=>a.start-b.start||a.end-b.end);
+ const groups=[];
+ for(const cue of valid){
+  const g=groups.at(-1);
+  if(g&&g.start===cue.start){
+   g.end=Math.max(g.end,cue.end);
+   if(!g.texts.includes(cue.text))g.texts.push(cue.text);
+  }else groups.push({start:cue.start,end:cue.end,texts:[cue.text]});
  }
- for(const cue of cues){
-  const text=cue.texts.join(' ');
-  if(pending){
-   const gap=cue.start-pending.end;
-   // Overlapping cues are one playback unit; avoid playing speech missing from the exercise.
-   // Do NOT cut at 14 seconds or 24 words. An unfinished "tried to" continues into the next cue.
-   const safeBoundary=gap>=-.001;
-   const complete=!dangling(pending.text);
-   const natural=terminal(pending.text)||(complete&&gap>=1.8)||
-    (complete&&tokens(pending.text).length>=35&&gap>=.2&&independentStart(text));
-   if(safeBoundary&&natural)flush();
+ // Speech captions may overlap on display even though their words follow one another.
+ // Clamp the display duration at the next start; divide an internal cue by its word count.
+ // Keep the same deterministic mapping in main.py so explanation requests are validated.
+ let transcript='';const words=[],boundaries=[];
+ groups.forEach((cue,i)=>{
+  const text=cue.texts.join(' '),list=tokens(text),end=Math.min(cue.end,groups[i+1]?.start??Infinity);
+  if(transcript)transcript+=' ';
+  const offset=transcript.length;transcript+=text;
+  list.forEach((word,j)=>words.push({index:offset+word.index,start:cue.start+(end-cue.start)*j/list.length,end:cue.start+(end-cue.start)*(j+1)/list.length,group:i,first:j===0,last:j===list.length-1,clamped:end<cue.end}));
+  boundaries.push({index:transcript.length,gap:(groups[i+1]?.start??end)-end});
+ });
+ const ranges=sentenceRanges(transcript),clips=[],vocabulary=data.analysis?.vocabulary;
+ // Unpunctuated captions sometimes contain the rest of a video as a single fragment.
+ // Only in this fallback, choose a cue boundary after a pause or a reasonable number
+ // of words, avoiding unfinished connectors. Complete punctuated sentences stay whole.
+ const units=[];
+ for(const r of ranges){
+  if(r.terminal){units.push(r);continue;}
+  let start=r.start;
+  for(const b of boundaries){
+   if(b.index<=start||b.index>=r.end)continue;
+   const part=transcript.slice(start,b.index),count=tokens(part).length;
+   if(!dangling(part)&&((count>=12&&b.gap>=.7)||count>=32)){
+    units.push({start,end:b.index});start=b.index;
+   }
   }
-  if(!pending)pending={start:cue.start,end:cue.end,text};
-  else{pending.text+=' '+text;pending.end=Math.max(pending.end,cue.end);}
+  if(start<r.end)units.push({start,end:r.end});
  }
- // If the selected window ends mid-linking phrase, do not present it as a full dictation.
- // If there are other valid exercises, leave this trailing fragment out; never extend outside selection.
- if(pending&&!dangling(pending.text))flush();
+ for(const unit of units){
+  const inside=words.filter(w=>w.index>=unit.start&&w.index<unit.end);
+  if(!inside.length)continue;
+  const text=transcript.slice(unit.start,unit.end).trim(),blanks=makeBlanks(text,vocabulary);
+  if(!blanks.length)continue;
+  const first=inside[0],last=inside.at(-1);
+  if(last.end<=first.start)continue;
+  clips.push({id:'sentence-'+(clips.length+1),start:first.start,end:last.end,text,blanks,
+   estimated:!first.first||!last.last||inside.some(w=>w.clamped)});
+ }
  return {clips};
 }
 if(typeof module==='object'&&module.exports){module.exports={makeLesson,makeBlanks,norm,stripNonSpeech,dangling};return;}
@@ -121,7 +147,8 @@ function mount(host,data,language,media){
  let index=0,player=null,ready=false,disposed=false,playing=false,rate=1,fields=[],hints=[];
  const attempts=clips.map(c=>({answers:c.blanks.map(()=>''),checked:false,explanation:null,explanationOpen:false}));
  const header=E('div',null,'ll-head'),counter=E('h3'),instruction=E('p',t('Nghe và điền những từ còn thiếu.','Listen and fill in the missing words.'));
- header.append(counter,instruction);
+ const timingNote=E('small',null,'ll-timing-note');timingNote.hidden=true;
+ header.append(counter,instruction,timingNote);
  const sentence=E('div',null,'ll-sentence');
  const feedback=E('p',null,'ll-feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
  const gradeRow=E('div',null,'ll-grade-row');
@@ -288,6 +315,7 @@ function mount(host,data,language,media){
  }
  function draw(){
   const c=clips[index],attempt=attempts[index];counter.textContent=t('Câu ','Sentence ')+(index+1)+t(' / ',' of ')+clips.length;
+  timingNote.hidden=!c.estimated;timingNote.textContent=c.estimated?t('Mốc phát ước lượng theo phụ đề.','Playback timing estimated from captions.'):'';
   sentence.classList.toggle('ll-long',tokens(c.text).length>27);sentence.replaceChildren();fields=[];hints=[];let pos=0;
   for(const [i,b] of c.blanks.entries()){
    sentence.append(document.createTextNode(c.text.slice(pos,b.index)));
