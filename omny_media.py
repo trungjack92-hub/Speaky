@@ -63,15 +63,36 @@ def parse_episode(html, canonical):
         raise OmnyError('Omny.fm episode has no supported public MP3 download link.')
     return {'media_source':'omny','media_url':canonical,'media_title':parser.title or 'Omny.fm podcast','audio_url':parser.audio,'timeline_source':'omny_audio'}
 
-def _safe_get(url, allowed):
-    # Validate each redirect independently. Never issue arbitrary requests from user HTML.
-    for _ in range(4):
+def _approved_redirect_host(host):
+    """Only Omny's own delivery domains and Triton's dedicated podcast CDN.
+    The caller must already have started at a verified public Omny MP3 URL.
+    Do not allow arbitrary shared CDN domains such as cloudfront.net.
+    """
+    if not isinstance(host,str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?',host):
+        return False
+    return host in _AUDIO_HOSTS or any(
+        host.endswith('.'+suffix) and host!=suffix
+        for suffix in ('omny.fm','omnycontent.com','mc.tritondigital.com')
+    )
+
+def _safe_get(url, allowed, *, media_redirects=False):
+    # Validate the starting host and EVERY redirect, never automatic redirects.
+    deadline=time.monotonic()+55
+    for hop in range(8):
+        host=None
         try:
             p=urlsplit(url)
-            if p.scheme!='https' or p.hostname not in allowed or p.port is not None or p.username or p.password:
+            host=p.hostname
+            allowed_host=host in allowed or (hop>0 and media_redirects and _approved_redirect_host(host))
+            if p.scheme!='https' or not allowed_host or p.port not in (None,443) or p.username or p.password:
                 raise ValueError('host')
         except ValueError:
-            raise OmnyError('Omny.fm redirected outside supported public hosts.') from None
+            # Report only a sanitized domain; never expose signed URL queries or credentials.
+            label=host if isinstance(host,str) and re.fullmatch(r'[a-zA-Z0-9.-]{1,253}',host) else 'invalid destination'
+            print(f'[Omny] Blocked redirect host: {label}',flush=True)
+            raise OmnyError(f'Omny.fm redirected outside supported public hosts: {label}') from None
+        if time.monotonic()>deadline:
+            raise OmnyError('Omny.fm media redirects exceeded the time limit.')
         r=requests.get(url,stream=True,allow_redirects=False,timeout=(8,15),headers={'User-Agent':'Speaky/1.0','Accept-Encoding':'identity'})
         if r.status_code in (301,302,303,307,308):
             location=r.headers.get('Location','')
@@ -205,7 +226,7 @@ def extract_mp3(chunks,start,end,*,measure_only=False):
 def fetch_clip(audio_url,start,end):
     if public_mp3_url(audio_url)!=audio_url:
         raise OmnyError('Unsupported public Omny audio URL.')
-    with _safe_get(audio_url,_AUDIO_HOSTS) as r:
+    with _safe_get(audio_url,_AUDIO_HOSTS,media_redirects=True) as r:
         return extract_mp3(r.iter_content(65536),start,end)
 
 def clip_saved_audio(data,start,end):
@@ -215,5 +236,5 @@ def fetch_duration(audio_url):
     """Bounded fallback if the browser cannot read remote audio metadata."""
     if public_mp3_url(audio_url)!=audio_url:
         raise OmnyError('Unsupported public Omny audio URL.')
-    with _safe_get(audio_url,_AUDIO_HOSTS) as r:
+    with _safe_get(audio_url,_AUDIO_HOSTS,media_redirects=True) as r:
         return extract_mp3(r.iter_content(65536),0,0,measure_only=True)
