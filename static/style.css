@@ -382,3 +382,26 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-transcript-map { margin: .75rem 0; }
 .youtube-transcript-map .visual-mindmap { display: block; width: 100%; height: auto; }
 .youtube-mindmap-outline { margin-top: .5rem; }
+
+/* Listening Lab: responsive, calm, scoped to the result tab. */
+.ll-root{display:grid;gap:16px;text-align:left;color:#203b56;max-width:760px;margin:auto}
+.ll-root .ll-heading,.ll-root .ll-controls,.ll-root .ll-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ll-root .ll-heading{justify-content:space-between}.ll-root h3,.ll-root h4,.ll-root p{margin:0}
+.ll-counter,.ll-status,.ll-translation{color:#596b7c;font-size:.9rem}
+.ll-progress{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.ll-progress span{font-size:.73rem;text-align:center;padding:7px 3px;border-bottom:3px solid #d9e4ec;overflow-wrap:anywhere}
+.ll-progress .current{color:#126388;font-weight:700;border-color:#167ba0}.ll-progress .done{border-color:#87b8a7}
+.ll-playback,.ll-stage,.ll-review{border:1px solid #dfe6ed;border-radius:14px;padding:14px;background:#f8fbfd;display:grid;gap:12px}
+.ll-stage textarea{width:100%;box-sizing:border-box;resize:vertical;padding:12px;border:1px solid #ccdbe5;border-radius:8px;font:inherit}
+.ll-stage audio{width:100%}.ll-root button:disabled{opacity:.5;cursor:not-allowed}
+.ll-sentence{line-height:2.25;font-size:1.12rem;overflow-wrap:anywhere}
+.ll-sentence input{display:inline-block;width:8.25em;max-width:46%;padding:7px 8px;margin:2px 3px;border:1px solid #b4ccdc;border-radius:7px;font:inherit;background:white}
+.ll-sentence mark{padding:3px 4px;border-radius:5px}
+.ll-correct{color:#187348;background:#e5f5ec}.ll-wrong{color:#a12e36;background:#fce8e9}
+.ll-stage>p.ll-correct,.ll-stage>p.ll-wrong{padding:6px 9px;border-radius:6px}
+.ll-score{font-size:1.35rem;font-weight:700}
+.ll-rule{display:grid;gap:6px;padding:12px;background:white;border:1px solid #dce7ed;border-radius:9px}
+.ll-rule strong{font-size:1.05rem}.ll-rule .ll-heard{color:#126388;font-weight:600}
+.ll-rule-list{display:grid;gap:8px}.ll-review summary{cursor:pointer;font-weight:600}
+.ll-review[open]>p{margin:12px 0}.ll-nav{justify-content:flex-end}
+@media(max-width:480px){.ll-root{gap:10px}.ll-progress{grid-template-columns:repeat(3,minmax(0,1fr))}.ll-stage,.ll-playback,.ll-review{padding:10px}.ll-sentence input{width:6.3em}}
