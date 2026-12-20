@@ -73,7 +73,7 @@ function sentenceRanges(text){
  if(tokens(text.slice(start)).length)ranges.push({start,end:text.length,terminal:false});
  return ranges;
 }
-function makeLesson(data){
+function captionSentences(data){
  const min=Number.isFinite(data.clip_start)?data.clip_start:0,max=Number.isFinite(data.clip_end)?data.clip_end:Infinity;
  const valid=[];
  for(const s of Array.isArray(data.segments)?data.segments:[]){
@@ -101,7 +101,7 @@ function makeLesson(data){
   list.forEach((word,j)=>words.push({index:offset+word.index,start:cue.start+(end-cue.start)*j/list.length,end:cue.start+(end-cue.start)*(j+1)/list.length,group:i,first:j===0,last:j===list.length-1,clamped:end<cue.end}));
   boundaries.push({index:transcript.length,gap:(groups[i+1]?.start??end)-end});
  });
- const ranges=sentenceRanges(transcript),clips=[],vocabulary=data.analysis?.vocabulary;
+ const ranges=sentenceRanges(transcript),sentences=[];
  // Unpunctuated captions sometimes contain the rest of a video as a single fragment.
  // Only in this fallback, choose a cue boundary after a pause or a reasonable number
  // of words, avoiding unfinished connectors. Complete punctuated sentences stay whole.
@@ -121,16 +121,37 @@ function makeLesson(data){
  for(const unit of units){
   const inside=words.filter(w=>w.index>=unit.start&&w.index<unit.end);
   if(!inside.length)continue;
-  const text=transcript.slice(unit.start,unit.end).trim(),blanks=makeBlanks(text,vocabulary);
-  if(!blanks.length)continue;
+  const text=transcript.slice(unit.start,unit.end).trim();
   const first=inside[0],last=inside.at(-1);
   if(last.end<=first.start)continue;
-  clips.push({id:'sentence-'+(clips.length+1),start:first.start,end:last.end,text,blanks,
+  sentences.push({start:first.start,end:last.end,text,complete:unit.terminal===true,
    estimated:!first.first||!last.last||inside.some(w=>w.clamped)});
+ }
+ return sentences;
+}
+function makeLesson(data){
+ const clips=[];
+ for(const sentence of captionSentences(data)){
+  const blanks=makeBlanks(sentence.text,data.analysis?.vocabulary);
+  if(blanks.length)clips.push({id:'sentence-'+(clips.length+1),...sentence,blanks});
  }
  return {clips};
 }
-if(typeof module==='object'&&module.exports){module.exports={makeLesson,makeBlanks,norm,stripNonSpeech,dangling};return;}
+/* Find an exact excerpt in the stored subtitle sentences. Never use model examples. */
+function findOriginalSentence(phrase,sentences){
+ const target=tokens(phrase).map(w=>norm(w.word));
+ if(!target.length)return null;
+ for(const sentence of Array.isArray(sentences)?sentences:[]){
+  const list=tokens(sentence.text),normalized=list.map(w=>norm(w.word));
+  for(let i=0;i+target.length<=list.length;i++){
+   if(!target.every((word,j)=>word===normalized[i+j]))continue;
+   const last=list[i+target.length-1];
+   return {...sentence,matchStart:list[i].index,matchEnd:last.index+last.word.length};
+  }
+ }
+ return null;
+}
+if(typeof module==='object'&&module.exports){module.exports={makeLesson,makeBlanks,norm,stripNonSpeech,dangling,captionSentences,findOriginalSentence};return;}
 let activeCleanup;
 function mount(host,data,language,media){
  activeCleanup?.();
@@ -359,5 +380,5 @@ function mount(host,data,language,media){
  }
  activeCleanup=cleanup;
 }
-window.SpeakyListeningLab={mount,dispose:()=>activeCleanup?.(),cleanCaption:stripNonSpeech};
+window.SpeakyListeningLab={mount,dispose:()=>activeCleanup?.(),cleanCaption:stripNonSpeech,captionSentences,findOriginalSentence};
 })();

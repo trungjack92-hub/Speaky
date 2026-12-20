@@ -702,6 +702,7 @@ function youtubeVocabulary(host, data, words) {
  host.append(tools, featured, more, empty);
  const playback = lessonPlayback(host, data);
  const cues = data.segments || [];
+ const originalSentences=window.SpeakyListeningLab?.captionSentences?.(data)||[];
  let items=[];
  function draw(){
   featured.replaceChildren(el('h3',vi?'Cụm nên học trước':'Learn these chunks first'));
@@ -720,15 +721,22 @@ function youtubeVocabulary(host, data, words) {
    const footer=el('div',null,'youtube-vocab-footer');
    footer.append(youtubeVocabularyActions(word,cue,playback,true));
    card.append(footer);
-   const context=cue?.text||word.context;
-   if(word.ipa||context||word.example){
-    const details=el('details');
-    details.append(el('summary',vi?'Phiên âm & ngữ cảnh gốc':'Pronunciation & original context'));
-    if(word.ipa)details.append(el('p',word.ipa));
-    if(context)details.append(el('p',context));
-    if(word.example)details.append(el('p',(vi?'Ví dụ mới: ':'New example: ')+word.example));
-    footer.append(details);
+   const original=window.SpeakyListeningLab?.findOriginalSentence?.(word.phrase,originalSentences);
+   const details=el('details',null,'youtube-vocab-original');
+   details.append(el('summary',vi?'Câu gốc trong video':'Original sentence in video'));
+   if(original){
+    const quote=el('p',null,'youtube-vocab-original-text');
+    quote.append(
+     document.createTextNode(original.text.slice(0,original.matchStart)),
+     el('mark',original.text.slice(original.matchStart,original.matchEnd)),
+     document.createTextNode(original.text.slice(original.matchEnd))
+    );
+    details.append(quote);
+    if(!original.complete)details.append(el('small',vi?'Đây là đoạn phụ đề gốc có sẵn; chưa xác định được dấu kết câu.':'Available original captions; sentence ending is not known.','note'));
+   }else{
+    details.append(el('p',vi?'Không tìm thấy cụm từ này trong một câu của phụ đề gốc.':'This phrase was not found within an original caption sentence.','note'));
    }
+   footer.append(details);
    const group=index<3?featured:more;
    group.append(card);
    return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category].filter(Boolean).join(' ').toLowerCase()};
