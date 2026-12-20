@@ -250,7 +250,7 @@ function showYouTube(restored = null) {
   startField.value = format(start);
   endField.value = format(end);
   duration.value = format(end - start);
-  limit.textContent = format(video.end) + ' · hết phụ đề';
+  limit.textContent = format(video.end) + (video.timeline_source==='supadata_native'?' · hết phụ đề':' · thời lượng video');
  }
  function setRange(edge, value) {
   if (!video || !Number.isFinite(value)) return;
@@ -296,7 +296,9 @@ function showYouTube(restored = null) {
  function display(data, reusePlayer = false) {
   if (!reusePlayer) player(data.youtube_id, data.clip_start, data.clip_end);
   const range = Number.isInteger(data.clip_start) ? ' · ' + format(data.clip_start) + '–' + format(data.clip_end) : '';
-  status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề';
+  const source=data.transcript_source==='gemini_audio'?'Gemini (nghe audio)':data.transcript_source==='supadata_native'?'Supadata'+(data.transcript_fallback_reason?' (dự phòng)':''):'Phụ đề đã lưu';
+  const reason=data.transcript_fallback_reason==='gemini_not_configured'?' · Chưa có GEMINI_API_KEY':data.transcript_fallback_detail?' · '+data.transcript_fallback_detail:'';
+  status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề · Nguồn: '+source+reason;
   showResults(data);
  }
  async function post(path, body) {
@@ -323,11 +325,31 @@ function showYouTube(restored = null) {
   if (!url || loading || generating) return;
   loading = true;
   load.disabled = true;
-  status.textContent = 'Đang tải mốc phụ đề tiếng Anh…';
+  status.textContent = 'Đang tải thời lượng video…';
   try {
-   const data = await post('/api/youtube/timeline', { url });
+   const identity = await post('/api/youtube/timeline?prefer_player=true', { url });
    if (!panel.isConnected || input.value.trim() !== url) return;
-   if (!Number.isInteger(data.end) || data.end < 1) throw Error('Video chưa có mốc phụ đề hợp lệ.');
+   let data;
+   let metadataFrame=null;
+   try{
+    player(identity.youtube_id,null,null,false);
+    metadataFrame=media.firstElementChild;
+    const controller=await youtubeController(metadataFrame);
+    // getDuration() may be zero until the player has loaded its metadata.
+    for(let i=0;i<16&&metadataFrame.isConnected;i++){
+     if(!panel.isConnected||input.value.trim()!==url)return;
+     const seconds=controller.duration();
+     if(Number.isFinite(seconds)&&seconds>0){
+      data={...identity,end:Math.ceil(seconds)};break;
+     }
+     await new Promise(resolve=>setTimeout(resolve,250));
+    }
+   }catch{/* The caption timeline is a secondary duration source. */}
+   finally{if(metadataFrame&&media.firstElementChild===metadataFrame)media.replaceChildren()}
+   if(!panel.isConnected||input.value.trim()!==url)return;
+   if(!data)data=await post('/api/youtube/timeline',{url});
+   if (!panel.isConnected || input.value.trim() !== url) return;
+   if (!Number.isInteger(data.end) || data.end < 1) throw Error('Video chưa có thời lượng hợp lệ.');
    video = { ...data, url };
    start = 0;
    end = Math.min(120, video.end);
@@ -355,7 +377,7 @@ function showYouTube(restored = null) {
   const range = { start, end };
   busy = generating = true;
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
-  status.textContent = 'Đang tạo bài học từ phụ đề trong đoạn đã chọn…';
+  status.textContent = 'Gemini đang tạo transcript từ audio, sau đó phân tích bài học…';
   window.SpeakyListeningLab?.dispose();
   $('results')?.remove();
   try {
@@ -462,6 +484,7 @@ function youtubeController(frame) {
        return true;
       },
       position() { return player.getCurrentTime(); },
+      duration() { return player.getDuration(); },
       // Resume a Listening Lab sentence without affecting regular transcript controls.
       resume(start, end, strict = false) {
        selection = { start, end, repeat: false, strict };
@@ -611,7 +634,7 @@ function lessonPlayback(host, data) {
  return {
   run,
   repeat(cue, button) {
-   if (data.native_cue_timing && cue.end - cue.start <= 20) run(cue.start, cue.end, true, button);
+   if ((data.native_cue_timing || data.transcript_source==='gemini_audio') && cue.end - cue.start <= 20) run(cue.start, cue.end, true, button);
    else {
     controls.open = true;
     inputs[0].value = lessonTimestamp(cue.start);

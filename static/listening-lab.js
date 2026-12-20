@@ -75,20 +75,21 @@ function sentenceRanges(text){
 }
 function captionSentences(data){
  const min=Number.isFinite(data.clip_start)?data.clip_start:0,max=Number.isFinite(data.clip_end)?data.clip_end:Infinity;
- const valid=[];
+ const valid=[],unclear=[];
  for(const s of Array.isArray(data.segments)?data.segments:[]){
   if(typeof s?.text!=='string'||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<min||s.end>max||s.start<0||s.end<=s.start)continue;
   const text=stripNonSpeech(s.text);
-  if(text&&tokens(text).length)valid.push({start:s.start,end:s.end,text});
+  if(s.uncertain===true)unclear.push({start:s.start,end:s.end});
+  if(text&&tokens(text).length)valid.push({start:s.start,end:s.end,text,uncertain:s.uncertain===true});
  }
  valid.sort((a,b)=>a.start-b.start||a.end-b.end);
  const groups=[];
  for(const cue of valid){
   const g=groups.at(-1);
   if(g&&g.start===cue.start){
-   g.end=Math.max(g.end,cue.end);
+   g.end=Math.max(g.end,cue.end);g.uncertain=g.uncertain||cue.uncertain;
    if(!g.texts.includes(cue.text))g.texts.push(cue.text);
-  }else groups.push({start:cue.start,end:cue.end,texts:[cue.text]});
+  }else groups.push({start:cue.start,end:cue.end,texts:[cue.text],uncertain:cue.uncertain});
  }
  // Speech captions may overlap on display even though their words follow one another.
  // Clamp the display duration at the next start; divide an internal cue by its word count.
@@ -98,7 +99,7 @@ function captionSentences(data){
   const text=cue.texts.join(' '),list=tokens(text),end=Math.min(cue.end,groups[i+1]?.start??Infinity);
   if(transcript)transcript+=' ';
   const offset=transcript.length;transcript+=text;
-  list.forEach((word,j)=>words.push({index:offset+word.index,start:cue.start+(end-cue.start)*j/list.length,end:cue.start+(end-cue.start)*(j+1)/list.length,group:i,first:j===0,last:j===list.length-1,clamped:end<cue.end}));
+  list.forEach((word,j)=>words.push({index:offset+word.index,start:cue.start+(end-cue.start)*j/list.length,end:cue.start+(end-cue.start)*(j+1)/list.length,group:i,first:j===0,last:j===list.length-1,clamped:end<cue.end,uncertain:cue.uncertain}));
   boundaries.push({index:transcript.length,gap:(groups[i+1]?.start??end)-end});
  });
  const ranges=sentenceRanges(transcript),sentences=[];
@@ -125,13 +126,15 @@ function captionSentences(data){
   const first=inside[0],last=inside.at(-1);
   if(last.end<=first.start)continue;
   sentences.push({start:first.start,end:last.end,text,complete:unit.terminal===true,
-   estimated:!first.first||!last.last||inside.some(w=>w.clamped)});
+   uncertain:inside.some(w=>w.uncertain)||unclear.some(u=>u.start<last.end&&u.end>first.start),
+   estimated:data.transcript_timing_estimated===true||!first.first||!last.last||inside.some(w=>w.clamped)});
  }
  return sentences;
 }
 function makeLesson(data){
  const clips=[];
  for(const sentence of captionSentences(data)){
+  if(sentence.uncertain)continue;
   const blanks=makeBlanks(sentence.text,data.analysis?.vocabulary);
   if(blanks.length)clips.push({id:'sentence-'+(clips.length+1),...sentence,blanks});
  }
@@ -337,7 +340,9 @@ function mount(host,data,language,media){
  }
  function draw(){
   const c=clips[index],attempt=attempts[index];counter.textContent=t('Câu ','Sentence ')+(index+1)+t(' / ',' of ')+clips.length;
-  timingNote.hidden=!c.estimated;timingNote.textContent=c.estimated?t('Mốc phát ước lượng theo phụ đề.','Playback timing estimated from captions.'):'';
+  const source=data.transcript_source==='gemini_audio'?'Gemini':data.transcript_source==='supadata_native'?'Supadata':'';
+  timingNote.hidden=!c.estimated&&!source;
+  timingNote.textContent=[source,c.estimated?t('Mốc phát ước lượng','Estimated playback timing'):''].filter(Boolean).join(' · ');
   sentence.classList.toggle('ll-long',tokens(c.text).length>27);sentence.replaceChildren();fields=[];hints=[];let pos=0;
   for(const [i,b] of c.blanks.entries()){
    sentence.append(document.createTextNode(c.text.slice(pos,b.index)));
