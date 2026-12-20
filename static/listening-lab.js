@@ -2,6 +2,7 @@
 (() => {
 'use strict';
 const stop=new Set(("a an the and or but so to of in on at for with from by as into onto through over under out up off down away about than then this that these those there here what which who whose when where why how how's i me my mine you your yours he him his she her hers it its we us our ours they them their theirs is am are was were be been being do does did doing done have has had having can could will would shall should may might must not no yes yeah okay ok well uh um just really very quite too also even only still again lot much many some any all each every both either neither more most such own same if because while although though until since before after now already ever never gonna wanna gotta ain't isn't aren't wasn't weren't don't doesn't didn't won't wouldn't can't couldn't shouldn't haven't hasn't hadn't i'm you're he's she's it's we're they're i've you've we've they've i'll you'll he'll she'll we'll they'll i'd you'd he'd she'd we'd they'd").split(/\s+/));
+const stripNonSpeech=value=>String(value??'').replace(/\[(?:music|applause|laughter|laughs?|cheering|cheers|clapping|noise|silence|inaudible|crosstalk|background music|audience laughter)\]/gi,' ').replace(/\s+/g,' ').trim();
 const norm=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
 function tokens(text){
  return [...String(text).matchAll(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)].map(m=>({word:m[0],index:m.index}));
@@ -50,7 +51,7 @@ function makeLesson(data){
  const grouped=new Map(),min=Number.isFinite(data.clip_start)?data.clip_start:0,max=Number.isFinite(data.clip_end)?data.clip_end:Infinity;
  for(const s of Array.isArray(data.segments)?data.segments:[]){
   if(typeof s?.text!=='string'||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<min||s.end>max||s.start<0||s.end<=s.start)continue;
-  const text=s.text.trim();
+  const text=stripNonSpeech(s.text);
   if(!text||!tokens(text).length)continue;
   const key=s.start+':'+s.end;
   if(!grouped.has(key))grouped.set(key,{start:s.start,end:s.end,texts:[]});
@@ -95,14 +96,19 @@ function mount(host,data,language,media){
  // CSS reflows the original iframe into the left column. Do not move or recreate it.
  if(workspace&&video)workspace.classList.add('ll-layout');
  let index=0,player=null,ready=false,disposed=false,playing=false,rate=1,fields=[];
- const attempts=clips.map(c=>({answers:c.blanks.map(()=>''),checked:false}));
+ const attempts=clips.map(c=>({answers:c.blanks.map(()=>''),checked:false,explanation:null}));
  const header=E('div',null,'ll-head'),counter=E('h3'),instruction=E('p',t('Nghe và điền những từ còn thiếu.','Listen and fill in the missing words.'));
  header.append(counter,instruction);
  const sentence=E('div',null,'ll-sentence');
  const feedback=E('p',null,'ll-feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+ const gradeRow=E('div',null,'ll-grade-row');
+ const why=B(t('Vì sao sai?','Why was I wrong?'),()=>explain('auto'),'ll-why');
+ why.hidden=true;why.setAttribute('aria-expanded','false');why.title=t('AI phân tích lỗi nghe; có thể sử dụng một lượt AI.','AI analyses incorrect answers; this may use one AI request.');
+ gradeRow.append(feedback,why);
+ const explanationPanel=E('section',null,'ll-explanation');explanationPanel.hidden=true;explanationPanel.setAttribute('aria-live','polite');
  const nav=E('div',null,'ll-nav'),prev=B(t('Trước','Previous'),()=>change(-1),'ll-prev'),check=B(t('Kiểm tra','Check'),grade,'primary ll-check'),next=B(t('Tiếp theo','Next'),()=>change(1),'ll-next');
  const actionRight=E('div',null,'ll-actions');actionRight.append(check,next);nav.append(prev,actionRight);
- root.append(header,sentence,feedback,nav);
+ root.append(header,sentence,gradeRow,explanationPanel,nav);
  const transport=E('div',null,'ll-transport'),bar=E('div',null,'ll-controls'),status=E('p',null,'ll-player-status');status.setAttribute('role','status');
  const play=B(t('▶ Phát câu','▶ Play sentence'),togglePlay,'ll-play');
  const replay=B('↻',()=>playClip(true),'ll-replay');replay.title=t('Nghe lại câu','Replay sentence');replay.setAttribute('aria-label',replay.title);
@@ -152,8 +158,87 @@ function mount(host,data,language,media){
   });
   feedback.textContent=attempt.checked?t(correct+'/'+c.blanks.length+' từ đúng',correct+'/'+c.blanks.length+' correct'):'';
   feedback.classList.toggle('ll-all-correct',attempt.checked&&correct===c.blanks.length);
+  updateExplanation();
  }
  function grade(){attempts[index].checked=true;updateGrade()}
+ function wrongWords(i){
+  const c=clips[i],a=attempts[i];
+  return c.blanks.map((b,id)=>({id,expected:b.word,answer:a.answers[id]||''})).filter(x=>norm(x.expected)!==norm(x.answer));
+ }
+ const causes={
+  sound:[t('Âm thanh / phát âm','Sound / pronunciation')],
+  grammar:[t('Ngữ pháp / dạng từ','Grammar / word form')],
+  spelling:[t('Chính tả','Spelling')],
+  meaning:[t('Từ vựng / nghĩa','Vocabulary / meaning')],
+  omitted:[t('Bỏ sót từ','Missed word')],
+  caption:[t('Phụ đề có thể sai','Possible caption error')],
+  unclear:[t('Chưa đủ bằng chứng','Uncertain')]
+ };
+ function signature(i){return JSON.stringify(wrongWords(i))}
+ function updateExplanation(){
+  const a=attempts[index],wrong=wrongWords(index);
+  const visible=a.checked&&wrong.length>0;
+  why.hidden=!visible;why.disabled=false;why.textContent=t('Vì sao sai?','Why was I wrong?');
+  why.setAttribute('aria-expanded','false');
+  explanationPanel.hidden=true;explanationPanel.replaceChildren();
+  if(!visible)return;
+  const state=a.explanation;
+  if(!state||state.signature!==signature(index))return;
+  explanationPanel.hidden=false;why.setAttribute('aria-expanded','true');
+  if(state.status==='loading'){
+   why.disabled=true;why.textContent=t('Đang phân tích…','Analysing…');
+   explanationPanel.append(E('p',t('AI đang phân tích các từ nghe sai…','AI is analysing the missed words…'),'ll-explain-note'));return;
+  }
+  if(state.status==='error'){
+   explanationPanel.append(E('p',state.message,'ll-explain-note'));
+   if(state.fallback)explanationPanel.append(B(t('Giải thích theo phụ đề','Explain from captions'),()=>explain('text'),'ll-why'));
+   return;
+  }
+  if(state.status!=='ready')return;
+  why.textContent=t('Xem lý do','View explanation');
+  const data=state.data;
+  explanationPanel.append(E('h4',t('Vì sao nghe sai?','Why you missed these words')));
+  explanationPanel.append(E('p',data.basis==='audio'?t('AI đã nhận audio từ video. Nhận xét là ước lượng; phụ đề vẫn có thể sai.','AI received audio from the video. Findings are estimates; captions may still be inaccurate.'):t('Dựa trên phụ đề và câu trả lời. Chưa nghe audio thực tế.','Based on captions and your answer. Actual audio was not analysed.'),'ll-explain-note'));
+  for(const mistake of wrong){
+   const item=data.items?.find(x=>x.id===mistake.id);
+   if(!item)continue;
+   const card=E('article',null,'ll-explain-card'),pair=E('div',null,'ll-explain-pair');
+   pair.append(E('span',mistake.answer||t('(bỏ trống)','(blank)'),'ll-typed'),E('span','→'),E('strong',mistake.expected,'ll-expected'));
+   card.append(pair,E('small',(causes[item.cause]||causes.unclear)[0],'ll-explain-cause'));
+   if(item.evidence==='unclear')card.append(E('small',t('Âm chưa đủ rõ để kết luận.','Audio evidence is unclear.'),'ll-explain-note'));
+   if(data.basis==='audio'&&item.evidence==='text')card.append(E('small',t('Nhận xét này dựa trên ngữ cảnh chữ.','This finding is based on textual context.'),'ll-explain-note'));
+   card.append(E('p',item.explanation));
+   if(item.sound){const line=E('p');line.append(E('strong',t('Âm thanh: ','Sound: ')),document.createTextNode(item.sound));card.append(line)}
+   if(item.tip){const line=E('p');line.append(E('strong',t('Nghe lại: ','Listen again: ')),document.createTextNode(item.tip));card.append(line)}
+   explanationPanel.append(card);
+  }
+ }
+ async function explain(mode){
+  const i=index,a=attempts[i],wrong=wrongWords(i),sig=signature(i),c=clips[i];
+  if(!a.checked||!wrong.length||disposed)return;
+  if(a.explanation?.signature===sig&&a.explanation.status==='loading')return;
+  if(a.explanation?.signature===sig&&a.explanation.status==='ready'&&mode==='auto'){updateExplanation();return}
+  const state={signature:sig,status:'loading'};a.explanation=state;updateExplanation();
+  if(!data.history_id){
+   state.status='error';state.message=t('Không tìm thấy bài học đã lưu. Tạo lại bài YouTube rồi thử lại.','Saved lesson not found. Create the YouTube lesson again.');updateExplanation();return;
+  }
+  try{
+   const send=typeof window.speakyFetch==='function'?window.speakyFetch:window.fetch.bind(window);
+   const response=await send('/api/history/'+encodeURIComponent(data.history_id)+'/listening-explain',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({start:c.start,end:c.end,sentence:c.text,mistakes:wrong,lang:vi?'vi':'en',mode})
+   });
+   const result=await response.json();
+   if(!response.ok){
+    state.status='error';
+    state.fallback=result.detail?.code==='audio_unavailable';
+    state.message=state.fallback?t('Không truy cập được audio video này. Bạn có thể yêu cầu giải thích từ phụ đề.','Video audio could not be analysed. You can request a caption-based explanation instead.'):typeof result.detail==='string'?result.detail:t('Không phân tích được. Vui lòng thử lại.','Could not analyse. Please try again.');
+   }else if(Array.isArray(result.items)&&['audio','text'].includes(result.basis)){
+    state.status='ready';state.data=result;
+   }else throw Error('Invalid response');
+  }catch{state.status='error';state.message=t('Không kết nối được AI. Hãy thử lại.','AI connection failed. Please try again.')}
+  if(!disposed&&index===i&&a.explanation===state)updateExplanation();
+ }
  function draw(){
   const c=clips[index],attempt=attempts[index];counter.textContent=t('Câu ','Sentence ')+(index+1)+t(' / ',' of ')+clips.length;
   sentence.replaceChildren();fields=[];let pos=0;
