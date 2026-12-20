@@ -547,3 +547,13 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-vocab-update-status:empty{display:none}
 .youtube-vocab-card .youtube-vocab-category{color:#176b9c;font-size:12px;font-weight:650}
 .youtube-vocab-card .youtube-vocab-study-form{color:#344458;font-size:13px}
+
+/* Native audio player shares Listening Lab's fixed-height media column. */
+.youtube-clip-media.omny-media{display:flex;flex-direction:column;gap:0;background:#14212c;border-radius:12px;color:white;overflow:hidden}
+.omny-player-info{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:22px 18px;min-height:150px;flex:1 1 0;min-width:0;overflow:hidden}
+.omny-player-info strong{font-size:17px;line-height:1.35;overflow:auto;max-height:5em;overflow-wrap:anywhere}
+.omny-player-info small{font-size:11px;letter-spacing:.07em;color:#8cc3d6;font-weight:600}
+.omny-player-icon{font-size:34px;line-height:1;display:grid;place-items:center;border-radius:14px;background:#253f50;color:#b6deeb;width:65px;height:65px;flex:none}
+.youtube-clip-media.omny-media audio{width:calc(100% - 28px);margin:0 14px 14px;flex:none;display:block}
+#workspace.ll-layout>.everyday-panel>.youtube-clip-media.omny-media{gap:0;min-height:0}
+@media(max-width:730px){.omny-player-info{min-height:155px;padding:15px}.omny-player-info strong{font-size:15px}.omny-player-icon{width:48px;height:48px;font-size:26px}}
