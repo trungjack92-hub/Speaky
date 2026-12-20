@@ -2,7 +2,20 @@
 (() => {
 'use strict';
 const stop=new Set(("a an the and or but so to of in on at for with from by as into onto through over under out up off down away about than then this that these those there here what which who whose when where why how how's i me my mine you your yours he him his she her hers it its we us our ours they them their theirs is am are was were be been being do does did doing done have has had having can could will would shall should may might must not no yes yeah okay ok well uh um just really very quite too also even only still again lot much many some any all each every both either neither more most such own same if because while although though until since before after now already ever never gonna wanna gotta ain't isn't aren't wasn't weren't don't doesn't didn't won't wouldn't can't couldn't shouldn't haven't hasn't hadn't i'm you're he's she's it's we're they're i've you've we've they've i'll you'll he'll she'll we'll they'll i'd you'd he'd she'd we'd they'd").split(/\s+/));
-const stripNonSpeech=value=>String(value??'').replace(/\[(?:music|applause|laughter|laughs?|cheering|cheers|clapping|noise|silence|inaudible|crosstalk|background music|audience laughter)\]/gi,' ').replace(/\s+/g,' ').trim();
+/* Caption annotations are not spoken words. Handle multiple provider formats. */
+const soundLabels='music|background music|instrumental music|applause|laughter|laughs?|cheering|cheers|clapping|noise|silence|inaudible|crosstalk|audience laughter|crowd noise|sound effects?|sfx|sighs?|coughs?|breathing';
+const markerPattern=new RegExp('(?:\\[|\\(|【|〈)\\s*(?:'+soundLabels+')(?:\\s+(?:playing|continues|fades|in background))?\\s*(?:\\]|\\)|】|〉)','gi');
+const standaloneMarker=new RegExp('^\\s*(?:'+soundLabels+')(?:\\s+(?:playing|continues|fades|in background))?\\s*[.!]?\\s*$','i');
+const blockedSoundWords=new Set('music applause laughter laugh laughs cheering cheers clapping noise silence inaudible crosstalk sfx sigh sighs cough coughs breathing instrumental'.split(' '));
+function stripNonSpeech(value){
+ return String(value??'').normalize('NFKC')
+  .replace(/&(?:#0*91|#x0*5b|lbrack|lsqb);/gi,'[').replace(/&(?:#0*93|#x0*5d|rbrack|rsqb);/gi,']')
+  .replace(/&(?:#0*40|#x0*28|lpar);/gi,'(').replace(/&(?:#0*41|#x0*29|rpar);/gi,')')
+  .replace(/<\/?(?:i|b|u|c|font)(?:\s+[^>]*?)?>/gi,' ')
+  .replace(markerPattern,' ').replace(/[♪♫♬♩]+/g,' ')
+  .split(/\r?\n/).filter(line=>!standaloneMarker.test(line)).join(' ')
+  .replace(/\s+/g,' ').trim();
+}
 const norm=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
 function tokens(text){
  return [...String(text).matchAll(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)].map(m=>({word:m[0],index:m.index}));
@@ -20,7 +33,7 @@ function makeBlanks(text,vocabulary=[]){
    }
   }
  }
- const candidates=list.map((w,i)=>({...w,i,n:normalized[i]})).filter(w=>w.n&&!stop.has(w.n)&&(/[\p{L}]/u.test(w.n)?w.n.length>=2:/^\d+$/.test(w.n)));
+ const candidates=list.map((w,i)=>({...w,i,n:normalized[i]})).filter(w=>w.n&&!stop.has(w.n)&&!blockedSoundWords.has(w.n)&&!(w.n==='mean'&&normalized[w.i-1]==='i')&&(/[\p{L}]/u.test(w.n)?w.n.length>=2:/^\d+$/.test(w.n)));
  const n=Math.min(candidates.length,list.length>=17?4:list.length>=10?3:list.length>=5?2:1);
  const chosen=[];
  // Prefer meaningful, reasonably distinctive words; don't blank the same term twice if avoidable.
@@ -38,14 +51,19 @@ function makeBlanks(text,vocabulary=[]){
  }
  return chosen.sort((a,b)=>a.index-b.index).map(({word,index})=>({word,index}));
 }
-function splitSentences(text){
- const value=String(text).replace(/\s+/g,' ').trim();
- if(!value)return [];
- // Sentence punctuation can be present even when caption timing is only cue-level.
- if(typeof Intl!=='undefined'&&Intl.Segmenter){
-  try{return [...new Intl.Segmenter('en',{granularity:'sentence'}).segment(value)].map(s=>s.segment.trim()).filter(Boolean)}catch{}
- }
- return value.match(/[^.!?]+(?:[.!?]+["'”’)]*|$)|[.!?]+/g)?.map(s=>s.trim()).filter(Boolean)||[value];
+/* A cue's start/end describe ALL text in that cue. Never split it into
+   separate exercises with identical audio, and never invent word timings. */
+const danglingWords=new Set(('to and or but because if when while that which who whose where of for from with into at by in on about than as the a an my your his her our their its this these those is are was were be been being have has had will would should could can may might must do does did am').split(' '));
+function dangling(text){
+ const w=tokens(text).map(x=>norm(x.word));
+ if(!w.length)return true;
+ if(danglingWords.has(w.at(-1)))return true;
+ return /(?:\bat least|\bI mean|\bkind of|\bsort of|\bgoing to|\btrying to)\s*[.,;:…!?]*$/i.test(text);
+}
+function terminal(text){return /[.!?]["'”’)]*\s*$/.test(text)&&!dangling(text)}
+function independentStart(text){
+ // Conservative only; never use a length threshold to cut before a continuation like "aim for".
+ return /^(?:I\b|We\b|You\b|They\b|He\b|She\b|It\b|So\b|Well\b|Anyway\b|Now\b|Okay\b|Of course\b|Yes\b|No\b|What\b|How\b|Why\b)/.test(text.trim());
 }
 function makeLesson(data){
  const grouped=new Map(),min=Number.isFinite(data.clip_start)?data.clip_start:0,max=Number.isFinite(data.clip_end)?data.clip_end:Infinity;
@@ -55,8 +73,7 @@ function makeLesson(data){
   if(!text||!tokens(text).length)continue;
   const key=s.start+':'+s.end;
   if(!grouped.has(key))grouped.set(key,{start:s.start,end:s.end,texts:[]});
-  const g=grouped.get(key);
-  if(!g.texts.includes(text))g.texts.push(text);
+  const g=grouped.get(key);if(!g.texts.includes(text))g.texts.push(text);
  }
  const cues=[...grouped.values()].sort((a,b)=>a.start-b.start||a.end-b.end);
  const clips=[];let pending=null;
@@ -68,20 +85,26 @@ function makeLesson(data){
   pending=null;
  }
  for(const cue of cues){
-  const parts=splitSentences(cue.texts.join(' '));
-  for(const [i,part] of parts.entries()){
-   // Join neighbouring caption fragments into a natural sentence, stopping at long gaps
-   // or oversized chunks. Never interpolate timestamps for a sentence within a source cue.
-   if(pending&&(cue.start-pending.end>1.7||cue.end-pending.start>14||(tokens(pending.text).length>=6&&tokens(pending.text+' '+part).length>24)))flush();
-   if(!pending)pending={start:cue.start,end:cue.end,text:part};
-   else{pending.text+=' '+part;pending.end=Math.max(pending.end,cue.end);}
-   if(i<parts.length-1||/[.!?]["'”’)]*$/.test(part)||tokens(pending.text).length>=24)flush();
+  const text=cue.texts.join(' ');
+  if(pending){
+   const gap=cue.start-pending.end;
+   // Overlapping cues are one playback unit; avoid playing speech missing from the exercise.
+   // Do NOT cut at 14 seconds or 24 words. An unfinished "tried to" continues into the next cue.
+   const safeBoundary=gap>=-.001;
+   const complete=!dangling(pending.text);
+   const natural=terminal(pending.text)||(complete&&gap>=1.8)||
+    (complete&&tokens(pending.text).length>=35&&gap>=.2&&independentStart(text));
+   if(safeBoundary&&natural)flush();
   }
+  if(!pending)pending={start:cue.start,end:cue.end,text};
+  else{pending.text+=' '+text;pending.end=Math.max(pending.end,cue.end);}
  }
- flush();
+ // If the selected window ends mid-linking phrase, do not present it as a full dictation.
+ // If there are other valid exercises, leave this trailing fragment out; never extend outside selection.
+ if(pending&&!dangling(pending.text))flush();
  return {clips};
 }
-if(typeof module==='object'&&module.exports){module.exports={makeLesson,makeBlanks,norm,splitSentences};return;}
+if(typeof module==='object'&&module.exports){module.exports={makeLesson,makeBlanks,norm,stripNonSpeech,dangling};return;}
 let activeCleanup;
 function mount(host,data,language,media){
  activeCleanup?.();
@@ -95,30 +118,39 @@ function mount(host,data,language,media){
  if(resultTitle)resultTitle.textContent='Listening Lab';
  // CSS reflows the original iframe into the left column. Do not move or recreate it.
  if(workspace&&video)workspace.classList.add('ll-layout');
- let index=0,player=null,ready=false,disposed=false,playing=false,rate=1,fields=[];
- const attempts=clips.map(c=>({answers:c.blanks.map(()=>''),checked:false,explanation:null}));
+ let index=0,player=null,ready=false,disposed=false,playing=false,rate=1,fields=[],hints=[];
+ const attempts=clips.map(c=>({answers:c.blanks.map(()=>''),checked:false,explanation:null,explanationOpen:false}));
  const header=E('div',null,'ll-head'),counter=E('h3'),instruction=E('p',t('Nghe và điền những từ còn thiếu.','Listen and fill in the missing words.'));
  header.append(counter,instruction);
  const sentence=E('div',null,'ll-sentence');
  const feedback=E('p',null,'ll-feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
  const gradeRow=E('div',null,'ll-grade-row');
- const why=B(t('Vì sao sai?','Why was I wrong?'),()=>explain('auto'),'ll-why');
+ const why=B(t('Vì sao sai?','Why was I wrong?'),toggleExplanation,'ll-why');
  why.hidden=true;why.setAttribute('aria-expanded','false');why.title=t('AI phân tích lỗi nghe; có thể sử dụng một lượt AI.','AI analyses incorrect answers; this may use one AI request.');
- gradeRow.append(feedback,why);
+
  const explanationPanel=E('section',null,'ll-explanation');explanationPanel.hidden=true;explanationPanel.setAttribute('aria-live','polite');
  const nav=E('div',null,'ll-nav'),prev=B(t('Trước','Previous'),()=>change(-1),'ll-prev'),check=B(t('Kiểm tra','Check'),grade,'primary ll-check'),next=B(t('Tiếp theo','Next'),()=>change(1),'ll-next');
- const actionRight=E('div',null,'ll-actions');actionRight.append(check,next);nav.append(prev,actionRight);
- root.append(header,sentence,gradeRow,explanationPanel,nav);
+ const gradeActions=E('div',null,'ll-grade-actions');gradeActions.append(why,check);gradeRow.append(feedback,gradeActions);
+ const playerActions=E('div',null,'ll-nav-player');
+ root.append(header,sentence,gradeRow,nav);
+ // Explanations are a separate row beneath both columns rather than extending the exercise.
+ if(workspace&&video&&host.parentElement){
+  explanationPanel.classList.add('ll-explanation-wide');
+  host.parentElement.append(explanationPanel);
+ }else root.append(explanationPanel);
  const transport=E('div',null,'ll-transport'),bar=E('div',null,'ll-controls'),status=E('p',null,'ll-player-status');status.setAttribute('role','status');
- const play=B(t('▶ Phát câu','▶ Play sentence'),togglePlay,'ll-play');
+ const play=B('▶',togglePlay,'ll-play');
  const replay=B('↻',()=>playClip(true),'ll-replay');replay.title=t('Nghe lại câu','Replay sentence');replay.setAttribute('aria-label',replay.title);
  const speedGroup=E('div',null,'ll-speeds');
  const speeds=[.75,1].map(n=>{const b=B(n+'×',()=>setSpeed(n));b.setAttribute('aria-label',t('Tốc độ ','Speed ')+n+'×');speedGroup.append(b);return {rate:n,button:b}});
- bar.append(play,replay,speedGroup);transport.append(bar,status);
+ playerActions.append(play,replay);nav.append(prev,playerActions,next);
+ bar.append(speedGroup);transport.append(bar,status);
  if(video)video.append(transport);else root.append(transport);
  function setStatus(msg=''){status.textContent=msg;status.hidden=!msg;}
  function updatePlayer(){
-  play.textContent=playing?t('Ⅱ Tạm dừng','Ⅱ Pause'):t('▶ Phát câu','▶ Play sentence');
+  play.textContent=playing?'Ⅱ':'▶';
+  play.title=playing?t('Tạm dừng','Pause'):t('Phát câu','Play sentence');
+  play.setAttribute('aria-label',play.title);
   play.disabled=replay.disabled=!ready;
   for(const s of speeds){s.button.disabled=!ready;s.button.setAttribute('aria-pressed',String(s.rate===rate))}
  }
@@ -130,20 +162,20 @@ function mount(host,data,language,media){
   updatePlayer();
  }
  function setSpeed(value){rate=value;setStatus();applyRate()}
- function togglePlay(){if(!ready||disposed)return;if(playing){player.pause();playing=false;updatePlayer()}else playClip(false)}
+ function togglePlay(){if(!ready||disposed)return;if(playing){player.pause(true);playing=false;updatePlayer()}else playClip(false)}
  function playClip(restart){
   if(!ready||disposed)return;
   const c=clips[index];
   setStatus();
   try{
-   if(restart||typeof player.resume!=='function')player.play(c.start,c.end,false);
-   else player.resume(c.start,c.end);
+   if(restart||typeof player.resume!=='function')player.play(c.start,c.end,false,true);
+   else player.resume(c.start,c.end,true);
   }catch{setStatus(t('Không thể phát đoạn video.','Could not play the clip.'))}
  }
  function cueCurrent(){
   if(!ready||disposed)return;
   const c=clips[index];playing=false;
-  try{player.pause();player.cue(c.start,c.end);}catch{setStatus(t('Không thể tải đoạn video.','Could not cue the clip.'))}
+  try{player.pause();player.cue(c.start,c.end,true);}catch{setStatus(t('Không thể tải đoạn video.','Could not cue the clip.'))}
   updatePlayer();
  }
  function updateGrade(){
@@ -154,7 +186,12 @@ function mount(host,data,language,media){
    if(right)correct++;
    field.classList.toggle('ll-correct',attempt.checked&&right);
    field.classList.toggle('ll-wrong',attempt.checked&&!right);
-   field.setAttribute('aria-invalid',String(attempt.checked&&!right));
+   const reveal=attempt.checked&&!right;
+   field.setAttribute('aria-invalid',String(reveal));
+   const hint=hints[i];
+   hint.hidden=!reveal;
+   hint.textContent=reveal?t('Đúng: ','Correct: ')+c.blanks[i].word:'';
+   field.setAttribute('aria-describedby',reveal?hint.id:'');
   });
   feedback.textContent=attempt.checked?t(correct+'/'+c.blanks.length+' từ đúng',correct+'/'+c.blanks.length+' correct'):'';
   feedback.classList.toggle('ll-all-correct',attempt.checked&&correct===c.blanks.length);
@@ -175,6 +212,13 @@ function mount(host,data,language,media){
   unclear:[t('Chưa đủ bằng chứng','Uncertain')]
  };
  function signature(i){return JSON.stringify(wrongWords(i))}
+ function toggleExplanation(){
+  const a=attempts[index],state=a.explanation;
+  if(a.checked&&state?.status==='ready'&&state.signature===signature(index)){
+   a.explanationOpen=!a.explanationOpen;updateExplanation();return;
+  }
+  return explain('auto');
+ }
  function updateExplanation(){
   const a=attempts[index],wrong=wrongWords(index);
   const visible=a.checked&&wrong.length>0;
@@ -184,6 +228,10 @@ function mount(host,data,language,media){
   if(!visible)return;
   const state=a.explanation;
   if(!state||state.signature!==signature(index))return;
+  if(state.status==='ready'){
+   why.textContent=a.explanationOpen?t('Ẩn lý do','Hide explanation'):t('Xem lý do','View explanation');
+   if(!a.explanationOpen)return;
+  }
   explanationPanel.hidden=false;why.setAttribute('aria-expanded','true');
   if(state.status==='loading'){
    why.disabled=true;why.textContent=t('Đang phân tích…','Analysing…');
@@ -195,7 +243,6 @@ function mount(host,data,language,media){
    return;
   }
   if(state.status!=='ready')return;
-  why.textContent=t('Xem lý do','View explanation');
   const data=state.data;
   explanationPanel.append(E('h4',t('Vì sao nghe sai?','Why you missed these words')));
   explanationPanel.append(E('p',data.basis==='audio'?t('AI đã nhận audio từ video. Nhận xét là ước lượng; phụ đề vẫn có thể sai.','AI received audio from the video. Findings are estimates; captions may still be inaccurate.'):t('Dựa trên phụ đề và câu trả lời. Chưa nghe audio thực tế.','Based on captions and your answer. Actual audio was not analysed.'),'ll-explain-note'));
@@ -217,8 +264,8 @@ function mount(host,data,language,media){
   const i=index,a=attempts[i],wrong=wrongWords(i),sig=signature(i),c=clips[i];
   if(!a.checked||!wrong.length||disposed)return;
   if(a.explanation?.signature===sig&&a.explanation.status==='loading')return;
-  if(a.explanation?.signature===sig&&a.explanation.status==='ready'&&mode==='auto'){updateExplanation();return}
-  const state={signature:sig,status:'loading'};a.explanation=state;updateExplanation();
+  if(a.explanation?.signature===sig&&a.explanation.status==='ready'&&mode==='auto'){a.explanationOpen=true;updateExplanation();return}
+  const state={signature:sig,status:'loading'};a.explanation=state;a.explanationOpen=true;updateExplanation();
   if(!data.history_id){
    state.status='error';state.message=t('Không tìm thấy bài học đã lưu. Tạo lại bài YouTube rồi thử lại.','Saved lesson not found. Create the YouTube lesson again.');updateExplanation();return;
   }
@@ -241,14 +288,16 @@ function mount(host,data,language,media){
  }
  function draw(){
   const c=clips[index],attempt=attempts[index];counter.textContent=t('Câu ','Sentence ')+(index+1)+t(' / ',' of ')+clips.length;
-  sentence.replaceChildren();fields=[];let pos=0;
+  sentence.classList.toggle('ll-long',tokens(c.text).length>27);sentence.replaceChildren();fields=[];hints=[];let pos=0;
   for(const [i,b] of c.blanks.entries()){
    sentence.append(document.createTextNode(c.text.slice(pos,b.index)));
    const input=E('input');input.type='text';input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.value=attempt.answers[i];
    input.setAttribute('aria-label',t('Từ còn thiếu ','Missing word ')+(i+1));
    input.oninput=()=>{attempt.answers[i]=input.value;if(attempt.checked){attempt.checked=false;updateGrade()}};
    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(i+1<fields.length)fields[i+1].focus();else grade()}};
-   fields.push(input);sentence.append(input);pos=b.index+b.word.length;
+   const blank=E('span',null,'ll-blank'),hint=E('span',null,'ll-answer');
+   hint.hidden=true;hint.id='ll-correct-answer-'+i;
+   fields.push(input);hints.push(hint);blank.append(input,hint);sentence.append(blank);pos=b.index+b.word.length;
   }
   sentence.append(document.createTextNode(c.text.slice(pos)));
   prev.disabled=index===0;next.disabled=index===clips.length-1;updateGrade();
@@ -270,7 +319,7 @@ function mount(host,data,language,media){
   if(disposed)return;disposed=true;observer.disconnect();
   frame?.removeEventListener('spokey-player-error',onError);
   try{player?.watchState(null);player?.pause();player?.setRate(1)}catch{}
-  transport.remove();workspace?.classList.remove('ll-layout');
+  transport.remove();explanationPanel.remove();workspace?.classList.remove('ll-layout');
   if(resultTitle)resultTitle.textContent=oldTitle;
   if(activeCleanup===cleanup)activeCleanup=null;
  }

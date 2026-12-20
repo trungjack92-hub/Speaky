@@ -964,17 +964,36 @@ class ListeningMistake(BaseModel):
 class ListeningExplanationRequest(BaseModel):
     start: float = Field(ge=0, allow_inf_nan=False)
     end: float = Field(gt=0, allow_inf_nan=False)
-    sentence: str = Field(min_length=1, max_length=1800)
+    sentence: str = Field(min_length=1, max_length=3500)
     mistakes: list[ListeningMistake] = Field(min_length=1, max_length=4)
     lang: str = Field(default='vi', pattern='^(vi|en)$')
     mode: str = Field(default='auto', pattern='^(auto|text)$')
 
 
-LISTENING_NON_SPEECH = re.compile(r'\[(?:music|applause|laughter|laughs?|cheering|cheers|clapping|noise|silence|inaudible|crosstalk|background music|audience laughter)\]', re.I)
+LISTENING_SOUND_LABELS = r'music|background music|instrumental music|applause|laughter|laughs?|cheering|cheers|clapping|noise|silence|inaudible|crosstalk|audience laughter|crowd noise|sound effects?|sfx|sighs?|coughs?|breathing'
+LISTENING_NON_SPEECH = re.compile(r'(?:\[|\(|【|〈)\s*(?:' + LISTENING_SOUND_LABELS + r')(?:\s+(?:playing|continues|fades|in background))?\s*(?:\]|\)|】|〉)', re.I)
+LISTENING_STANDALONE = re.compile(r'^\s*(?:' + LISTENING_SOUND_LABELS + r')(?:\s+(?:playing|continues|fades|in background))?\s*[.!]?\s*$', re.I)
+
+
+def listening_caption_text(text):
+    import unicodedata
+    value = unicodedata.normalize('NFKC', str(text))
+    for pattern, replacement in (
+        (r'&(?:#0*91|#x0*5b|lbrack|lsqb);', '['),
+        (r'&(?:#0*93|#x0*5d|rbrack|rsqb);', ']'),
+        (r'&(?:#0*40|#x0*28|lpar);', '('),
+        (r'&(?:#0*41|#x0*29|rpar);', ')'),
+        (r'<\/?(?:i|b|u|c|font)(?:\s+[^>]*?)?>', ' '),
+        (r'[♪♫♬♩]+', ' '),
+    ):
+        value = re.sub(pattern, replacement, value, flags=re.I)
+    value = LISTENING_NON_SPEECH.sub(' ', value)
+    value = ' '.join(line for line in value.splitlines() if not LISTENING_STANDALONE.fullmatch(line))
+    return re.sub(r'\s+', ' ', value).strip()
 
 
 def listening_words(text):
-    return re.findall(r"[^\W_]+(?:['’\-][^\W_]+)*", LISTENING_NON_SPEECH.sub(' ', text).lower().replace('’', "'"), re.UNICODE)
+    return re.findall(r"[^\W_]+(?:['’\-][^\W_]+)*", listening_caption_text(text).lower().replace('’', "'"), re.UNICODE)
 
 
 def listening_source(data, req):
@@ -989,7 +1008,9 @@ def listening_source(data, req):
         if not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
             continue
         if start >= req.start - .001 and end <= req.end + .001 and start < end:
-            matching.append((start, end, cue['text'].strip()))
+            clean = listening_caption_text(cue['text'])
+            if clean and listening_words(clean):
+                matching.append((start, end, clean))
     matching = sorted(set(matching))
     if not matching or abs(min(x[0] for x in matching) - req.start) > .001 or abs(max(x[1] for x in matching) - req.end) > .001:
         raise HTTPException(422, 'The clip does not match saved caption timestamps.')
@@ -998,7 +1019,7 @@ def listening_source(data, req):
     ordered = []
     for cue in data.get('segments', []):
         if isinstance(cue, dict):
-            item = (cue.get('start'), cue.get('end'), str(cue.get('text', '')).strip())
+            item = (cue.get('start'), cue.get('end'), listening_caption_text(cue.get('text', '')))
             if item in matching and item not in ordered:
                 ordered.append(item)
     ordered.sort(key=lambda x: (x[0], x[1]))

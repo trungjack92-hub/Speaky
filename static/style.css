@@ -442,3 +442,47 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .ll-expected{color:#187348;background:#e5f5ec;padding:2px 6px;border-radius:4px}
 .ll-explain-cause{font-size:12px;font-weight:700;color:#176b9c}
 @media(max-width:730px){.ll-grade-row{padding:0 16px}.ll-explanation{padding:12px 16px 3px}}
+
+/* Keep longer, aligned caption units readable instead of cutting their audio. */
+.ll-sentence.ll-long{font-size:clamp(19px,2.2vw,27px);line-height:1.85}
+@media(max-width:730px){.ll-sentence.ll-long{font-size:clamp(18px,4.8vw,23px)}}
+
+/* Show the caption's correct answer beneath each incorrect blank only after Check. */
+.ll-blank{display:inline-grid;grid-template-columns:minmax(0,1fr);vertical-align:baseline;width:clamp(96px,4.5em,165px);max-width:100%;min-width:0;margin:3px 5px;line-height:1.2;white-space:normal}
+.ll-blank input{width:100%;margin:0;box-sizing:border-box}
+.ll-answer{display:block;color:#187348;font-size:clamp(12px,1.1vw,14px);font-weight:650;line-height:1.4;text-align:center;padding:3px 1px 0;overflow-wrap:anywhere}
+.ll-answer[hidden]{display:none}
+
+/* Listening Lab: keep the exercise and navigation compact; show analysis below both columns. */
+.ll-root{gap:13px;min-height:clamp(280px,29vw,365px)}
+.ll-head{padding-top:18px}
+.ll-sentence{line-height:1.65;padding-top:6px;padding-bottom:6px}
+.ll-sentence.ll-long{line-height:1.65}
+.ll-grade-row{gap:8px 10px}
+.ll-grade-row .ll-feedback{min-width:0}
+.ll-grade-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.ll-grade-actions .ll-check{border-radius:8px;background:#176b9c;border-color:#176b9c;color:#fff;padding:9px 15px;font-size:14px;white-space:nowrap}
+.ll-nav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:9px;padding:12px 17px}
+.ll-nav .ll-prev{justify-self:start}
+.ll-nav .ll-next{justify-self:end;border:1px solid #ccdbe4;background:#fff;color:#176b9c}
+.ll-nav .ll-prev,.ll-nav .ll-next{min-width:0;padding:9px 12px;white-space:nowrap;font-size:14px}
+.ll-nav-player{display:flex;gap:8px;align-items:center;justify-content:center}
+.ll-nav-player button{min-width:42px;height:42px;padding:0;border-radius:9px;display:grid;place-items:center;font-size:17px;background:#eaf4fa;border:1px solid #b9d7e8;color:#176b9c}
+.ll-nav-player .ll-play{background:#176b9c;border-color:#176b9c;color:#fff}
+.ll-nav-player .ll-replay{font-size:23px!important}
+.ll-transport .ll-controls{justify-content:center}
+.ll-transport .ll-speeds{margin:0}
+.ll-explanation-wide{grid-column:1/-1;order:3;margin:0!important;padding:18px 20px;background:#fff;border:1px solid #d9e3eb;border-radius:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ll-explanation-wide>h4,.ll-explanation-wide>.ll-explain-note,.ll-explanation-wide>.ll-why{grid-column:1/-1}
+.ll-explanation-wide>.ll-why{justify-self:start}
+.ll-explanation-wide>.ll-explain-card{align-content:start}
+@media(max-width:730px){
+ .ll-root{gap:12px;min-height:270px}
+ .ll-sentence{line-height:1.65}
+ .ll-nav{padding:11px 12px;gap:5px}
+ .ll-nav .ll-prev,.ll-nav .ll-next{padding:9px 8px;font-size:13px}
+ .ll-nav-player{gap:6px}
+ .ll-nav-player button{width:40px;min-width:40px;height:40px}
+ .ll-grade-actions .ll-check{padding:8px 11px;font-size:13px}
+ .ll-explanation-wide{grid-template-columns:minmax(0,1fr);padding:14px 16px;gap:10px}
+}

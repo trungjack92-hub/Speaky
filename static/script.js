@@ -449,9 +449,10 @@ function youtubeController(frame) {
      resolve({
       watch(listener) { watcher = listener; },
       watchState(listener) { stateWatcher = listener; },
-      pause() { selection = null; player.pauseVideo(); },
-      cue(start, end) {
-       selection = null;
+      pause(keepRange = false) { if (!keepRange) selection = null; player.pauseVideo(); },
+      cue(start, end, strict = false) {
+       selection = strict ? { start, end, repeat: false, strict: true } : null;
+       nextRewind = performance.now() + 500;
        player.cueVideoById({ videoId: frame.dataset.videoId, startSeconds: start, endSeconds: end });
       },
       setRate(rate) {
@@ -462,14 +463,15 @@ function youtubeController(frame) {
       },
       position() { return player.getCurrentTime(); },
       // Resume a Listening Lab sentence without affecting regular transcript controls.
-      resume(start, end) {
-       selection = { start, end, repeat: false };
+      resume(start, end, strict = false) {
+       selection = { start, end, repeat: false, strict };
+       nextRewind = performance.now() + 500;
        const position = player.getCurrentTime();
        if (Number.isFinite(position) && start <= position && position < end - 0.1) player.playVideo();
        else playSelection();
       },
-      play(start, end, repeat) {
-       selection = { start, end, repeat };
+      play(start, end, repeat, strict = false) {
+       selection = { start, end, repeat, strict };
        nextRewind = performance.now() + 500;
        playSelection();
       },
@@ -486,6 +488,11 @@ function youtubeController(frame) {
       if (selection?.repeat && position >= selection.start && position < selection.end) {
        nextRewind = 0;
       }
+      if (selection?.strict && player.getPlayerState() === YT.PlayerState.PLAYING &&
+          Number.isFinite(position) && position < selection.start - .2 && performance.now() >= nextRewind) {
+       nextRewind = performance.now() + 500;
+       player.seekTo(selection.start, true);
+      }
       if (selection && player.getPlayerState() === YT.PlayerState.PLAYING &&
           position >= selection.end) {
        if (selection.repeat) {
@@ -496,7 +503,8 @@ function youtubeController(frame) {
          player.seekTo(selection.start, true);
         }
        } else {
-        selection = null;
+        // Keep the Listening Lab boundary locked when native YouTube Play is used.
+        if (!selection.strict) selection = null;
         player.pauseVideo();
        }
       }
