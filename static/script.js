@@ -461,6 +461,13 @@ function youtubeController(frame) {
        return true;
       },
       position() { return player.getCurrentTime(); },
+      // Resume a Listening Lab sentence without affecting regular transcript controls.
+      resume(start, end) {
+       selection = { start, end, repeat: false };
+       const position = player.getCurrentTime();
+       if (Number.isFinite(position) && start <= position && position < end - 0.1) player.playVideo();
+       else playSelection();
+      },
       play(start, end, repeat) {
        selection = { start, end, repeat };
        nextRewind = performance.now() + 500;

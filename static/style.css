@@ -383,25 +383,46 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-transcript-map .visual-mindmap { display: block; width: 100%; height: auto; }
 .youtube-mindmap-outline { margin-top: .5rem; }
 
-/* Listening Lab: responsive, calm, scoped to the result tab. */
-.ll-root{display:grid;gap:16px;text-align:left;color:#203b56;max-width:760px;margin:auto}
-.ll-root .ll-heading,.ll-root .ll-controls,.ll-root .ll-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.ll-root .ll-heading{justify-content:space-between}.ll-root h3,.ll-root h4,.ll-root p{margin:0}
-.ll-counter,.ll-status,.ll-translation{color:#596b7c;font-size:.9rem}
-.ll-progress{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
-.ll-progress span{font-size:.73rem;text-align:center;padding:7px 3px;border-bottom:3px solid #d9e4ec;overflow-wrap:anywhere}
-.ll-progress .current{color:#126388;font-weight:700;border-color:#167ba0}.ll-progress .done{border-color:#87b8a7}
-.ll-playback,.ll-stage,.ll-review{border:1px solid #dfe6ed;border-radius:14px;padding:14px;background:#f8fbfd;display:grid;gap:12px}
-.ll-stage textarea{width:100%;box-sizing:border-box;resize:vertical;padding:12px;border:1px solid #ccdbe5;border-radius:8px;font:inherit}
-.ll-stage audio{width:100%}.ll-root button:disabled{opacity:.5;cursor:not-allowed}
-.ll-sentence{line-height:2.25;font-size:1.12rem;overflow-wrap:anywhere}
-.ll-sentence input{display:inline-block;width:8.25em;max-width:46%;padding:7px 8px;margin:2px 3px;border:1px solid #b4ccdc;border-radius:7px;font:inherit;background:white}
-.ll-sentence mark{padding:3px 4px;border-radius:5px}
-.ll-correct{color:#187348;background:#e5f5ec}.ll-wrong{color:#a12e36;background:#fce8e9}
-.ll-stage>p.ll-correct,.ll-stage>p.ll-wrong{padding:6px 9px;border-radius:6px}
-.ll-score{font-size:1.35rem;font-weight:700}
-.ll-rule{display:grid;gap:6px;padding:12px;background:white;border:1px solid #dce7ed;border-radius:9px}
-.ll-rule strong{font-size:1.05rem}.ll-rule .ll-heard{color:#126388;font-weight:600}
-.ll-rule-list{display:grid;gap:8px}.ll-review summary{cursor:pointer;font-weight:600}
-.ll-review[open]>p{margin:12px 0}.ll-nav{justify-content:flex-end}
-@media(max-width:480px){.ll-root{gap:10px}.ll-progress{grid-template-columns:repeat(3,minmax(0,1fr))}.ll-stage,.ll-playback,.ll-review{padding:10px}.ll-sentence input{width:6.3em}}
+/* Simplified Listening Lab — preserve the mounted YouTube iframe while reflowing. */
+#workspace.ll-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:16px;align-items:start}
+#workspace.ll-layout>.everyday-panel{display:contents}
+#workspace.ll-layout>.everyday-panel:not(#results)>:not(.youtube-clip-media){grid-column:1/-1;order:0;margin:0;min-width:0}
+#workspace.ll-layout>.everyday-panel:not(#results)>h2{margin:0}
+#workspace.ll-layout>#results>.result-heading,#workspace.ll-layout>#results>.result-tabs{grid-column:1/-1;order:1;margin:0;min-width:0}
+#workspace.ll-layout>#results>.result-heading small{display:none}
+#workspace.ll-layout>#results>.result-heading h2{margin:0;font-size:clamp(24px,3vw,33px);color:#17283b}
+#workspace.ll-layout>#results>.result-heading p{margin:5px 0 0}
+#workspace.ll-layout>.everyday-panel>.youtube-clip-media{grid-column:1;order:2;min-width:0;margin:0;overflow:hidden;background:#14212c;border-radius:12px}
+#workspace.ll-layout>#results>.result-panel{grid-column:2;order:2;min-width:0;margin:0;overflow-wrap:normal}
+#workspace.ll-layout .youtube-clip-media iframe{display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0}
+.ll-root{min-width:0;min-height:clamp(285px,31vw,420px);display:flex;flex-direction:column;gap:18px;background:#fff;border:1px solid #d9e3eb;border-radius:12px;color:#18283d;overflow:hidden}
+.ll-head{padding:20px 22px 0}
+.ll-head h3{margin:0;font-size:clamp(18px,1.9vw,23px);line-height:1.3;color:#18283d}
+.ll-head p{margin:6px 0 0;color:#657789;font-size:15px;line-height:1.45}
+.ll-sentence{padding:10px 22px;margin:auto 0;min-width:0;line-height:1.95;font-size:clamp(21px,2.65vw,33px);font-weight:650;overflow-wrap:break-word}
+.ll-sentence input{display:inline-block;vertical-align:baseline;width:clamp(96px,5.35em,165px);max-width:100%;min-width:0;margin:3px 5px;padding:5px 9px;border:1.5px solid #a8bdcd;border-radius:9px;background:#fff;color:#18283d;font:inherit;font-size:.84em;font-weight:550;line-height:1.4;text-align:center;outline-offset:2px}
+.ll-sentence input:focus{outline:2px solid #217eae}
+.ll-sentence input.ll-correct{background:#e5f5ec;border-color:#4ba77e;color:#187348}
+.ll-sentence input.ll-wrong{background:#fff0f0;border-color:#d2797e;color:#a12e36}
+.ll-feedback{padding:0 22px;margin:0;min-height:1.4em;color:#596b7c;font-size:14px}
+.ll-feedback.ll-all-correct{color:#187348;font-weight:700}
+.ll-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:13px 17px;border-top:1px solid #e2e8ed}
+.ll-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.ll-nav button{border-radius:9px;padding:10px 17px}
+.ll-prev{background:transparent;border-color:transparent;color:#176b9c}
+.ll-nav .ll-check{background:#176b9c;border-color:#176b9c;color:#fff;min-width:92px}
+.ll-root button:disabled,.ll-transport button:disabled{opacity:.45;cursor:not-allowed}
+.ll-transport{color:#fff;background:#14212c;padding:9px 11px}
+.ll-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ll-controls button{background:#263746;border:1px solid #435464;border-radius:7px;color:#fff;padding:7px 10px;font-size:13px;white-space:nowrap}
+.ll-replay{font-size:20px!important;line-height:1}
+.ll-speeds{margin-left:auto;display:flex;gap:4px}
+.ll-speeds button[aria-pressed="true"]{border-color:#66b7ee;background:#176b9c}
+.ll-player-status{font-size:12px;color:#d6e4ef;line-height:1.4;margin:7px 0 0}
+.ll-player-status[hidden]{display:none}
+@media(max-width:730px){
+ #workspace.ll-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ #workspace.ll-layout>.everyday-panel>.youtube-clip-media,#workspace.ll-layout>#results>.result-panel{grid-column:1}
+ .ll-root{min-height:270px;gap:12px}.ll-head{padding:16px 16px 0}.ll-sentence{padding:5px 16px;font-size:clamp(21px,5vw,27px);line-height:1.9}.ll-feedback{padding:0 16px}
+ .ll-nav{padding:11px 12px}.ll-nav button{padding:9px 13px}
+}
