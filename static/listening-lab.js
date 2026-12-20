@@ -150,6 +150,7 @@ function mount(host,data,language,media){
  const timingNote=E('small',null,'ll-timing-note');timingNote.hidden=true;
  header.append(counter,instruction,timingNote);
  const sentence=E('div',null,'ll-sentence');
+ sentence.tabIndex=0;sentence.setAttribute('aria-label',t('Nội dung câu','Sentence content'));
  const feedback=E('p',null,'ll-feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
  const gradeRow=E('div',null,'ll-grade-row');
  const why=B(t('Vì sao sai?','Why was I wrong?'),toggleExplanation,'ll-why');
@@ -325,9 +326,14 @@ function mount(host,data,language,media){
    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(i+1<fields.length)fields[i+1].focus();else grade()}};
    const blank=E('span',null,'ll-blank'),hint=E('span',null,'ll-answer');
    hint.hidden=true;hint.id='ll-correct-answer-'+i;
-   fields.push(input);hints.push(hint);blank.append(input,hint);sentence.append(blank);pos=b.index+b.word.length;
+   fields.push(input);hints.push(hint);blank.append(input,hint);pos=b.index+b.word.length;
+   const suffix=c.text.slice(pos).match(/^[.,!?;:%…)\]"'”’]+/)?.[0];
+   if(suffix){
+    const unit=E('span',null,'ll-blank-unit');unit.append(blank,document.createTextNode(suffix));sentence.append(unit);pos+=suffix.length;
+   }else sentence.append(blank);
   }
   sentence.append(document.createTextNode(c.text.slice(pos)));
+  sentence.scrollTop=0;
   prev.disabled=index===0;next.disabled=index===clips.length-1;updateGrade();
  }
  function change(delta){const n=index+delta;if(n<0||n>=clips.length)return;index=n;setStatus();draw();cueCurrent()}
@@ -353,5 +359,5 @@ function mount(host,data,language,media){
  }
  activeCleanup=cleanup;
 }
-window.SpeakyListeningLab={mount,dispose:()=>activeCleanup?.()};
+window.SpeakyListeningLab={mount,dispose:()=>activeCleanup?.(),cleanCaption:stripNonSpeech};
 })();

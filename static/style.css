@@ -489,3 +489,61 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 
 .ll-timing-note{display:block;color:#657789;font-size:12px;line-height:1.4;margin-top:4px}
 .ll-timing-note[hidden]{display:none}
+
+/* Stable Listening Lab: one shared desktop height, independently scrolling text. */
+#workspace.ll-layout{--ll-panel-height:clamp(365px,36vw,405px)}
+#workspace.ll-layout>.everyday-panel>.youtube-clip-media{
+ height:var(--ll-panel-height);display:flex;flex-direction:column;min-height:0
+}
+#workspace.ll-layout .youtube-clip-media iframe{
+ flex:1 1 0;min-height:0;height:0;aspect-ratio:auto
+}
+#workspace.ll-layout .ll-transport{flex:0 0 auto}
+#workspace.ll-layout>.everyday-panel>.youtube-clip-media,#workspace.ll-layout>#results>.result-panel{align-self:start}
+#workspace.ll-layout .ll-root{
+ height:var(--ll-panel-height);min-height:0;display:grid;
+ grid-template-rows:auto minmax(0,1fr) 44px 61px;gap:0;overflow:hidden
+}
+#workspace.ll-layout .ll-head{padding:16px 18px 7px;min-width:0}
+#workspace.ll-layout .ll-head h3{font-size:21px;line-height:1.25;margin:0}
+#workspace.ll-layout .ll-head p{font-size:13px;line-height:1.35;margin:5px 0 0}
+#workspace.ll-layout .ll-timing-note{display:block;min-height:17px;line-height:1.35;margin-top:3px}
+#workspace.ll-layout .ll-timing-note[hidden]{visibility:hidden}
+#workspace.ll-layout .ll-sentence,#workspace.ll-layout .ll-sentence.ll-long{
+ margin:0;padding:6px 18px 8px;min-width:0;min-height:0;
+ font-size:clamp(18px,2vw,23px);font-weight:600;line-height:1.55;
+ overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;
+ overflow-wrap:anywhere
+}
+#workspace.ll-layout .ll-blank{width:clamp(82px,4.8em,118px);margin:2px 3px;line-height:1.2}
+#workspace.ll-layout .ll-blank input{height:36px;font-size:.88em;line-height:1.2;padding:3px 6px;border-radius:7px}
+#workspace.ll-layout .ll-answer{font-size:12px;padding:2px 0 0;line-height:1.25}
+#workspace.ll-layout .ll-blank-unit{display:inline-block;vertical-align:baseline;white-space:nowrap;max-width:100%}
+#workspace.ll-layout .ll-grade-row{padding:0 18px;gap:7px;flex-wrap:nowrap}
+#workspace.ll-layout .ll-grade-row .ll-feedback{min-width:0;font-size:13px;line-height:1.35}
+#workspace.ll-layout .ll-grade-actions{gap:6px;flex:0 0 auto;flex-wrap:nowrap}
+#workspace.ll-layout .ll-grade-actions .ll-why,#workspace.ll-layout .ll-grade-actions .ll-check{
+ padding:7px 11px;font-size:13px;line-height:1.2;min-height:34px
+}
+#workspace.ll-layout .ll-nav{padding:8px 14px;min-height:0}
+@media(max-width:730px){
+ #workspace.ll-layout{--ll-panel-height:clamp(345px,49vh,405px)}
+ #workspace.ll-layout>.everyday-panel>.youtube-clip-media{height:auto}
+ #workspace.ll-layout .youtube-clip-media iframe{flex:none; height:auto;min-height:0;aspect-ratio:16/9}
+ #workspace.ll-layout .ll-root{grid-template-rows:auto minmax(0,1fr) 49px 59px}
+ #workspace.ll-layout .ll-head{padding:14px 14px 6px}
+ #workspace.ll-layout .ll-head h3{font-size:19px}
+ #workspace.ll-layout .ll-sentence,#workspace.ll-layout .ll-sentence.ll-long{font-size:20px;padding:5px 14px 7px}
+ #workspace.ll-layout .ll-grade-row{padding:0 14px;gap:5px}
+ #workspace.ll-layout .ll-grade-actions .ll-why,#workspace.ll-layout .ll-grade-actions .ll-check{padding:7px 8px;font-size:12px}
+ #workspace.ll-layout .ll-nav{padding:7px 10px}
+}
+
+.youtube-vocab-tools{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:0 0 12px}
+.youtube-vocab-tools .youtube-vocab-search{flex:1;min-width:150px;margin:0}
+.youtube-vocab-tools button{background:#eaf4fa;color:#176b9c;border:1px solid #bad7e6;border-radius:8px;padding:9px 12px;font-size:13px;white-space:nowrap}
+.youtube-vocab-tools button[hidden]{display:none!important}
+.youtube-vocab-update-status{flex-basis:100%;color:#657789;font-size:12px}
+.youtube-vocab-update-status:empty{display:none}
+.youtube-vocab-card .youtube-vocab-category{color:#176b9c;font-size:12px;font-weight:650}
+.youtube-vocab-card .youtube-vocab-study-form{color:#344458;font-size:13px}
