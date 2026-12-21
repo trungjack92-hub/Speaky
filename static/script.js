@@ -297,26 +297,17 @@ function showYouTube(restored = null) {
   info.append(icon,el('small','OMNY.FM · PODCAST'),el('strong',data.media_title||data.title||'Podcast'));
   const audio=el('audio');
   audio.id='youtubePlayer';audio.controls=true;audio.preload='metadata';
-  audio.dataset.offset=String(savedClip?data.clip_start:0);
+  const selectedPreview=!savedClip&&Boolean(data.omny_asset)&&end>start;
+  audio.dataset.offset=String(savedClip?data.clip_start:selectedPreview?start:0);
   audio.setAttribute('aria-label','Podcast audio');
-  audio.src=savedClip?'/api/history/'+encodeURIComponent(data.history_id)+'/audio':data.audio_url;
+  audio.src=savedClip?'/api/history/'+encodeURIComponent(data.history_id)+'/audio':data.audio_url+(selectedPreview?'?start='+start+'&end='+end:'');
+  if(selectedPreview)audio.addEventListener('error',()=>{if(audio.isConnected)status.textContent='Không phát được đoạn podcast. Hãy thử Tải thời lượng lại.';},{once:true});
   media.append(info,audio);
   youtubeController(audio).then(controller=>{
    if(!audio.isConnected)return;
    if(autoplay)controller.play(start,end,false,true);
   }).catch(()=>{});
   return audio;
- }
- function audioDuration(audio){
-  if(Number.isFinite(audio.duration)&&audio.duration>0)return Promise.resolve(audio.duration);
-  return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>done(Error('Không đọc được thời lượng podcast Omny.fm. Hãy thử lại.')),15000);
-   function done(error){clearTimeout(timer);audio.removeEventListener('loadedmetadata',ready);audio.removeEventListener('durationchange',ready);audio.removeEventListener('error',failed);if(error)reject(error);else resolve(audio.duration)}
-   function ready(){if(Number.isFinite(audio.duration)&&audio.duration>0)done()}
-   function failed(){done(Error('Không tải được audio công khai của podcast.'))}
-   audio.addEventListener('loadedmetadata',ready);audio.addEventListener('durationchange',ready);audio.addEventListener('error',failed);
-   if(audio.error)failed();else ready();
-  });
  }
  function player(id, from, to, autoplay = false) {
   const frame = el('iframe');
@@ -362,23 +353,15 @@ function showYouTube(restored = null) {
   if (!url || loading || generating) return;
   loading = true;
   load.disabled = true;
-  status.textContent = 'Đang tải thời lượng…';
+  status.textContent = 'Đang tải audio và kiểm tra thời lượng…';
   try {
    const identity = await post('/api/youtube/timeline?prefer_player=true', { url });
    if (!panel.isConnected || input.value.trim() !== url) return;
    let data;
    let metadataFrame=null;
    if(identity.media_source==='omny'){
-    const audio=podcastPlayer(identity);
-    try{
-     const seconds=await audioDuration(audio);
-     if(!panel.isConnected||input.value.trim()!==url)return;
-     data={...identity,end:Math.ceil(seconds)};
-    }catch{
-     if(!panel.isConnected||input.value.trim()!==url)return;
-     status.textContent='Đang đọc thời lượng MP3 trên máy chủ…';
-     data=await post('/api/youtube/timeline',{url});
-    }
+    if(!identity.omny_asset||!Number.isInteger(identity.end))throw Error('Chưa nhận được audio từ máy chủ. Hãy thử tải lại.');
+    data=identity;
    }else{
    try{
     player(identity.youtube_id,null,null,false);
@@ -432,10 +415,13 @@ function showYouTube(restored = null) {
   window.SpeakyListeningLab?.dispose();
   $('results')?.remove();
   try {
-   const data = await post('/api/youtube', { url: selected.url, lang, level: level.value, ...range });
+   const data = await post('/api/youtube', { url: selected.url, lang, level: level.value, ...range, ...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{}) });
    if (panel.isConnected && video === selected) display(data, Boolean(media.firstElementChild));
   } catch (error) {
    status.textContent = error.message;
+   if(selected.media_source==='omny'&&/hết hạn|tải lại thời lượng/i.test(error.message)){
+    video=null;picker.hidden=true;clearMedia();
+   }
   } finally {
    busy = generating = false;
    go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;

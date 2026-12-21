@@ -1,6 +1,9 @@
 """Public Omny episode URLs and bounded MPEG Layer III clipping (no ffmpeg dependency)."""
 import re
 import time
+import secrets
+import threading
+from collections import OrderedDict
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urljoin
 import requests
@@ -164,16 +167,11 @@ class _Reader:
         del self.buf[:len(value)]
         return value
 
-def extract_mp3(chunks,start,end,*,measure_only=False):
-    """Copy only frames intersecting the interval; no entire-episode AI upload.
-    Frame boundary alignment is approximate (usually within tens of milliseconds).
-    """
-    if not measure_only and (not isinstance(start,(int,float)) or not isinstance(end,(int,float)) or not (0<=start<end and end-start<=120.05)):
-        raise OmnyError('Choose a valid podcast segment of at most 120 seconds.')
-    r=_Reader(chunks)
+def _skip_metadata(r):
+    """Skip recognized metadata tags, even inside concatenated podcast MP3s."""
     head=r.peek(10)
-    if len(head)==10 and head[:3]==b'ID3':
-        if any(x&128 for x in head[6:10]):
+    if head[:3]==b'ID3':
+        if len(head)!=10 or any(x&128 for x in head[6:10]):
             raise OmnyError('Invalid podcast ID3 tag.')
         size=0
         for x in head[6:10]:
@@ -181,7 +179,19 @@ def extract_mp3(chunks,start,end,*,measure_only=False):
         size+=10+(10 if head[3]==4 and head[5]&16 else 0)
         if size>2_000_000 or len(r.take(size))!=size:
             raise OmnyError('Podcast ID3 tag too large or incomplete.')
-    # Search only a bounded prefix for frame sync; verify consecutive headers.
+        return True
+    if head[:3]==b'TAG':
+        if len(r.take(128))!=128:
+            raise OmnyError('Incomplete podcast ID3v1 tag.')
+        return True
+    return False
+
+
+def _mp3_frames(chunks):
+    r=_Reader(chunks)
+    while _skip_metadata(r):
+        pass
+    # Bounded initial sync search. Verify that the next frame is plausible.
     for _ in range(65536):
         h=_frame_header(r.peek(4))
         if h:
@@ -192,35 +202,46 @@ def extract_mp3(chunks,start,end,*,measure_only=False):
             raise OmnyError('Omny.fm did not provide a valid MPEG Layer III stream.')
     else:
         raise OmnyError('MP3 frame sync not found.')
-    clock=0.0
-    out=bytearray()
-    first=True
-    while measure_only or clock < end:
-        header=_frame_header(r.peek(4))
+    while True:
+        while _skip_metadata(r):
+            pass
+        head=r.peek(4)
+        if not head or len(head)<4 and not any(head):
+            break
+        header=_frame_header(head)
         if not header:
-            if r.peek(3) in (b'',b'TAG') or len(r.peek(4))<4:
-                break
             raise OmnyError('Podcast MP3 stream has unsupported or damaged frames.')
         length,duration,xing=header
         frame=r.take(length)
         if len(frame)!=length:
-            break
-        # Remove stale whole-file duration/seek-table metadata from the new clip.
-        if first:
-            first=False
-            if frame[xing:xing+4] in (b'Xing',b'Info') or frame[36:40]==b'VBRI':
-                continue
+            raise OmnyError('Podcast download ended inside an MP3 frame. Reload its duration.')
+        # A concatenated stream can have several independent Xing/Info headers.
+        # They carry seek tables, not speech, and would give a misleading preview.
+        if frame[xing:xing+4] in (b'Xing',b'Info') or frame[36:40]==b'VBRI':
+            continue
+        yield frame,duration
+
+
+def extract_mp3(chunks,start,end,*,measure_only=False):
+    """Copy only frames intersecting the interval, not the entire episode to AI."""
+    if not measure_only and (not isinstance(start,(int,float)) or not isinstance(end,(int,float)) or not (0<=start<end and end-start<=120.05)):
+        raise OmnyError('Choose a valid podcast segment of at most 120 seconds.')
+    clock=0.0
+    out=bytearray()
+    for frame,duration in _mp3_frames(chunks):
         next_clock=clock+duration
         if not measure_only and next_clock>start and clock<end:
             out.extend(frame)
         clock=next_clock
         if len(out)>8_000_000:
             raise OmnyError('Selected audio clip exceeds the upload limit.')
+        if not measure_only and clock>=end:
+            break
     if measure_only:
         if clock<=0:raise OmnyError('Podcast has no usable MP3 frames.')
         return clock
-    if not out or clock<end-1.1:
-        raise OmnyError('Podcast ended before the selected segment; adjust the end time.')
+    if not out or clock<end-0.05:
+        raise OmnyError('Podcast ended before the selected segment; reload its duration.')
     return bytes(out)
 
 def fetch_clip(audio_url,start,end):
@@ -238,3 +259,68 @@ def fetch_duration(audio_url):
         raise OmnyError('Unsupported public Omny audio URL.')
     with _safe_get(audio_url,_AUDIO_HOSTS,media_redirects=True) as r:
         return extract_mp3(r.iter_content(65536),0,0,measure_only=True)
+
+# The browser and the AI clip use the same immutable server-fetched audio.
+# Omny/CDN responses may differ across requests (e.g. delivery variants).
+# Keep the cache bounded; only the selected 120s is sent to transcription.
+_ASSETS = OrderedDict()
+_ASSET_LOCK = threading.RLock()
+_ASSET_DOWNLOAD_LOCK = threading.Lock()
+_ASSET_TTL = 60 * 60
+_ASSET_MAX_BYTES = 80_000_000
+_ASSET_MAX_ENTRIES = 8
+
+
+def _prune_assets(now, incoming=0):
+    for key, asset in list(_ASSETS.items()):
+        if now-asset['used'] > _ASSET_TTL:
+            del _ASSETS[key]
+    while _ASSETS and (len(_ASSETS)>=_ASSET_MAX_ENTRIES if incoming else len(_ASSETS)>_ASSET_MAX_ENTRIES):
+        _ASSETS.popitem(last=False)
+    while _ASSETS and sum(len(a['audio']) for a in _ASSETS.values())+incoming>_ASSET_MAX_BYTES:
+        _ASSETS.popitem(last=False)
+
+
+def get_asset(key, canonical=None):
+    with _ASSET_LOCK:
+        now=time.monotonic()
+        _prune_assets(now)
+        asset=_ASSETS.get(key)
+        if not asset or (canonical is not None and asset['media_url']!=canonical):
+            raise OmnyError('Bản audio đã hết hạn. Hãy nhấn Tải thời lượng lại.')
+        asset['used']=now
+        _ASSETS.move_to_end(key)
+        return asset
+
+
+def load_preview_asset(canonical):
+    if episode_url(canonical)!=canonical:
+        raise OmnyError('Use a public HTTPS Omny.fm episode link.')
+    # Serialize full downloads to bound peak memory use.
+    with _ASSET_DOWNLOAD_LOCK:
+        with _ASSET_LOCK:
+            _prune_assets(time.monotonic())
+            for key, asset in reversed(_ASSETS.items()):
+                if asset['media_url']==canonical:
+                    return get_asset(key,canonical)
+        episode=load_episode(canonical)
+        audio_url=episode['audio_url']
+        if public_mp3_url(audio_url)!=audio_url:
+            raise OmnyError('Unsupported public Omny audio URL.')
+        audio=bytearray()
+        duration=0.0
+        with _safe_get(audio_url,_AUDIO_HOSTS,media_redirects=True) as r:
+            for frame,seconds in _mp3_frames(r.iter_content(65536)):
+                audio.extend(frame)
+                duration+=seconds
+                if len(audio)>_ASSET_MAX_BYTES:
+                    raise OmnyError('Podcast exceeds the 80 MB preview limit.')
+        if duration<1:
+            raise OmnyError('Podcast has no usable audio.')
+        key=secrets.token_urlsafe(24)
+        asset={k:episode[k] for k in ('media_source','media_url','media_title')}
+        asset.update(key=key,audio=bytes(audio),duration=duration,used=time.monotonic())
+        with _ASSET_LOCK:
+            _prune_assets(time.monotonic(),len(asset['audio']))
+            _ASSETS[key]=asset
+        return asset

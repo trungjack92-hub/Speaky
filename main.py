@@ -527,12 +527,16 @@ def lesson_audio(key: str, request: Request):
         r=conn.execute('SELECT audio,title,kind FROM lessons WHERE id=?',(key,)).fetchone()
     if not r or not r[0]: raise HTTPException(404,'Audio not found')
     audio, title, kind = r
-    size = len(audio)
     mime = {'.mp3':'audio/mpeg', '.mpga':'audio/mpeg', '.mpeg':'audio/mpeg',
             '.wav':'audio/wav', '.m4a':'audio/mp4', '.mp4':'video/mp4',
             '.ogg':'audio/ogg', '.webm':'audio/webm'}.get(Path(title or '').suffix.lower(), 'application/octet-stream')
     if kind=='YouTube':
         mime='audio/mpeg'  # Omny lessons store only the selected MP3 segment.
+    return audio_range_response(audio,mime,request)
+
+
+def audio_range_response(audio, mime, request):
+    size = len(audio)
     headers = {'Accept-Ranges':'bytes', 'Cache-Control':'no-store'}
     start, end, status = 0, size-1, 200
     value = request.headers.get('range') if request.method == 'GET' else None
@@ -556,6 +560,23 @@ def lesson_audio(key: str, request: Request):
         headers['Content-Range'] = f'bytes {start}-{end}/{size}'
     headers['Content-Length'] = str(end-start+1)
     return Response(b'' if request.method == 'HEAD' else audio[start:end+1], status_code=status, media_type=mime, headers=headers)
+
+@app.api_route('/api/omny/preview/{key}', methods=['GET', 'HEAD'])
+def omny_preview_audio(key: str, request: Request, start: int | None = None, end: int | None = None):
+    try:
+        asset=omny_media.get_asset(key)
+    except omny_media.OmnyError as exc:
+        raise HTTPException(404,str(exc)) from None
+    audio=asset['audio']
+    if start is not None or end is not None:
+        if start is None or end is None or not (0<=start<end<=math.floor(asset['duration']) and end-start<=120):
+            raise HTTPException(422,'Invalid podcast preview range.')
+        try:
+            audio=omny_media.clip_saved_audio(audio,start,end)
+        except omny_media.OmnyError as exc:
+            raise HTTPException(422,str(exc)) from None
+    return audio_range_response(audio,'audio/mpeg',request)
+
 
 @app.delete('/api/history/{key}')
 def delete_lesson(key: str):
@@ -692,6 +713,7 @@ class YouTubeRequest(YouTubeVideoRequest):
     level: str = 'Intermediate'
     start: int = Field(ge=0, strict=True)
     end: int = Field(gt=0, strict=True)
+    omny_asset: str | None = Field(default=None, max_length=80)
 
 
 def youtube_video_id(url):
@@ -1059,11 +1081,10 @@ def youtube_timeline(req: YouTubeVideoRequest, prefer_player: bool = False):
     canonical=omny_media.episode_url(req.url)
     if canonical:
         try:
-            episode=omny_media.load_episode(canonical)
-            if not prefer_player:
-                episode['end']=math.ceil(omny_media.fetch_duration(episode['audio_url']))
-                episode['timeline_source']='omny_mp3'
-            return episode
+            asset=omny_media.load_preview_asset(canonical)
+            return {k:asset[k] for k in ('media_source','media_url','media_title')} | {
+                'end':math.floor(asset['duration']), 'timeline_source':'omny_server',
+                'omny_asset':asset['key'], 'audio_url':'/api/omny/preview/'+asset['key']}
         except omny_media.OmnyError as exc:
             raise HTTPException(422,str(exc)) from None
         except requests.RequestException:
@@ -1289,8 +1310,16 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         media_info={'youtube_id':vid,'youtube_url':canonical}
         if omny_url:
             try:
-                episode=omny_media.load_episode(omny_url)
-                clip_audio=omny_media.fetch_clip(episode['audio_url'],req.start,req.end)
+                if req.omny_asset:
+                    episode=omny_media.get_asset(req.omny_asset,omny_url)
+                    if req.end>math.floor(episode['duration']):
+                        raise omny_media.OmnyError('Đoạn đã chọn vượt thời lượng audio. Hãy tải lại thời lượng.')
+                    clip_audio=omny_media.clip_saved_audio(episode['audio'],req.start,req.end)
+                else:
+                    # Compatibility for clients with old JS cached; new clients
+                    # always supply the exact server preview asset.
+                    episode=omny_media.load_episode(omny_url)
+                    clip_audio=omny_media.fetch_clip(episode['audio_url'],req.start,req.end)
             except omny_media.OmnyError as exc:
                 raise HTTPException(422,str(exc)) from None
             except requests.RequestException:
