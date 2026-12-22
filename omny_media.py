@@ -224,8 +224,8 @@ def _mp3_frames(chunks):
 
 def extract_mp3(chunks,start,end,*,measure_only=False):
     """Copy only frames intersecting the interval, not the entire episode to AI."""
-    if not measure_only and (not isinstance(start,(int,float)) or not isinstance(end,(int,float)) or not (0<=start<end and end-start<=120.05)):
-        raise OmnyError('Choose a valid podcast segment of at most 120 seconds.')
+    if not measure_only and (not isinstance(start,(int,float)) or not isinstance(end,(int,float)) or not (0<=start<end and end-start<=180.05)):
+        raise OmnyError('Choose a valid podcast segment of at most 180 seconds.')
     clock=0.0
     out=bytearray()
     for frame,duration in _mp3_frames(chunks):
@@ -262,7 +262,7 @@ def fetch_duration(audio_url):
 
 # The browser and the AI clip use the same immutable server-fetched audio.
 # Omny/CDN responses may differ across requests (e.g. delivery variants).
-# Keep the cache bounded; only the selected 120s is sent to transcription.
+# Keep the cache bounded; only the selected 180s is sent to transcription.
 _ASSETS = OrderedDict()
 _ASSET_LOCK = threading.RLock()
 _ASSET_DOWNLOAD_LOCK = threading.Lock()

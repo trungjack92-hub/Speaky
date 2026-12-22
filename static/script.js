@@ -217,7 +217,7 @@ function showYouTube(restored = null) {
  level.value = localStorage.getItem('speakyLevel') || 'Intermediate';
  const go = el('button', 'Tạo bài học', 'primary');
  actions.append(preview, level, go);
- picker.append(el('h3', 'Chọn đoạn video'), el('p', 'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 120 giây.'),
+ picker.append(el('h3', 'Chọn đoạn video'), el('p', 'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 3 phút (180 giây).'),
   timeline, scale, times, actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
@@ -259,10 +259,10 @@ function showYouTube(restored = null) {
   if (!video || !Number.isFinite(value)) return;
   if (edge === 'start') {
    start = Math.min(video.end - 1, Math.max(0, value));
-   end = Math.max(start + 1, Math.min(end, start + 120));
+   end = Math.max(start + 1, Math.min(end, start + 180));
   } else {
    end = Math.max(1, Math.min(video.end, value));
-   start = Math.min(end - 1, Math.max(start, end - 120));
+   start = Math.min(end - 1, Math.max(start, end - 180));
   }
   window.SpeakyListeningLab?.dispose();
   clearMedia();
@@ -385,7 +385,7 @@ function showYouTube(restored = null) {
    if (!Number.isInteger(data.end) || data.end < 1) throw Error('Nguồn phát chưa có thời lượng hợp lệ.');
    video = { ...data, url };
    start = 0;
-   end = Math.min(120, video.end);
+   end = Math.min(180, video.end);
    picker.hidden = false;
    renderRange();
    status.textContent = data.media_source==='omny'?'Đã tải podcast Omny.fm · '+format(data.end):'';
@@ -710,7 +710,7 @@ function lessonPlayback(host, data) {
  loop.setAttribute('aria-pressed', 'false');
  loop.onclick = () => {
   const [start, end] = inputs.map(input => parse(input.value));
-  if (!(start >= minimum && end <= maximum && end > start && end - start <= 120)) {
+  if (!(start >= minimum && end <= maximum && end > start && end - start <= 180)) {
    status.textContent = vi
     ? 'Nhập hai mốc hợp lệ trong đoạn bài học, ví dụ 00:59:15 và 00:59:18.'
     : 'Enter two valid times within the lesson, for example 00:59:15 and 00:59:18.';
@@ -951,6 +951,84 @@ function youtubeVocabulary(host, data, words) {
  draw();
 }
 
+// Cache each selected answer independently; switching questions never reuses another answer's image.
+const answerInfographicJobs = new WeakMap();
+function answerInfographicControl(data, pairIndex, region){
+ const vi=lang==='vi';
+ const button=el('button','✦ Infographic','answer-infographic-button');
+ button.type='button';button.disabled=!data.history_id;button.setAttribute('aria-expanded','false');
+ button.title=vi?'Vẽ infographic từ câu trả lời này (AI)':'Create an infographic from this answer (AI)';
+ region.hidden=true;
+ const status=el('p',null,'answer-infographic-status');status.setAttribute('role','status');
+ region.append(status);
+ let rendered=false,pending=false;
+ function outlineView(outline){
+  const paper=el('article',null,'answer-infographic-outline');
+  paper.lang='en';paper.append(el('h3',outline.topic));
+  for(const group of outline.groups){
+   const part=el('section',null,'answer-infographic-group');
+   part.append(el('h4',group.heading));
+   const list=el('ul');
+   for(const phrase of group.phrases){
+    const li=el('li');li.append(el('mark',phrase));list.append(li);
+   }
+   part.append(list);paper.append(part);
+  }
+  return paper;
+ }
+ async function load(){
+  if(pending||rendered)return;
+  pending=true;button.disabled=true;
+  status.textContent=vi?'Đang chọn cụm từ và vẽ infographic…':'Selecting key phrases and drawing your infographic…';
+  region.replaceChildren(status);
+  let jobs=answerInfographicJobs.get(data);
+  if(!jobs){jobs=new Map();answerInfographicJobs.set(data,jobs);}
+  let job=jobs.get(pairIndex);
+  if(!job){
+   job=(async()=>{
+    const response=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/answer-infographic?index='+pairIndex,{method:'POST'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||!result.outline||!Array.isArray(result.outline.groups))throw Error(typeof result.detail==='string'?result.detail:'Infographic request failed.');
+    return result;
+   })().catch(error=>{jobs.delete(pairIndex);throw error;});
+   jobs.set(pairIndex,job);
+  }
+  try{
+   const result=await job;
+   if(!result.url)jobs.delete(pairIndex);
+   if(!region.isConnected)return;
+   const exact=outlineView(result.outline);
+   if(result.url){
+    const img=el('img',null,'answer-infographic-image');img.alt=result.outline.topic;img.src=result.url;
+    try{
+     await img.decode();
+     if(!region.isConnected)return;
+     const details=el('details',null,'answer-infographic-exact');
+     details.append(el('summary',vi?'Xem các cụm từ gốc':'Read the exact source phrases'),exact);
+     const view=el('a',vi?'Mở ảnh lớn':'Open full-size infographic');view.href=result.url;view.target='_blank';view.rel='noopener';
+     region.replaceChildren(img,view,details);rendered=true;return;
+    }catch{jobs.delete(pairIndex);}
+   }
+   if(!region.isConnected)return;
+   status.textContent=vi?'Chưa vẽ được ảnh. Các cụm từ gốc đã sẵn sàng.':'Image unavailable. Your source phrases are ready.';
+   const retry=el('button',vi?'Thử vẽ lại':'Retry illustration','answer-infographic-button');retry.type='button';retry.onclick=load;
+   region.replaceChildren(status,exact,retry);
+  }catch(error){
+   if(region.isConnected){
+    status.textContent=(vi?'Chưa tạo được infographic: ':'Could not create infographic: ')+error.message;
+    const retry=el('button',vi?'Thử lại':'Retry','answer-infographic-button');retry.type='button';retry.onclick=load;
+    region.replaceChildren(status,retry);
+   }
+  }finally{pending=false;button.disabled=!data.history_id;}
+ }
+ button.onclick=()=>{
+  region.hidden=!region.hidden;
+  button.setAttribute('aria-expanded',String(!region.hidden));
+  if(!region.hidden){load();region.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
+ };
+ return button;
+}
+
 function youtubeAnswerCoach(host,data){
  const vi=lang==='vi';
  const frame=$('youtubePlayer');
@@ -1018,6 +1096,10 @@ function youtubeAnswerCoach(host,data){
   const count=el('strong',(vi?'Câu hỏi ':'Question ')+(index+1)+' / '+valid.length);
   count.setAttribute('aria-live','polite');
   nav.append(back,count,next);area.append(nav);
+  const infographicRegion=el('section',null,'answer-infographic-region');
+  const infographicBar=el('div',null,'answer-infographic-bar');
+  const infographicButton=answerInfographicControl(data,pairs.indexOf(current),infographicRegion);
+  infographicBar.append(infographicButton);area.append(infographicBar,infographicRegion);
   const grid=el('div',null,'answer-coach-grid');
   const left=el('section',null,'answer-coach-original');
   const q=el('article',null,'answer-coach-question');

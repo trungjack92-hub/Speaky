@@ -1,0 +1,19 @@
+/* Answer-specific visual study aid: no changes to the existing Mind Map tab. */
+.answer-infographic-bar{display:flex;justify-content:flex-end}
+.answer-infographic-button{padding:9px 15px;border:1px solid #a6cbd4;border-radius:9px;color:#126d83;background:#edf8f8;font-size:14px;font-weight:700;cursor:pointer}
+.answer-infographic-button:disabled{opacity:.55;cursor:wait}
+.answer-infographic-region[hidden]{display:none!important}
+.answer-infographic-region{display:grid;justify-items:center;gap:12px;min-width:0;padding:18px 12px;background:#f8fafb;border:1px solid #dbe7eb;border-radius:14px}
+.answer-infographic-image{display:block;width:min(100%,620px);height:auto;border-radius:6px}
+.answer-infographic-region>a{font-size:13px;color:#176b8d}
+.answer-infographic-status{font-size:13px;color:#486271;margin:0;text-align:center}
+.answer-infographic-outline{box-sizing:border-box;width:min(100%,620px);padding:26px 25px;color:#203b56;background:#faf8ee;border-radius:6px;overflow-wrap:anywhere}
+.answer-infographic-outline h3{color:#145c87;font-size:clamp(24px,4vw,34px);line-height:1.2;text-align:center;margin:0 0 18px}
+.answer-infographic-group{margin-top:18px;padding-top:14px;border-top:1px solid #dedbcc}
+.answer-infographic-group h4{color:#286d4a;font-size:18px;line-height:1.4;margin:0 0 8px}
+.answer-infographic-group ul{padding-left:18px;margin:0;display:grid;gap:7px}
+.answer-infographic-group li{font-size:15px;line-height:1.45}
+.answer-infographic-group mark{color:#203b56;background:#fbe8a3;padding:1px 3px}
+.answer-infographic-exact{width:min(100%,620px);font-size:13px;color:#176b8d}
+.answer-infographic-exact summary{cursor:pointer;padding:8px}
+@media(max-width:560px){.answer-infographic-region{padding:12px 8px}.answer-infographic-outline{padding:20px 15px}}
