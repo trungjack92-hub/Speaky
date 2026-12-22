@@ -9,11 +9,11 @@
 .answer-infographic-status{font-size:13px;color:#486271;margin:0;text-align:center}
 .answer-infographic-outline{box-sizing:border-box;width:min(100%,620px);padding:26px 25px;color:#203b56;background:#faf8ee;border-radius:6px;overflow-wrap:anywhere}
 .answer-infographic-outline h3{color:#145c87;font-size:clamp(24px,4vw,34px);line-height:1.2;text-align:center;margin:0 0 18px}
-.answer-infographic-group{margin-top:18px;padding-top:14px;border-top:1px solid #dedbcc}
+.answer-infographic-group{margin-top:24px}
 .answer-infographic-group h4{color:#286d4a;font-size:18px;line-height:1.4;margin:0 0 8px}
-.answer-infographic-group ul{padding-left:18px;margin:0;display:grid;gap:7px}
-.answer-infographic-group li{font-size:15px;line-height:1.45}
-.answer-infographic-group mark{color:#203b56;background:#fbe8a3;padding:1px 3px}
+.answer-infographic-paragraph{font-size:15px;line-height:1.55;margin:0;color:#203b56}
+.answer-infographic-paragraph strong{font-weight:700}
+.answer-infographic-paragraph em{font-style:italic}
 .answer-infographic-exact{width:min(100%,620px);font-size:13px;color:#176b8d}
 .answer-infographic-exact summary{cursor:pointer;padding:8px}
 @media(max-width:560px){.answer-infographic-region{padding:12px 8px}.answer-infographic-outline{padding:20px 15px}}

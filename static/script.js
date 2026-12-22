@@ -968,11 +968,32 @@ function answerInfographicControl(data, pairIndex, region){
   for(const group of outline.groups){
    const part=el('section',null,'answer-infographic-group');
    part.append(el('h4',group.heading));
-   const list=el('ul');
+   const paragraph=el('p',null,'answer-infographic-paragraph');
+   const body=typeof group.paragraph==='string' ? group.paragraph : group.phrases.join(' · ');
+   const norm=value=>value.toLowerCase().replace(/[’‘]/g,"'");
+   const text=norm(body);
+   const spans=[];
    for(const phrase of group.phrases){
-    const li=el('li');li.append(el('mark',phrase));list.append(li);
+    const needle=norm(phrase);
+    if(!needle)continue;
+    let start=text.indexOf(needle);
+    while(start!==-1){
+     const end=start+needle.length;
+     const word=char=>!!char&&/[a-z0-9]/i.test(char);
+     if(!word(text[start-1])&&!word(text[end]))spans.push([start,end]);
+     start=text.indexOf(needle,end);
+    }
    }
-   part.append(list);paper.append(part);
+   spans.sort((a,b)=>a[0]-b[0]||b[1]-a[1]);
+   let cursor=0;
+   for(const [start,end] of spans){
+    if(start<cursor)continue;
+    paragraph.append(document.createTextNode(body.slice(cursor,start)));
+    const strong=el('strong');strong.append(el('em',body.slice(start,end)));paragraph.append(strong);
+    cursor=end;
+   }
+   paragraph.append(document.createTextNode(body.slice(cursor)));
+   part.append(paragraph);paper.append(part);
   }
   return paper;
  }
@@ -1004,7 +1025,7 @@ function answerInfographicControl(data, pairIndex, region){
      await img.decode();
      if(!region.isConnected)return;
      const details=el('details',null,'answer-infographic-exact');
-     details.append(el('summary',vi?'Xem các cụm từ gốc':'Read the exact source phrases'),exact);
+     details.append(el('summary',vi?'Xem nội dung và cụm từ':'Read the learning text'),exact);
      const view=el('a',vi?'Mở ảnh lớn':'Open full-size infographic');view.href=result.url;view.target='_blank';view.rel='noopener';
      region.replaceChildren(img,view,details);rendered=true;return;
     }catch{jobs.delete(pairIndex);}
