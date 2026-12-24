@@ -8,19 +8,20 @@ class Element{
  append(...children){for(const c of children){c.parentNode=this;this.children.push(c)}}
  replaceChildren(...children){for(const c of this.children)c.parentNode=null;this.children=[];this.ownText='';this.append(...children)}
  setAttribute(k,v){this.attrs[k]=v}
+ addEventListener(){}
  contains(e){return this===e||this.children.some(c=>c.contains(e))}
  remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(c=>c!==this);this.parentNode=null}}
 }
 function collect(root,cls){return (root.className.split(' ').includes(cls)?[root]:[]).concat(...root.children.map(c=>collect(c,cls)))}
 const body=new Element('body'),host=new Element('div'),ids={};
-for(const id of ['homeSearch','createMenu','createActions']){ids[id]=new Element('div');body.append(ids[id])}
+for(const id of ['homeSearch','createMenu','createActions','speakyShell','communityChatHost','communityChatToggle']){ids[id]=new Element('div');body.append(ids[id])}
 body.append(host);
-global.document={createElement:t=>new Element(t),documentElement:{lang:'en'},getElementById:id=>ids[id],addEventListener(){}};
+global.document={createElement:t=>new Element(t),documentElement:{lang:'en'},getElementById:id=>ids[id],addEventListener(){},querySelector(){return null}};
 global.location={origin:'https://speaky.example',search:'',pathname:'/'};
 global.history={replaceState(){}};
 const storage=new Map();global.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
-let mounts=0,disposes=0,shared=[],opened=[],navigate=[];
-global.window={SpeakyChatRoom:{mount(){mounts++},dispose(){disposes++},prepareShare(t){shared.push(t);return true}}};
+let mounts=0,disposes=0,shared=[],opened=[],navigate=[],visibility=[];
+global.window={SpeakyChatRoom:{mount(){mounts++},dispose(){disposes++},setVisible(v){visibility.push(v)},prepareShare(t){shared.push(t);return true}}};
 const A='a'.repeat(32),B='b'.repeat(32);let items=[
  {id:A,title:'Coffee in Australia',kind:'YouTube',author:'Speaky Admin',topic:'Australian English',published:2,opens:1,youtube_id:'abcdefghijk',duration:90},
  {id:B,title:'Office Talk',kind:'say',author:'Speaky Admin',topic:'Workplace',published:1,opens:9}
@@ -46,15 +47,15 @@ const wait=()=>new Promise(r=>setTimeout(r,0));
  await collect(host,'home-icon-btn').find(b=>b.attrs['aria-label']==='Share lesson').onclick();
  assert.match(shared[0],/https:\/\/speaky.example\/\?lesson=/);
  assert.equal(calls.filter(x=>x.url.includes('/api/chat')).length,0);
- collect(host,'home-chat-toggle')[0].onclick();assert.equal(disposes,1);
- collect(host,'home-chat-toggle')[0].onclick();assert.equal(mounts,2);
+ ids.communityChatToggle.onclick();assert.equal(disposes,0);assert.equal(ids.communityChatHost.hidden,true);
+ ids.communityChatToggle.onclick();assert.equal(mounts,1);assert.deepEqual(visibility,[false,true]);
  filter('Workplace');await collect(host,'home-card-title')[0].onclick();assert.deepEqual(opened[0][1],B);
  assert.equal(calls.filter(x=>x.url.endsWith('/open')).length,1);
  home.dispose();
- items=[];home.mount(host,'en');await wait();assert.equal(collect(host,'home-lesson-card').length,0);
+ items=[];host.replaceChildren(new Element('youtube'));home.mount(host,'en');await wait();assert.equal(collect(host,'home-lesson-card').length,0);assert.equal(mounts,1);assert.equal(disposes,0);
  // No fake cards, even on empty feed. Explicit publishing is required.
  assert.equal(collect(host,'home-empty').length,1);
  assert.equal(calls.filter(x=>x.url.endsWith('/publish')).length,0);
  home.dispose();
- console.log('Home smoke: live feed, sort, filter/search, bookmarks, share draft, open stored lesson, chat collapse, empty feed OK');
+ console.log('Home smoke: live feed, sort, filter/search, bookmarks, share draft, open stored lesson, persistent chat across Home/lesson changes and collapse, empty feed OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

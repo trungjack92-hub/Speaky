@@ -5,7 +5,7 @@
  const labels={YouTube:'YouTube / Listening',say:'Say It Right',reaction:'Reaction'};
  const topics=['General','Australian English','Workplace'];
  const key='speaky.community.bookmarks.v1';
- let bridge={}, current=null, pendingPublish=false, filter='For you';
+ let bridge={}, current=null, pendingPublish=false, filter='For you', chatHidden=false, shellReady=false;
  const $=id=>document.getElementById(id);
  const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
  const btn=(text,cls,fn)=>{const b=n('button',cls,text);b.type='button';b.onclick=fn;return b};
@@ -19,7 +19,7 @@
    if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed ('+r.status+')');return d;
  }
  function link(id){return new URL('/?lesson='+encodeURIComponent(id),location.origin).href}
- function closeLink(){if(new URLSearchParams(location.search).has('lesson'))history.replaceState(null,'',location.pathname)}
+ function closeLink(){if(new URLSearchParams(location.search).has('lesson'))history.replaceState(history.state,'',location.pathname+location.hash)}
  function live(v){return current===v&&v.root.isConnected}
  async function open(v,id){
    if(!idPattern.test(id)||!live(v)||v.opening)return;
@@ -69,7 +69,7 @@
      });mark.setAttribute('aria-label',bookmarks.has(item.id)?'Remove bookmark':'Save bookmark');mark.setAttribute('aria-pressed',String(bookmarks.has(item.id)));mark.title='Bookmark';
      const share=btn('↗','home-icon-btn',async()=>{
        const message=item.title+'\n'+link(item.id);
-       if(v.chatHidden)toggleChat(v);
+       if(chatHidden)toggleChat();
        if(window.SpeakyChatRoom?.prepareShare?.(message)){v.status.textContent='Lesson added to chat draft. Press Send to share.';return}
        try{await navigator.clipboard.writeText(link(item.id));v.status.textContent='Lesson link copied.'}catch{v.status.textContent=link(item.id)}
      });share.setAttribute('aria-label','Share lesson');share.title='Share lesson';
@@ -89,13 +89,15 @@
    catch(e){if(live(v)){v.failed=true;v.status.textContent=e.message}}
    finally{if(live(v)){v.loading=false;draw(v)}}
  }
- function toggleChat(v){
-   v.chatHidden=!v.chatHidden;v.root.classList.toggle('home-chat-collapsed',v.chatHidden);
-   v.chatToggle.textContent=v.chatHidden?'＋':'−';v.chatToggle.setAttribute('aria-expanded',String(!v.chatHidden));
-   v.chatToggle.setAttribute('aria-label',v.chatHidden?'Expand community chat':'Collapse community chat');
-   v.chatHost.hidden=v.chatHidden;
-   if(v.chatHidden){window.SpeakyChatRoom.dispose();v.chatHost.replaceChildren()}
-   else window.SpeakyChatRoom.mount(v.chatHost,v.locale);
+ // The sidebar is a permanent sibling of #workspace; never destroy its session on navigation.
+ function toggleChat(){
+   chatHidden=!chatHidden;
+   $('speakyShell').classList.toggle('speaky-chat-collapsed',chatHidden);
+   const toggle=$('communityChatToggle');
+   toggle.textContent=chatHidden?'＋':'−';toggle.setAttribute('aria-expanded',String(!chatHidden));
+   toggle.setAttribute('aria-label',chatHidden?'Expand community chat':'Collapse community chat');
+   $('communityChatHost').hidden=chatHidden;
+   window.SpeakyChatRoom.setVisible(!chatHidden);
  }
  async function publishDialog(v){
    if(!live(v)||v.dialog?.isConnected)return;
@@ -130,24 +132,29 @@
    };
  }
  function mount(host,locale){
-   const root=n('div','home-layout'),left=n('section','home-feed'),right=n('aside','home-chat');
+   const root=n('div','home-feed');
    const header=n('div','home-feed-heading'),title=n('h1','home-title','Community lessons'),publish=btn('Publish lesson','home-action',()=>publishDialog(v));
    header.append(title,publish);
    const filters=n('div','home-filters'),status=n('p','home-status'),grid=n('div','home-grid');
    status.setAttribute('role','status');
-   const chatTop=n('div','home-chat-top'),chatTitle=n('h2','','Community Chat'),chatToggle=btn('−','home-chat-toggle',()=>toggleChat(v));
-   chatToggle.setAttribute('aria-label','Collapse community chat');chatToggle.setAttribute('aria-expanded','true');
-   chatTop.append(chatTitle,chatToggle);const chatHost=n('div','home-chat-host');right.append(chatTop,chatHost);left.append(header,filters,status,grid);root.append(left,right);host.replaceChildren(root);
-   const v={root,grid,filters,status,chatHost,chatToggle,locale,items:[],visible:24,loading:true,failed:false,controller:new AbortController(),chatHidden:false};current=v;
+   root.append(header,filters,status,grid);host.replaceChildren(root);
+   const v={root,grid,filters,status,locale,items:[],visible:24,loading:true,failed:false,controller:new AbortController()};current=v;
    for(const name of ['For you','Latest','Popular','Australian English','Workplace','Saved']){const b=btn(name,'home-filter',()=>{filter=name;v.visible=24;draw(v)});b.dataset.filter=name;filters.append(b)}
    $('homeSearch').oninput=()=>{v.visible=24;draw(v)};
-   window.SpeakyChatRoom.mount(chatHost,locale);load(v);
+   load(v);
    if(pendingPublish){pendingPublish=false;publishDialog(v)}
  }
- function dispose(){if(!current)return;current.controller.abort();if(current.dialog?.open)current.dialog.close();current=null}
+ function dispose(){if(!current)return;current.controller.abort();if(current.dialog?.open)current.dialog.close();current=null;$('homeSearch').oninput=null}
  function setup(callbacks){
-   bridge=callbacks;const actions=$('createActions');actions.replaceChildren();
-   for(const [title,target] of [['YouTube / Podcast','YouTube'],['Say It Right','Say it Right'],['Reaction','Reaction'],['Audio (existing tool)','Audio'],['Mind Map (existing tool)','Mind Map']]){
+   bridge=callbacks;if(shellReady)return;shellReady=true;
+   $('communityChatToggle').onclick=toggleChat;
+   window.SpeakyChatRoom.mount($('communityChatHost'),document.documentElement.lang);
+   // Search remains in the same place across modes; Enter searches Home without refreshing.
+   $('homeSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!current)bridge.navigate('Home');else draw(current)}});
+   const logo=document.querySelector('body > header .logo');
+   logo?.addEventListener('click',e=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();bridge.navigate('Home')});
+   const actions=$('createActions');actions.replaceChildren();
+   for(const [title,target] of [['YouTube / Podcast','YouTube'],['Say It Right','Say it Right'],['Reaction','Reaction'],['Audio (existing tool)','Audio'],['Mind Map (existing tool)','Mind Map'],['Current Affairs','Current Affairs']]){
      actions.append(btn(title,'home-create-item',()=>{if(bridge.navigate(target))$('createMenu').open=false}));
    }
    actions.append(btn('Publish saved lesson','home-create-item',()=>{
@@ -158,5 +165,5 @@
    document.addEventListener('pointerdown',e=>{if($('createMenu').open&&!$('createMenu').contains(e.target))$('createMenu').open=false});
    document.addEventListener('keydown',e=>{if(e.key==='Escape')$('createMenu').open=false});
  }
- window.SpeakyCommunityHome={setup,mount,dispose,openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};
+ window.SpeakyCommunityHome={setup,mount,dispose,openPublished(id){if(!idPattern.test(id))return;if(!current&&!bridge.navigate('Home'))return;if(current)open(current,id)},openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};
 })();

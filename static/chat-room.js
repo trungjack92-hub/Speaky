@@ -72,11 +72,11 @@
 
   class View {
     constructor(host,locale){
-      this.host=host; this.vi=locale==='vi'; this.controller=new AbortController(); this.closed=false;
+      this.host=host; this.vi=locale==='vi'; this.controller=new AbortController(); this.closed=false; this.visible=true; this.sessionChecking=false;
       this.messages=[]; this.snapshot=''; this.connected=false; this.refreshing=null; this.scheduled=null;
       this.name=null; this.pending=new Set(); this.confirmed=new Set(); this.panelSelection=null;
       this.motionPaused=readMotionPreference();
-      this.onVisibility=()=>{this.root.classList.toggle('cr-np-page-hidden',document.hidden);this.syncMotion();if(!document.hidden&&this.name)this.refresh()};
+      this.onVisibility=()=>{this.root.classList.toggle('cr-np-page-hidden',document.hidden||!this.visible);this.syncMotion();if(!document.hidden&&this.visible&&this.name)this.refresh()};
       this.onOutside=e=>{if(this.menu&&!this.menu.contains(e.target)&&e.target!==this.menuAnchor&&!this.menuAnchor?.contains(e.target))this.closeMenu()};
       this.onEscape=e=>{if(e.key==='Escape'){if(this.menu)this.closeMenu(true);else if(this.panelSelection)this.closeRanks()}};
       this.onResize=()=>this.closeMenu();
@@ -110,11 +110,23 @@
       document.removeEventListener('keydown',this.onEscape);
       window.removeEventListener('resize',this.onResize);
     }
+    setVisible(visible){
+      if(this.visible===visible)return;
+      this.visible=visible;this.root.classList.toggle('cr-np-page-hidden',document.hidden||!visible);
+      this.syncMotion();
+      if(!visible){clearTimeout(this.scheduled);this.closeMenu();return}
+      if(this.name){this.refresh();this.schedule()}
+    }
+    setLocale(locale){
+      const vi=locale==='vi';if(this.vi===vi)return;this.vi=vi;
+      // Keep the existing login form/draft intact if the locale changes mid-entry.
+      if(this.name&&this.field){this.field.placeholder=this.t('Write a message…','Viết tin nhắn…');this.setConnection(this.connected);this.renderFeed();this.renderAccount();this.renderReply();this.renderRanks()}
+    }
     syncMotion(){
       if(!this.motionObserver)return;
       // Drop detached targets after a feed or rank-panel redraw.
       this.motionObserver.disconnect();
-      if(this.motionPaused||document.hidden)return;
+      if(this.motionPaused||document.hidden||!this.visible)return;
       for(const plate of this.root.querySelectorAll('.cr-np-animated')){
         plate.classList.add('cr-np-offscreen');this.motionObserver.observe(plate);
       }
@@ -128,12 +140,24 @@
       this.syncMotion();
     }
     async checkSession(){
+      if(this.sessionChecking||!this.live())return;
+      this.sessionChecking=true;
       try {
         const session=await api('session',undefined,this.controller.signal);
         if(!this.live())return;
-        if(session.authenticated&&typeof session.name==='string')this.start(session.name);
-        else {storeReset();this.showAuth()}
-      } catch(e){if(this.live())this.showAuth(e.message)}
+        if(session.authenticated===true&&typeof session.name==='string')this.start(session.name);
+        else if(session.authenticated===false){storeReset();this.showAuth()}
+        else throw new Error('Unexpected community session response.');
+      } catch(e){
+        if(!this.live())return;
+        // An unavailable session endpoint is not proof that the member signed out.
+        this.rankButton.hidden=true;this.layout.replaceChildren();
+        const retry=node('div','cr-auth cr-session-retry');
+        retry.append(node('h2','',this.t('Could not check your session','Chưa kiểm tra được phiên đăng nhập')),
+          node('p','',e.status===401?this.t('Your Web session may have expired. Reload the page to sign in to Speaky.','Phiên Web có thể đã hết hạn. Tải lại trang để đăng nhập Speaky.'):this.t('Check your connection and retry. You do not need to re-enter your community credentials yet.','Kiểm tra kết nối và thử lại. Chưa cần nhập lại tài khoản cộng đồng.')),
+          makeButton(this.t('Retry connection','Thử kết nối lại'),'cr-primary',()=>this.checkSession()));
+        this.layout.append(retry);
+      } finally {this.sessionChecking=false}
     }
     showAuth(notice='',registering=false,prefill=''){
       this.name=null; this.connected=false; clearTimeout(this.scheduled); this.closeMenu(); this.closeRanks();
@@ -209,8 +233,8 @@
     }
     schedule(){
       clearTimeout(this.scheduled);
-      if(!this.name||!this.live())return;
-      this.scheduled=setTimeout(async()=>{if(!this.live()||!this.name)return;if(!document.hidden)await this.refresh();this.schedule()},3000);
+      if(!this.name||!this.live()||!this.visible)return;
+      this.scheduled=setTimeout(async()=>{if(!this.live()||!this.name||!this.visible)return;if(!document.hidden)await this.refresh();this.schedule()},3000);
     }
     async refresh(){
       if(!this.live()||!this.name)return;
@@ -303,7 +327,7 @@
       const lines=m.text.split('\n');lines.forEach((line,index)=>{
         if(index)textNode.append(document.createTextNode('\n'));
         try{const u=new URL(line);if(u.origin===location.origin&&u.pathname==='/'&&/^[a-f0-9]{32}$/.test(u.searchParams.get('lesson')||'')){
-          const a=node('a','cr-lesson-link','Open shared lesson ↗');a.href=location.origin+'/?lesson='+u.searchParams.get('lesson');textNode.append(a);return;
+          const a=node('a','cr-lesson-link','Open shared lesson ↗');a.href=location.origin+'/?lesson='+u.searchParams.get('lesson');a.addEventListener('click',event=>{if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!window.SpeakyCommunityHome?.openPublished)return;event.preventDefault();window.SpeakyCommunityHome.openPublished(u.searchParams.get('lesson'))});textNode.append(a);return;
         }}catch{}
         textNode.append(document.createTextNode(line));
       });bubble.append(textNode);
@@ -498,7 +522,9 @@
     }
   }
   window.SpeakyChatRoom={
-    mount(host,locale){this.dispose();active=new View(host,locale)},
+    mount(host,locale){if(active?.live()&&active.host===host){active.setLocale(locale);return}this.dispose();active=new View(host,locale)},
+    setVisible(visible){active?.setVisible(visible)},
+    setLocale(locale){active?.setLocale(locale)},
     prepareShare(text){
       if(!active?.live()||!active.name||!active.field||draft.sending)return false;
       const composed=[active.field.value.trim(),text].filter(Boolean).join('\n');

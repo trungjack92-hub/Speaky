@@ -84,3 +84,17 @@ user authentication or message actions have changed. Legacy badge PNGs are inten
 4. Verify the same iOS chat account returns the same CP, send/receive and Helpful behavior. Run the
    existing learning tabs and the hidden legacy tools from Create lesson, plus Vocab, History,
    Dashboard and Ask AI. No change to the Render deployment or iOS app is needed.
+
+## Persistent app shell V1.1
+
+Home, YouTube, Say It Right, Reaction, History, Vocab, Dashboard and the legacy tools now reuse
+the same header, navigation and responsive layout. The chat sidebar is outside the changing lesson
+workspace and mounts once per Web document. Collapse pauses polling and animations without deleting
+the chat view, credentials, draft, or selected rank; expanding reconnects. A real server-side session
+expiry still requires normal sign-in. A temporary failure checking the session shows Retry rather than
+a misleading login form. No CP, account, password, database or Render API is changed.
+The browser Back/Forward buttons navigate tabs using the History API instead of leaving the document;
+the Speaky logo and same-origin shared-lesson links navigate within the app. Search stays in the header;
+press Enter from another mode to search the Home feed. Current Affairs remains in Create lesson.
+For public launch, separate guest visibility and tenant-specific permissions/storage must be designed
+and tested first; this patch deliberately preserves the private Web gate.

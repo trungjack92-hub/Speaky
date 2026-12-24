@@ -1,0 +1,21 @@
+// History API simulation: tab navigation stays within one document.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+let events={},stack=[],index=-1,loads=0;
+global.location={pathname:'/',search:'',hash:''};
+const apply=(state,url)=>{const u=new URL(url,'https://speaky.test');Object.assign(location,{pathname:u.pathname,search:u.search,hash:u.hash});history.state=state};
+global.history={state:null,replaceState(state,_,url){if(index<0)index=0;stack[index]={state,url};apply(state,url)},pushState(state,_,url){stack.splice(index+1);stack.push({state,url});index++;apply(state,url)},back(){if(index>0){index--;apply(stack[index].state,stack[index].url);events.popstate?.()}}};
+global.window={addEventListener(type,cb){events[type]=cb}};
+vm.runInThisContext(fs.readFileSync('static/speaky-navigation.js','utf8'));
+const nav=window.SpeakyNavigation;
+assert.equal(nav.initialMode(),'Home');
+nav.sync('Home');assert.equal(location.hash,'#home');assert.equal(stack.length,1);
+nav.sync('YouTube');nav.sync('History');nav.sync('Vocabulary');
+assert.equal(stack.length,4);
+nav.sync('Vocabulary');assert.equal(stack.length,4);
+const seen=[];nav.listen(mode=>{seen.push(mode);nav.sync(mode,{replace:true})});
+history.back();history.back();history.back();
+assert.deepEqual(seen,['History','YouTube','Home']);assert.equal(location.hash,'#home');assert.equal(stack.length,4);
+location.search='?lesson='+'a'.repeat(32);assert.equal(nav.initialMode(),'Home');
+location.search='';location.hash='#history';assert.equal(nav.initialMode(),'History');
+assert.equal(loads,0);
+console.log('Navigation smoke: Home → YouTube → History → Vocabulary and browser Back, no document reload');

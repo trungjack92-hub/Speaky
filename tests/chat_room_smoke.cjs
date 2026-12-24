@@ -37,11 +37,11 @@ let observeCount=0,disconnectCount=0;
 global.IntersectionObserver=class {constructor(cb){this.cb=cb}observe(target){observeCount++;this.cb([{target,isIntersecting:true}])}disconnect(){disconnectCount++}};
 const base={id:'448E0369-3CC2-4846-97ED-F9FDFED0B7F2',name:'Mia',points:490,text:'<img src=x onerror=alert(1)>',replyTo:null,markedHelpful:false,myReaction:null,reactionCounts:{heart:2}};
 const tierCases=[[0,'explorer'],[99,'explorer'],[100,'active'],[499,'active'],[500,'contributor'],[1499,'contributor'],[1500,'mentor'],[4999,'mentor'],[5000,'ambassador'],[9999,'ambassador'],[10000,'legend'],[12500,'legend']];
-const calls=[];let fail=false,authenticated=true,feed=[base,...tierCases.map(([points],i)=>({...base,id:crypto.randomUUID().toUpperCase(),name:'Member '+i,points,text:'Rank '+points,markedHelpful:true}))];
+const calls=[];let fail=false,sessionFail=false,authenticated=true,feed=[base,...tierCases.map(([points],i)=>({...base,id:crypto.randomUUID().toUpperCase(),name:'Member '+i,points,text:'Rank '+points,markedHelpful:true}))];
 global.fetch=async(url,options)=>{
   const path=url.split('/api/chat/')[1],body=options.body?JSON.parse(options.body):undefined;
   calls.push({path,body});
-  if(path==='session')return result({authenticated,name:authenticated?'Jack':null});
+  if(path==='session')return sessionFail?result({detail:'Temporary connection issue'},503):result({authenticated,name:authenticated?'Jack':null});
   if(path==='messages'&&!body)return result(feed);
   if(path==='messages'&&body){if(fail)return result({detail:'Offline'},503);feed=[...feed,{...base,id:body.id,name:'Jack',text:body.text,points:42,markedHelpful:null}];return result({ok:true})}
   if(path==='helpful'){feed=feed.map(x=>x.id===body.id?{...x,points:x.points+10,markedHelpful:true}:x);return result({ok:true})}
@@ -57,6 +57,15 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     window.SpeakyChatRoom.mount(host,'en');await wait();
     assert.ok(find('cr-chat'));assert.equal(find('cr-message-text').textContent,base.text);
     assert.equal(find('cr-ranks'),null);
+    const initialRoot=find('cr-root'),initialField=find('cr-input'),sessionCalls=calls.filter(x=>x.path==='session').length;
+    initialField.value='Draft survives navigation';initialField.fire('input');
+    window.SpeakyChatRoom.mount(host,'en'); // idempotent on the same persistent host
+    window.SpeakyChatRoom.setVisible(false);window.SpeakyChatRoom.setVisible(true);await wait();
+    window.SpeakyChatRoom.setLocale('vi');window.SpeakyChatRoom.setLocale('en');
+    assert.equal(find('cr-root'),initialRoot);assert.equal(find('cr-input'),initialField);
+    assert.equal(initialField.value,'Draft survives navigation');assert.equal(calls.filter(x=>x.path==='session').length,sessionCalls);
+    initialField.value='';initialField.fire('input');
+
     const rows=collect(host,c=>c.className.split(' ').includes('cr-message'));
     const classes=c=>c.className.split(' ');
     assert.equal(rows.length,tierCases.length+1);
@@ -92,6 +101,9 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     assert.equal(first.id,second.id);assert.equal(input.value,'');assert.ok(find('cr-own'));
     window.SpeakyChatRoom.dispose();
     window.SpeakyChatRoom.mount(host,'en');await wait();assert.ok(classes(find('cr-root')).includes('cr-np-paused'),'pause preference survived remount');
+    window.SpeakyChatRoom.dispose();
+    sessionFail=true;window.SpeakyChatRoom.mount(host,'en');await wait();assert.ok(find('cr-session-retry'));assert.equal(find('cr-auth-form'),null);
+    sessionFail=false;find('cr-primary').fire('click');await wait();assert.ok(find('cr-chat'));assert.equal(find('cr-auth-form'),null);
     window.SpeakyChatRoom.dispose();
     authenticated=false;window.SpeakyChatRoom.mount(host,'vi');await wait();assert.ok(find('cr-auth'));assert.equal(find('cr-feed'),null);
     console.log('Frontend smoke: 12 rank boundaries, no badges, rank detail, motion preference, server CP upgrade, send retry, auth state OK');
