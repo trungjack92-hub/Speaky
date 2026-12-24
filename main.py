@@ -37,6 +37,7 @@ TTL = 7 * 86400
 attempts = deque()
 lock = threading.Lock()
 app = FastAPI(title='Speaky', docs_url=None, redoc_url=None, openapi_url=None)
+from chat_room import router as chat_router, end_web_chat_session
 
 def signature(value):
     return hmac.new(SECRET.encode(), value.encode(), hashlib.sha256).hexdigest()
@@ -91,10 +92,10 @@ def login_post(username: str = Form(...), password: str = Form(...)):
     return response
 
 @app.post('/logout')
-def logout():
+def logout(request: Request):
     response = RedirectResponse('/login' if AUTH else '/', status_code=303)
     response.delete_cookie(COOKIE, secure=CLOUD, httponly=True, samesite='strict')
-    return response
+    return end_web_chat_session(request, response)
 
 
 
@@ -2102,4 +2103,5 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
         return {**result,'cached':False}
 
 
+app.include_router(chat_router)
 app.mount('/', StaticFiles(directory=ROOT / 'static', html=True), name='web')

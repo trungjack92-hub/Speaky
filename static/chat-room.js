@@ -1,0 +1,496 @@
+/* Speaky Web Chat Room — the Swift iOS API contract, through the same-origin Web proxy. */
+(() => {
+  'use strict';
+  const ranks = [
+    ['Explorer',0,'Explorer'],['Active Member',100,'ActiveMember'],['Contributor',500,'Contributor'],
+    ['Mentor',1500,'Mentor'],['Ambassador',5000,'Ambassador'],['Legend',10000,'Legend']
+  ];
+  const reactions = {heart:['❤️','Heart'],thanks:['🙏','Thank you'],laugh:['😂','Laugh'],wow:['😮','Wow'],sad:['😢','Sad'],clap:['👏','Clap']};
+  const draft = {name:null,text:'',reply:null,pending:null,sending:false};
+  let active = null;
+  const node = (tag, cls, content) => {
+    const n = document.createElement(tag); if(cls) n.className=cls;
+    if(content !== undefined) n.textContent=content; return n;
+  };
+  const makeButton = (label, cls, fn) => {
+    const b=node('button',cls,label); b.type='button'; if(fn) b.addEventListener('click',fn); return b;
+  };
+  const iconPaths={
+    users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M17 3.2a4 4 0 0 1 0 7.6',
+    award:'M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0M8 12l-2 9 6-3 6 3-2-9',
+    like:'M7 10v11M7 10l4-7c2 0 3 2 2 4l-1 3h6c2 0 3 1 2.5 3l-1.5 6a2 2 0 0 1-2 2H7M3 10h4v11H3z',
+    reply:'M9 10l-6 5 6 5M3 15h12a6 6 0 0 0 6-6V5'
+  };
+  function icon(name){
+    const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','cr-icon');svg.setAttribute('aria-hidden','true');
+    path.setAttribute('d',iconPaths[name]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);return svg;
+  }
+  const format=n=>new Intl.NumberFormat('en-AU').format(n);
+  const rankFor=points=>Number.isInteger(points)&&points>=0 ? [...ranks].reverse().find(r=>points>=r[1]) : null;
+  // Presentation alone is derived from the existing CP thresholds; no writes or new rank system.
+  const nameplateTheme={Explorer:'explorer',ActiveMember:'active',Contributor:'contributor',Mentor:'mentor',Ambassador:'ambassador',Legend:'legend'};
+  const MOTION_KEY='speaky.chat.nameplate.pause.v1';
+  function readMotionPreference(){try{return localStorage.getItem(MOTION_KEY)==='1'}catch{return false}}
+  function nameplate(rank, name, {size='',action=null,label=''}={}){
+    const theme=nameplateTheme[rank?.[2]]||'unknown';
+    const animated=['contributor','mentor','ambassador','legend'].includes(theme);
+    const cls='cr-np cr-np-'+theme+(size?' cr-np-'+size:'')+(animated?' cr-np-animated':'');
+    const plate=action?makeButton('',cls,action):node('span',cls);
+    const surface=node('span','cr-np-surface'),particles=node('span','cr-np-particles');
+    surface.setAttribute('aria-hidden','true');particles.setAttribute('aria-hidden','true');
+    if(theme==='ambassador'||theme==='legend')for(let i=0;i<5;i++)particles.append(node('i'));
+    plate.append(surface,particles,node('span','cr-np-name',name||''));
+    if(action)plate.setAttribute('aria-label',label||name);
+    plate.title=name||'';
+    return plate;
+  }
+  const storeReset=(name=null)=>{
+    Object.assign(draft,{name,text:'',reply:null,pending:null,sending:false});
+  };
+
+  async function api(path, body, externalSignal) {
+    const controller=new AbortController();
+    const abort=()=>controller.abort();
+    if (externalSignal?.aborted) abort(); else externalSignal?.addEventListener('abort',abort,{once:true});
+    const timer=setTimeout(abort,20000);
+    try {
+      const response=await fetch('/api/chat/'+path,{
+        method:body===undefined?'GET':'POST',
+        ...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
+        credentials:'same-origin',cache:'no-store',signal:controller.signal
+      });
+      let data;
+      try{data=await response.json()}catch{throw Object.assign(new Error('The community server returned an unexpected response.'),{status:response.status})}
+      if(!response.ok) throw Object.assign(new Error(typeof data.detail==='string'?data.detail:'Check the details and try again.'),{status:response.status});
+      return data;
+    } catch(e) {
+      if (e.name==='AbortError') throw new Error(externalSignal?.aborted?'Chat closed.':'Connection timed out. Please try again.');
+      throw e;
+    } finally {clearTimeout(timer);externalSignal?.removeEventListener('abort',abort)}
+  }
+
+  class View {
+    constructor(host,locale){
+      this.host=host; this.vi=locale==='vi'; this.controller=new AbortController(); this.closed=false;
+      this.messages=[]; this.snapshot=''; this.connected=false; this.refreshing=null; this.scheduled=null;
+      this.name=null; this.pending=new Set(); this.confirmed=new Set(); this.panelSelection=null;
+      this.motionPaused=readMotionPreference();
+      this.onVisibility=()=>{this.root.classList.toggle('cr-np-page-hidden',document.hidden);this.syncMotion();if(!document.hidden&&this.name)this.refresh()};
+      this.onOutside=e=>{if(this.menu&&!this.menu.contains(e.target)&&e.target!==this.menuAnchor&&!this.menuAnchor?.contains(e.target))this.closeMenu()};
+      this.onEscape=e=>{if(e.key==='Escape'){if(this.menu)this.closeMenu(true);else if(this.panelSelection)this.closeRanks()}};
+      this.onResize=()=>this.closeMenu();
+      document.addEventListener('visibilitychange',this.onVisibility);
+      document.addEventListener('pointerdown',this.onOutside);
+      document.addEventListener('keydown',this.onEscape);
+      window.addEventListener('resize',this.onResize);
+      this.root=node('div','cr-root');
+      this.root.classList.toggle('cr-np-paused',this.motionPaused);
+      this.root.classList.toggle('cr-np-page-hidden',document.hidden);
+      // Observe only animated nameplates. Paused/offscreen cards retain their static appearance.
+      this.motionObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+        for(const entry of entries)entry.target.classList.toggle('cr-np-offscreen',!entry.isIntersecting);
+      }):null;
+      host.replaceChildren(this.root);
+      const heading=node('div','cr-heading');
+      const titles=node('div'); titles.append(node('h1','cr-title','Community Chat'),node('p','cr-lead',this.t('Practise real English. Help each other grow.','Luyện tiếng Anh thực tế cùng cộng đồng.')));
+      this.rankButton=makeButton('Community Ranks','cr-outline cr-ranks-button',()=>this.openRanks({name:this.name,own:true}));this.rankButton.prepend(icon('award'));
+      heading.append(titles,this.rankButton);
+      this.layout=node('div','cr-layout');
+      this.root.append(heading,this.layout);
+      this.layout.append(node('div','cr-loading',this.t('Connecting to Chat Room…','Đang kết nối Chat Room…')));
+      this.checkSession();
+    }
+    t(en,vi){return this.vi?vi:en}
+    live(){return !this.closed&&this.root.isConnected}
+    dispose(){
+      this.closed=true; clearTimeout(this.scheduled); this.controller.abort(); this.closeMenu();this.motionObserver?.disconnect();
+      document.removeEventListener('visibilitychange',this.onVisibility);
+      document.removeEventListener('pointerdown',this.onOutside);
+      document.removeEventListener('keydown',this.onEscape);
+      window.removeEventListener('resize',this.onResize);
+    }
+    syncMotion(){
+      if(!this.motionObserver)return;
+      // Drop detached targets after a feed or rank-panel redraw.
+      this.motionObserver.disconnect();
+      if(this.motionPaused||document.hidden)return;
+      for(const plate of this.root.querySelectorAll('.cr-np-animated')){
+        plate.classList.add('cr-np-offscreen');this.motionObserver.observe(plate);
+      }
+    }
+    toggleMotion(button){
+      this.motionPaused=!this.motionPaused;
+      this.root.classList.toggle('cr-np-paused',this.motionPaused);
+      try{localStorage.setItem(MOTION_KEY,this.motionPaused?'1':'0')}catch{}
+      button.setAttribute('aria-pressed',String(this.motionPaused));
+      button.textContent=this.motionPaused?this.t('Resume','Bật lại'):this.t('Pause','Tạm dừng');
+      this.syncMotion();
+    }
+    async checkSession(){
+      try {
+        const session=await api('session',undefined,this.controller.signal);
+        if(!this.live())return;
+        if(session.authenticated&&typeof session.name==='string')this.start(session.name);
+        else {storeReset();this.showAuth()}
+      } catch(e){if(this.live())this.showAuth(e.message)}
+    }
+    showAuth(notice='',registering=false,prefill=''){
+      this.name=null; this.connected=false; clearTimeout(this.scheduled); this.closeMenu(); this.closeRanks();
+      this.layout.replaceChildren(); this.rankButton.hidden=true;this.syncMotion();
+      const card=node('div','cr-auth');
+      card.append(node('div','cr-auth-icon','💬'),node('h2','',registering?this.t('Create a community account','Tạo tài khoản cộng đồng'):this.t('Join the community','Tham gia cộng đồng')));
+      card.append(node('p','',this.t('Use your existing Speaky iOS account to access the same chat history and contribution points.','Dùng tài khoản Speaky iOS hiện có để truy cập lịch sử chat và điểm đóng góp.')));
+      const form=node('form','cr-auth-form');
+      function field(label,type,name,autocomplete,max,value=''){
+        const l=node('label','',label),input=node('input');input.type=type;input.name=name;input.autocomplete=autocomplete;input.required=true;input.maxLength=max;input.value=value;
+        l.append(input);form.append(l);return input;
+      }
+      const display=registering?field(this.t('Display name','Tên hiển thị'),'text','name','nickname',200):null;
+      const email=field('Email','email','email','email',320,prefill);
+      const password=field(this.t('Password','Mật khẩu'),'password','password',registering?'new-password':'current-password',128);
+      if(registering)password.minLength=12;
+      const status=node('p','cr-auth-status',notice);status.setAttribute('role','status');
+      const submit=node('button','cr-primary',registering?this.t('Create account','Đăng ký'):this.t('Sign in','Đăng nhập'));submit.type='submit';
+      const toggle=makeButton(registering?this.t('Already have an account? Sign in','Đã có tài khoản? Đăng nhập'):this.t('New to the community? Create account','Chưa có tài khoản? Đăng ký'),'cr-link',()=>this.showAuth('',!registering,email.value));
+      form.append(status,submit,toggle);
+      form.addEventListener('submit',async e=>{
+        e.preventDefault();if(submit.disabled)return;
+        submit.disabled=toggle.disabled=true; status.textContent=this.t('Connecting…','Đang kết nối…');
+        const credentials={email:email.value.trim(),password:password.value};
+        let registered=false;
+        try{
+          if(registering){await api('register',{...credentials,name:display.value.trim()});registered=true}
+          const session=await api('login',credentials);
+          if(session.authenticated&&typeof session.name==='string'){
+            storeReset(session.name);
+            if(this.live())this.start(session.name);else if(active?.live())active.checkSession();
+          }
+        } catch(error){
+          if(this.live()){
+            if(registered)this.showAuth(this.t('Account created. Please sign in.','Đã tạo tài khoản. Vui lòng đăng nhập.'),false,email.value);
+            else status.textContent=error.message;
+          }
+        } finally{password.value='';submit.disabled=toggle.disabled=false}
+      });
+      card.append(form); this.layout.append(card);
+    }
+    start(name){
+      if(!this.live())return;
+      if(draft.name!==name)storeReset(name);
+      this.name=name; this.messages=[]; this.snapshot=''; this.connected=false; this.confirmed.clear();
+      this.layout.replaceChildren();this.rankButton.hidden=false;
+      this.chat=node('div','cr-chat');
+      const bar=node('div','cr-header');
+      const group=node('div','cr-group');
+      const groupIcon=node('span','cr-group-icon');groupIcon.append(icon('users'));group.append(groupIcon);
+      const groupTitle=node('div');groupTitle.append(node('strong','','English Community'));
+      this.connection=node('span','cr-connection');this.connection.setAttribute('role','status');groupTitle.append(this.connection);group.append(groupTitle);
+      this.account=node('div','cr-account');
+      bar.append(group,this.account);
+      this.feed=node('div','cr-feed');this.feed.setAttribute('role','log');this.feed.setAttribute('aria-label','Community messages');this.feed.setAttribute('aria-live','off');
+      this.feed.addEventListener('scroll',()=>this.closeMenu(),{passive:true});
+      this.notice=node('div','cr-notice');this.notice.setAttribute('role','status');this.notice.hidden=true;
+      this.composer=node('form','cr-composer');
+      this.replyRow=node('div','cr-reply-row');this.replyRow.hidden=true;
+      const inputRow=node('div','cr-input-row');
+      const box=node('div','cr-input-wrap');
+      this.field=node('textarea','cr-input');this.field.rows=1;this.field.maxLength=2000;this.field.placeholder=this.t('Write a message…','Viết tin nhắn…');this.field.setAttribute('aria-label','Message');this.field.value=draft.text;
+      this.field.addEventListener('input',()=>{draft.text=this.field.value;this.resizeField();this.updateSend()});
+      this.field.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!this.sendButton.disabled)this.composer.requestSubmit()}});
+      this.emojiButton=makeButton('☺','cr-emoji',e=>this.openComposerEmoji(e.currentTarget));this.emojiButton.setAttribute('aria-label','Add emoji');
+      box.append(this.field,this.emojiButton);
+      this.sendButton=node('button','cr-primary cr-send',this.t('Send ➤','Gửi ➤'));this.sendButton.type='submit';this.sendButton.disabled=true;
+      inputRow.append(box,this.sendButton);this.composer.append(this.replyRow,this.notice,inputRow);
+      this.composer.addEventListener('submit',e=>{e.preventDefault();this.send()});
+      this.chat.append(bar,this.feed,this.composer);this.layout.append(this.chat);
+      this.setConnection(false,true);this.renderAccount();this.renderReply();this.resizeField();this.renderFeed(true);
+      this.refresh();this.schedule();
+    }
+    schedule(){
+      clearTimeout(this.scheduled);
+      if(!this.name||!this.live())return;
+      this.scheduled=setTimeout(async()=>{if(!this.live()||!this.name)return;if(!document.hidden)await this.refresh();this.schedule()},3000);
+    }
+    async refresh(){
+      if(!this.live()||!this.name)return;
+      if(this.refreshing)return this.refreshing;
+      const person=this.name;
+      this.refreshing=(async()=>{
+        try {
+          const messages=await api('messages',undefined,this.controller.signal);
+          if(!this.live()||this.name!==person)return;
+          if(!Array.isArray(messages))throw new Error('Unexpected chat response.');
+          this.messages=messages;this.setConnection(true);
+          const next=JSON.stringify(messages);
+          // Don't replace selected text or an open message menu while the learner is using it.
+          const selection=window.getSelection();
+          if(next!==this.snapshot&&!this.menu&&!(selection&&!selection.isCollapsed&&this.feed.contains(selection.anchorNode))){
+            this.snapshot=next;this.renderFeed();this.renderAccount();this.renderRanks();
+          }
+        } catch(e) {
+          if(!this.live()||this.name!==person)return;
+          if(e.status===401){this.expire();return}
+          this.setConnection(false);if(!this.messages.length)this.renderFeed();
+        } finally {this.refreshing=null}
+      })();
+      return this.refreshing;
+    }
+    async afterWrite(){
+      if(this.refreshing)await this.refreshing;
+      if(this.live()&&this.name)await this.refresh();
+    }
+    setConnection(online,loading=false){
+      this.connected=online;
+      this.connection.replaceChildren(node('i',online?'cr-dot is-on':'cr-dot'),node('span','',online?this.t('Connected','Đã kết nối'):loading?this.t('Connecting…','Đang kết nối…'):this.t('Reconnecting…','Đang kết nối lại…')));
+      this.updateSend();
+    }
+    expire(){
+      storeReset();this.showAuth(this.t('Your community session expired. Please sign in again.','Phiên đăng nhập cộng đồng đã hết hạn. Vui lòng đăng nhập lại.'));
+    }
+    renderAccount(){
+      if(!this.account)return;
+      const mine=[...this.messages].reverse().find(m=>m.name===this.name);
+      const rank=rankFor(mine?.points);
+      const plate=nameplate(rank,this.name,{action:()=>this.openRanks({name:this.name,own:true}),label:this.t('View my community rank','Xem cấp bậc của tôi')});
+      const menu=makeButton('⌄','cr-account-btn cr-account-more',e=>{
+        this.openMenu(e.currentTarget,[
+          [this.t('My rank','Cấp bậc của tôi'),()=>this.openRanks({name:this.name,own:true})],
+          [this.t('Sign out of Chat Room','Đăng xuất Chat Room'),()=>this.logout()]
+        ]);
+      });
+      menu.setAttribute('aria-label',this.t('Community account menu','Menu tài khoản cộng đồng'));
+      this.account.replaceChildren(plate,menu);this.syncMotion();
+    }
+    memberNameplate(m){
+      return nameplate(rankFor(m.points),m.name,{
+        action:()=>this.openRanks({name:m.name,id:m.id,own:m.name===this.name}),
+        label:this.t('View rank and points for ','Xem hạng và điểm của ')+m.name
+      });
+    }
+    renderFeed(forceBottom=false){
+      if(!this.feed)return;
+      const bottom=forceBottom||this.feed.scrollTop+this.feed.clientHeight>=this.feed.scrollHeight-80;
+      const priorTop=this.feed.scrollTop;
+      this.feed.replaceChildren();
+      if(!this.messages.length){
+        const empty=node('div','cr-empty');
+        empty.append(node('span','cr-empty-icon','💬'),node('strong','',this.connected?this.t('No messages yet','Chưa có tin nhắn'):this.t('Waiting for the community server','Đang chờ máy chủ cộng đồng')));
+        empty.append(node('p','',this.connected?this.t('Start a conversation in English.','Hãy bắt đầu một cuộc trò chuyện bằng tiếng Anh.'):this.t('Your messages will appear once connected.','Tin nhắn sẽ xuất hiện khi kết nối thành công.')));
+        if(!this.connected)empty.append(makeButton(this.t('Retry connection','Thử kết nối lại'),'cr-outline',()=>this.refresh()));
+        this.feed.append(empty);this.syncMotion();return;
+      }
+      const label=node('div','cr-chat-divider',this.t('Chat','Trò chuyện'));
+      this.feed.append(label);
+      for(const m of this.messages)this.feed.append(this.message(m));
+      if(bottom)this.feed.scrollTop=this.feed.scrollHeight;
+      else this.feed.scrollTop=priorTop;
+      this.syncMotion();
+    }
+    message(m){
+      const own=m.name===this.name;const row=node('article','cr-message'+(own?' cr-own':''));
+      const avatar=node('span','cr-avatar',Array.from(m.name.trim())[0]?.toUpperCase()||'?');
+      avatar.setAttribute('aria-hidden','true');
+      const colors=['#e4f0ed','#f2e9f8','#fff0dc','#e1edf9'];const inks=['#336d60','#825ca0','#946528','#367399'];
+      const color=[...m.name].reduce((n,c)=>n+c.codePointAt(0),0)%colors.length;
+      avatar.style.background=colors[color];avatar.style.color=inks[color];
+      const body=node('div','cr-message-body');
+      const meta=node('div','cr-meta');meta.append(this.memberNameplate(m));
+      const bubbleLine=node('div','cr-bubble-line'),bubble=node('div','cr-bubble');
+      if(m.replyTo)bubble.append(node('div','cr-reply-label','↪ '+this.t('Replying to ','Trả lời ')+m.replyTo));
+      bubble.append(node('p','cr-message-text',m.text));
+      const more=makeButton('···','cr-more',e=>this.openMessageMenu(e.currentTarget,m,own));
+      more.setAttribute('aria-label',this.t('Message actions','Thao tác tin nhắn'));
+      bubbleLine.append(bubble,more);body.append(meta,bubbleLine);
+      const actions=node('div','cr-actions');
+      if(m.reactionCounts!==null){
+        for(const [key,[emoji,label]] of Object.entries(reactions)){
+          const count=m.reactionCounts?.[key]||0;
+          if(!count)continue;
+          const reaction=makeButton(emoji+' '+count,'cr-reaction'+(m.myReaction===key?' cr-selected':''),()=>this.mutate(m,'reactions',{reaction:m.myReaction===key?'':key}));
+          reaction.setAttribute('aria-pressed',String(m.myReaction===key));reaction.setAttribute('aria-label',label+' '+count);
+          actions.append(reaction);
+        }
+      }
+      if(!own){
+        const replyButton=makeButton(this.t('Reply','Trả lời'),'cr-action',()=>this.replyTo(m));replyButton.prepend(icon('reply'));actions.append(replyButton);
+        if(m.markedHelpful!==null){
+          const marked=m.markedHelpful||this.confirmed.has(m.id);
+          const helpful=makeButton((marked?this.t('Marked helpful','Đã hữu ích'):this.t('Helpful','Hữu ích')),'cr-action cr-helpful'+(marked?' cr-marked':''),()=>this.mutate(m,'helpful'));
+          helpful.prepend(icon('like'));helpful.disabled=marked;helpful.title=this.t('One helpful vote per message','Mỗi tin nhắn chỉ đánh dấu hữu ích một lần');
+          actions.append(helpful);
+        }
+      }
+      if(actions.childElementCount)body.append(actions);
+      row.append(avatar,body);return row;
+    }
+    replyTo(m){
+      draft.reply={id:m.id,name:m.name};this.renderReply();this.field.focus();this.updateSend();
+    }
+    renderReply(){
+      this.replyRow.replaceChildren();this.replyRow.hidden=!draft.reply;
+      if(draft.reply)this.replyRow.append(node('span','','↪ '+this.t('Replying to ','Trả lời ')+draft.reply.name),makeButton('×','cr-close',()=>{draft.reply=null;this.renderReply();this.updateSend()}));
+    }
+    resizeField(){
+      if(!this.field)return;this.field.style.height='auto';this.field.style.height=Math.min(108,this.field.scrollHeight)+'px';
+    }
+    updateSend(){
+      if(!this.field||!this.sendButton)return;
+      const text=this.field.value.trim();
+      this.sendButton.disabled=!this.connected||draft.sending||!text||text.length>2000;
+      this.sendButton.textContent=draft.sending?this.t('Sending…','Đang gửi…'):this.t('Send ➤','Gửi ➤');
+      this.field.readOnly=draft.sending;
+    }
+    showNotice(value='',isError=false){
+      if(!this.notice)return;
+      this.notice.textContent=value;this.notice.hidden=!value;this.notice.classList.toggle('cr-error',isError);
+    }
+    async send(){
+      if(!this.connected||draft.sending||this.name!==draft.name)return;
+      const text=this.field.value.trim(),replyTo=draft.reply?.name||null;
+      if(!text||text.length>2000)return;
+      const person=this.name;
+      if(!draft.pending||draft.pending.text!==text||draft.pending.replyTo!==replyTo){
+        // iOS retries with the same UUID; preserve it after a failed send.
+        if(!globalThis.crypto?.randomUUID){this.showNotice('Secure browser context is required to send a message.',true);return}
+        draft.pending={id:crypto.randomUUID().toUpperCase(),text,replyTo};
+      }
+      const payload=draft.pending;draft.sending=true;this.updateSend();this.showNotice();
+      try{
+        await api('messages',payload);
+        if(draft.name===person&&draft.pending===payload){draft.text='';draft.reply=null;draft.pending=null}
+        if(active?.name===person&&active.live()){active.field.value=draft.text;active.renderReply();active.resizeField();await active.afterWrite();if(active?.name===person&&active.feed)active.feed.scrollTop=active.feed.scrollHeight}
+      }catch(e){
+        if(active?.name===person&&active.live()){
+          if(e.status===401)active.expire();else active.showNotice(active.t('Could not send. Your draft is still here. Try again.','Chưa gửi được. Bản nháp vẫn được giữ. Hãy thử lại.'),true);
+        }
+      }finally{
+        if(draft.name===person)draft.sending=false;
+        if(active?.name===person&&active.live())active.updateSend();
+      }
+    }
+    async mutate(m,path,extra={}){
+      if(!this.connected||this.pending.has(m.id)||(path==='helpful'&&(m.markedHelpful||this.confirmed.has(m.id)||m.name===this.name)))return;
+      if((path==='blocks'||path==='reports')&&m.name===this.name)return;
+      if(path==='blocks'&&!window.confirm(this.t('Block ','Chặn ')+m.name+'?'))return;
+      if(path==='reports'&&!window.confirm(this.t('Report this message?','Báo cáo tin nhắn này?')))return;
+      this.pending.add(m.id);this.showNotice();
+      try{
+        await api(path,{id:m.id,...extra});
+        if(!this.live())return;
+        if(path==='helpful')this.confirmed.add(m.id);
+        if(path==='blocks'){if(draft.reply?.id===m.id){draft.reply=null;this.renderReply()}this.messages=this.messages.filter(x=>x.id!==m.id);this.snapshot='';this.renderFeed();this.showNotice(this.t('User blocked.','Đã chặn người dùng.'))}
+        if(path==='reports')this.showNotice(this.t('Report submitted.','Đã gửi báo cáo.'));
+        await this.afterWrite();if(this.live()&&this.name&&path==='helpful')this.renderFeed();
+      }catch(e){if(this.live()){if(e.status===401)this.expire();else this.showNotice(e.message,true)}}
+      finally{this.pending.delete(m.id)}
+    }
+    async logout(){
+      if(draft.sending||this.pending.size){this.showNotice(this.t('Please wait for the current chat action.','Vui lòng chờ thao tác hiện tại.'));return}
+      const person=this.name;
+      try{
+        const response=await api('logout',{});
+        if(draft.name===person)storeReset();
+        if(active?.name===person&&active.live())active.showAuth(response.remoteLogout===false?this.t('Signed out on this Web browser. Server logout could not be confirmed.','Đã đăng xuất trên trình duyệt. Chưa xác nhận đăng xuất trên máy chủ.'):'');
+      }catch(e){if(this.live())this.showNotice(e.message,true)}
+    }
+    closeMenu(restore=false){
+      if(!this.menu)return;const anchor=this.menuAnchor;this.menu.remove();this.menu=null;this.menuAnchor=null;if(restore&&anchor?.isConnected)anchor.focus();
+    }
+    openMenu(anchor,items,reactionItems=[]){
+      const wasOpen=this.menuAnchor===anchor;this.closeMenu();if(wasOpen)return;
+      this.menuAnchor=anchor;this.menu=node('div','cr-menu');this.menu.setAttribute('role','group');
+      if(reactionItems.length){
+        const wrap=node('div','cr-menu-reactions');
+        for(const [key,label,fn,selected] of reactionItems){
+          const b=makeButton(key,'cr-menu-emoji'+(selected?' cr-selected':''),()=>{this.closeMenu();fn()});b.title=label;b.setAttribute('aria-label',label);wrap.append(b);
+        }
+        this.menu.append(wrap);
+      }
+      for(const [label,fn,danger] of items){
+        this.menu.append(makeButton(label,'cr-menu-item'+(danger?' cr-danger':''),()=>{this.closeMenu();fn()}));
+      }
+      this.root.append(this.menu);
+      const r=anchor.getBoundingClientRect(),m=this.menu.getBoundingClientRect();
+      this.menu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-m.width-8))+'px';
+      this.menu.style.top=Math.max(8,Math.min(r.bottom+6,window.innerHeight-m.height-8))+'px';
+      this.menu.querySelector('button')?.focus({preventScroll:true});
+    }
+    openMessageMenu(anchor,m,own){
+      const items=[
+        [this.t('↪ Reply','↪ Trả lời'),()=>this.replyTo(m)],
+        ['✦ Ask AI',()=>this.askAI(m)],
+        [this.t('Share / copy','Chia sẻ / sao chép'),()=>this.share(m)],
+      ];
+      if(!own&&m.markedHelpful!==null)items.push([this.t('Report message','Báo cáo tin nhắn'),()=>this.mutate(m,'reports'),true],[this.t('Block user','Chặn người dùng'),()=>this.mutate(m,'blocks'),true]);
+      const emojis=m.reactionCounts===null?[]:Object.entries(reactions).map(([key,[emoji,label]])=>[emoji,label,()=>this.mutate(m,'reactions',{reaction:m.myReaction===key?'':key}),m.myReaction===key]);
+      this.openMenu(anchor,items,emojis);
+    }
+    askAI(m){
+      const panel=document.querySelector('#ask-ai-root .ask-panel'),launch=document.querySelector('#ask-ai-root .ask-launch'),input=panel?.querySelector('textarea');
+      if(!panel||!launch||!input){this.showNotice('Ask AI is unavailable.',true);return}
+      if(panel.hidden)launch.click();
+      const includeContext=panel.querySelector('.ask-context input');if(includeContext)includeContext.checked=false;
+      const question=this.t('Explain this message and its natural English expressions: ','Giải thích ý nghĩa và cách diễn đạt tiếng Anh tự nhiên trong tin nhắn này: ')+m.text;
+      if(input.value.trim()&&!window.confirm(this.t('Replace your current Ask AI draft?','Thay thế bản nháp Ask AI hiện tại?')))return;
+      input.value=question.slice(0,3000);input.focus();
+      // No automatic AI request: learner controls Send and any associated cost.
+    }
+    async share(m){
+      try{
+        if(navigator.share){await navigator.share({text:m.text});return}
+        await navigator.clipboard.writeText(m.text);this.showNotice(this.t('Message copied.','Đã sao chép tin nhắn.'));
+      }catch(e){if(e.name!=='AbortError')this.showNotice(this.t('Could not share. You can select and copy the message.','Không thể chia sẻ. Bạn có thể chọn và sao chép tin nhắn.'),true)}
+    }
+    openComposerEmoji(anchor){
+      const emojis=Object.values(reactions).map(([emoji,label])=>[emoji,label,()=>{
+        const {selectionStart:a,selectionEnd:b,value}=this.field;
+        if(value.length-(b-a)+emoji.length<=2000){this.field.setRangeText(emoji,a,b,'end');draft.text=this.field.value;this.resizeField();this.updateSend();this.field.focus()}
+      },false]);
+      this.openMenu(anchor,[],emojis);
+    }
+    openRanks(selection){
+      if(!this.name)return;
+      this.panelSelection=selection;this.layout.classList.add('cr-ranks-open');this.rankButton.setAttribute('aria-expanded','true');
+      if(!this.panel){this.panel=node('aside','cr-ranks');this.panel.setAttribute('aria-label','Community ranks');this.layout.append(this.panel)}
+      this.renderRanks();
+    }
+    closeRanks(){
+      this.panelSelection=null;this.panel?.remove();this.panel=null;this.layout.classList.remove('cr-ranks-open');this.rankButton.setAttribute('aria-expanded','false');this.syncMotion();
+    }
+    renderRanks(){
+      if(!this.panel||!this.panelSelection)return;
+      const chosen=this.panelSelection;
+      const m=chosen.id?this.messages.find(x=>x.id===chosen.id):[...this.messages].reverse().find(x=>x.name===chosen.name);
+      const points=m?.points;
+      const rank=rankFor(points),i=rank?ranks.indexOf(rank):-1,next=ranks[i+1];
+      this.panel.replaceChildren();
+      const head=node('div','cr-ranks-head');head.append(node('strong','','Rank details'),makeButton('×','cr-close',()=>this.closeRanks()));this.panel.append(head);
+      const card=node('div','cr-rank-card');
+      card.append(nameplate(rank,chosen.name||this.t('Member','Thành viên'),{size:'large'}),node('h2','',rank?rank[0]:this.t('Rank unavailable','Chưa có thông tin cấp bậc')));
+      if(rank){
+        card.append(node('strong','cr-points',format(points)+' CP'));
+        if(next){
+          const labels=node('div','cr-progress-label');labels.append(node('span','',rank[0]),node('span','',next[0]));
+          const progress=node('progress','cr-progress');progress.max=next[1]-rank[1];progress.value=points-rank[1];progress.setAttribute('aria-label','Progress toward '+next[0]);
+          card.append(labels,progress,node('p','cr-progress-note',format(next[1]-points)+' CP '+this.t('to the next rank','đến cấp tiếp theo')));
+        }else card.append(node('p','cr-progress-note',this.t('Highest rank','Cấp bậc cao nhất')))
+      }else card.append(node('p','cr-progress-note',this.t('Points will appear when the server returns a message from this member.','Điểm sẽ hiển thị khi máy chủ trả về tin nhắn của thành viên này.')));
+      this.panel.append(card);
+      const list=node('div','cr-rank-list');list.append(node('h3','','Community Ranks'));
+      ranks.forEach((item,idx)=>{
+        const row=node('div','cr-rank-row'+(idx===i?' cr-current':''));row.append(nameplate(item,'Aa',{size:'mini'}),node('span','',item[0]));
+        row.append(node('small','',format(item[1])+(ranks[idx+1]?'–'+format(ranks[idx+1][1]-1):'+')+' CP'));list.append(row);
+      });
+      this.panel.append(list);
+      const motion=node('div','cr-motion-row');motion.append(node('span','',this.t('Nameplate motion','Chuyển động Nameplate')));
+      const toggle=makeButton(this.motionPaused?this.t('Resume','Bật lại'):this.t('Pause','Tạm dừng'),'cr-motion-toggle',()=>this.toggleMotion(toggle));
+      toggle.setAttribute('aria-pressed',String(this.motionPaused));toggle.setAttribute('aria-label',this.t('Pause nameplate motion','Tạm dừng chuyển động Nameplate'));
+      motion.append(toggle);this.panel.append(motion);this.syncMotion();
+    }
+  }
+  window.SpeakyChatRoom={
+    mount(host,locale){this.dispose();active=new View(host,locale)},
+    dispose(){if(active){active.dispose();active=null}}
+  };
+})();
