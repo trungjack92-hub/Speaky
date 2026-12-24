@@ -122,3 +122,13 @@
 
 /* Avoid a compressed study workspace at intermediate screen widths. */
 @media (min-width:781px) and (max-width:1150px){.speaky-shell{grid-template-columns:minmax(0,1fr) 290px;gap:12px}.speaky-chat-collapsed{grid-template-columns:minmax(0,1fr) 60px}.home-chat{top:122px}}
+
+/* Public access and admin controls. */
+body.speaky-app > header [hidden]{display:none!important}
+#accountLabel{max-width:11rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#35566a;font-size:.83rem}
+#adminSignIn{font-size:.8rem;color:#36596b;text-decoration:none;white-space:nowrap}
+.admin-dialog{max-width:min(640px,90vw)}
+.admin-member-list{display:grid;gap:8px;max-height:50vh;overflow:auto;margin:12px 0}
+.admin-member-row{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #dce6ec;padding:10px 0}
+.admin-member-row small{display:block;color:#627887;margin-top:4px}
+.guest-mode #createMenu{display:none}

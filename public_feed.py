@@ -1,0 +1,142 @@
+"""Public metadata, explicit publication snapshots, per-member lesson imports."""
+import json
+import time
+import uuid
+from contextlib import closing
+from fastapi import APIRouter, HTTPException, Request
+from community_feed import PublishLesson, KINDS, _check_json, _metadata
+
+
+def init(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS public_lessons (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, author TEXT NOT NULL, source_id TEXT NOT NULL,
+        kind TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, audio BLOB,
+        topic TEXT NOT NULL, published REAL NOT NULL, opens INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL, revision TEXT NOT NULL
+    )""")
+    conn.execute("CREATE TABLE IF NOT EXISTS public_feed_migrations (name TEXT PRIMARY KEY)")
+    if not conn.execute("SELECT 1 FROM public_feed_migrations WHERE name='private-v1'").fetchone():
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_publications'").fetchone():
+            # Migrate only previously explicitly published lessons, not all History.
+            conn.execute("""INSERT OR IGNORE INTO public_lessons
+                (id,owner,author,source_id,kind,title,data,audio,topic,published,opens,status,revision)
+                SELECT p.lesson_id,'admin','Speaky Admin',l.id,l.kind,COALESCE(l.title,'Untitled'),l.data,l.audio,
+                p.topic,p.published,p.opens,'pending',lower(hex(randomblob(16)))
+                FROM community_publications p JOIN lessons l ON l.id=p.lesson_id
+                WHERE l.kind IN ('YouTube','say','reaction')""")
+        conn.execute("INSERT OR IGNORE INTO public_feed_migrations VALUES('private-v1')")
+
+
+def build_public_router(catalog_db, personal_db):
+    router = APIRouter(prefix="/api/community")
+
+    def actor(request, *, member=False, admin=False):
+        a = request.state.actor
+        if admin and a.role != "admin":
+            raise HTTPException(403, "Administrator only")
+        if member and a.role not in ("member","admin"):
+            raise HTTPException(401, "Sign in to learn")
+        return a
+
+    @router.get("/feed")
+    def feed(request: Request):
+        a = actor(request)
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            rows = conn.execute("""SELECT id,kind,title,data,topic,published,opens,author,owner,status
+                FROM public_lessons WHERE status='approved' OR owner=? OR ?='admin'
+                ORDER BY published DESC LIMIT 500""",(a.owner,a.role)).fetchall()
+        items=[]
+        for row in rows:
+            item=_metadata(row[:7])
+            item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
+                        can_approve=a.role=="admin" and row[9]=="pending")
+            items.append(item)
+        return {"items":items,"limit":500}
+
+    @router.post("/publish")
+    def publish(request: Request, body: PublishLesson):
+        a=actor(request,member=True);_check_json(request)
+        with closing(personal_db(a.owner)) as conn:
+            source=conn.execute("SELECT kind,title,data,audio FROM lessons WHERE id=?", (body.id,)).fetchone()
+        if not source or source[0] not in KINDS:
+            raise HTTPException(404,"An eligible personal lesson was not found")
+        try:
+            data=json.loads(source[2])
+            if not isinstance(data,dict): raise ValueError
+            for key in ("usage","estimated_openai_usd"):
+                data.pop(key,None)
+            raw=json.dumps(data,ensure_ascii=False)
+        except (ValueError,TypeError):
+            raise HTTPException(422,"Invalid saved lesson") from None
+        if len(raw.encode())>8*1024*1024 or (source[3] and len(source[3])>25*1024*1024):
+            raise HTTPException(413,"Lesson is too large to publish in this release")
+        status="approved" if a.role=="admin" else "pending"
+        rev=uuid.uuid4().hex
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            existing=conn.execute("SELECT owner FROM public_lessons WHERE id=?",(body.id,)).fetchone()
+            if existing and existing[0]!=a.owner:
+                raise HTTPException(409,"Publication ID is already in use")
+            conn.execute("""INSERT INTO public_lessons
+                (id,owner,author,source_id,kind,title,data,audio,topic,published,status,revision)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET author=excluded.author,kind=excluded.kind,title=excluded.title,
+                data=excluded.data,audio=excluded.audio,topic=excluded.topic,status=excluded.status,
+                revision=excluded.revision""",
+                (body.id,a.owner,"Speaky Admin" if a.role=="admin" else a.name,body.id,source[0],
+                 source[1] or "Untitled",raw,source[3],body.topic,time.time(),status,rev))
+        return {"ok":True,"status":status}
+
+    @router.post("/approve")
+    def approve(request: Request, body: PublishLesson):
+        actor(request,admin=True);_check_json(request)
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            res=conn.execute("UPDATE public_lessons SET status='approved' WHERE id=? AND status='pending'",(body.id,))
+            if res.rowcount!=1:raise HTTPException(404,"Pending lesson not found")
+        return {"ok":True}
+
+    @router.post("/unpublish")
+    def unpublish(request: Request, body: PublishLesson):
+        a=actor(request,member=True);_check_json(request)
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            res=conn.execute("DELETE FROM public_lessons WHERE id=? AND (owner=? OR ?='admin')",(body.id,a.owner,a.role))
+            if res.rowcount!=1:raise HTTPException(404,"Publication not found")
+        return {"ok":True}
+
+    @router.post("/open")
+    def open_lesson(request: Request, body: PublishLesson):
+        a=actor(request,member=True);_check_json(request)
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            row=conn.execute("""SELECT owner,source_id,kind,title,data,audio,revision FROM public_lessons
+                WHERE id=? AND (status='approved' OR owner=? OR ?='admin')""",(body.id,a.owner,a.role)).fetchone()
+        if not row:raise HTTPException(404,"Published lesson not found")
+        owner,source,kind,title,raw,audio,revision=row
+        data=json.loads(raw)
+        if not isinstance(data,dict):raise HTTPException(422,"Invalid published lesson")
+        for key in ('usage','estimated_openai_usd'):
+            data.pop(key,None)
+        with closing(personal_db(a.owner)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            own=db.execute("SELECT id FROM lessons WHERE id=?",(source,)).fetchone() if owner==a.owner else None
+            if own:key=source
+            else:
+                db.execute("""CREATE TABLE IF NOT EXISTS community_imports (
+                    publication_id TEXT, revision TEXT, lesson_id TEXT,
+                    PRIMARY KEY(publication_id,revision))""")
+                old=db.execute("""SELECT i.lesson_id FROM community_imports i JOIN lessons l ON l.id=i.lesson_id
+                    WHERE i.publication_id=? AND i.revision=?""",(body.id,revision)).fetchone()
+                if old:key=old[0]
+                else:
+                    key=uuid.uuid4().hex
+                    clean={**data,"history_id":key}
+                    db.execute("INSERT INTO lessons VALUES (?,?,?,?,?,?)",(key,kind,title,time.time(),json.dumps(clean,ensure_ascii=False),audio))
+                    db.execute("INSERT OR REPLACE INTO community_imports VALUES(?,?,?)",(body.id,revision,key))
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("UPDATE public_lessons SET opens=opens+1 WHERE id=? AND revision=?",(body.id,revision))
+        return {"kind":kind,"title":title,"data":{**data,"history_id":key}}
+
+    return router

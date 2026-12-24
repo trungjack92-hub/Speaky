@@ -8,6 +8,7 @@ import re
 import secrets
 import socket
 import time
+import threading
 from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request as UpstreamRequest, HTTPRedirectHandler, build_opener
@@ -28,8 +29,8 @@ UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 REACTIONS = ("heart", "thanks", "laugh", "wow", "sad", "clap")
 # Only the documented iOS endpoints are reachable through the proxy.
 ROUTES = {
-    ("POST", "register"), ("POST", "login"), ("POST", "logout"),
-    ("GET", "messages?reactions=2"), ("POST", "messages"), ("POST", "helpful"),
+    ("POST", "register"), ("POST", "login"), ("POST", "logout"), ("POST", "web-admin-session"),
+    ("GET", "session"), ("GET", "public-messages"), ("GET", "messages?reactions=2"), ("POST", "messages"), ("POST", "helpful"),
     ("POST", "reactions"), ("POST", "reports"), ("POST", "blocks"),
 }
 
@@ -106,6 +107,45 @@ def _session(request):
         return None
 
 
+# Stable identity is available only from the Render service with the bearer token.
+# A short server-side cache avoids introspecting on every lesson API request.
+_identity_cache = {}
+_identity_lock = threading.Lock()
+
+def verified_member(request):
+    s = _session(request)
+    if not s:
+        return None
+    key = hashlib.sha256(s["token"].encode()).hexdigest()
+    now = time.time()
+    with _identity_lock:
+        cached = _identity_cache.get(key)
+        if cached and cached[0] > now:
+            return cached[1]
+    try:
+        value = upstream("GET", "session", token=s["token"])
+    except HTTPException as exc:
+        if exc.status_code in (401,403):
+            return None
+        raise
+    if (not isinstance(value, dict) or not isinstance(value.get("profileId"), str)
+            or not _valid_name(value.get("name")) or type(value.get("expiresAt")) is not int
+            or value["expiresAt"] <= now):
+        raise HTTPException(502, "Invalid community identity response")
+    with _identity_lock:
+        for old in list(_identity_cache):
+            if _identity_cache[old][0] <= now:
+                _identity_cache.pop(old, None)
+        if len(_identity_cache) < 2048:
+            _identity_cache[key] = (min(now+30, value["expiresAt"]), value)
+    return value
+
+def forget_member(session):
+    if session:
+        key = hashlib.sha256(session["token"].encode()).hexdigest()
+        with _identity_lock:
+            _identity_cache.pop(key, None)
+
 def _valid_token(value):
     return isinstance(value, str) and 0 < len(value) <= 2048 and value.isascii() and not any(c.isspace() or ord(c) < 33 or ord(c) > 126 for c in value)
 
@@ -126,6 +166,7 @@ def clear_chat_cookie(response, request):
 def end_web_chat_session(request, response):
     """Outer Web logout clears the chat cookie; attempt server logout without blocking on an outage."""
     session = _session(request)
+    forget_member(session)
     if session:
         try:
             upstream("POST", "logout", body={}, token=session["token"], timeout=3)
@@ -157,6 +198,7 @@ def _authorized(request, method, path, body=None):
         return upstream(method, path, body=body, token=s["token"])
     except HTTPException as exc:
         if exc.status_code == 401:
+            forget_member(s)
             return clear_chat_cookie(_reply({"detail": exc.detail}, 401), request)
         raise
 
@@ -224,6 +266,27 @@ def chat_register(request: Request, body: Register):
 def chat_login(request: Request, body: Login):
     _check_mutation(request)
     data = upstream("POST", "login", body=body.model_dump())
+    return _issue_chat_cookie(request, data)
+
+
+def admin_bridge_configured():
+    return bool(re.fullmatch(r"[0-9a-f]{64}",os.getenv("SPEAKY_WEB_ADMIN_BRIDGE_SECRET","")))
+
+
+def connect_web_admin(request: Request):
+    # Caller (main.py) MUST authenticate the signed outer admin cookie first.
+    _check_mutation(request)
+    if not admin_bridge_configured():
+        raise HTTPException(503,"Admin chat mapping is not configured. Sign in with your existing community email.")
+    try:
+        data=upstream("POST","web-admin-session",body={},token=os.environ["SPEAKY_WEB_ADMIN_BRIDGE_SECRET"],timeout=10)
+    except HTTPException as exc:
+        # Never relay the secret or let the browser choose the target account.
+        raise HTTPException(503,"Admin chat connection unavailable. Check the bridge configuration or use your community email.") from exc
+    return _issue_chat_cookie(request,data)
+
+
+def _issue_chat_cookie(request, data):
     if not isinstance(data, dict) or not _valid_token(data.get("token")) or not _valid_name(data.get("name")):
         raise HTTPException(502, "Unexpected community login response.")
     cookie = _encode(data["token"], data["name"])
@@ -239,6 +302,7 @@ def chat_login(request: Request, body: Login):
 def chat_logout(request: Request):
     _check_mutation(request)
     s = _session(request)
+    forget_member(s)
     if not s:
         return clear_chat_cookie(_reply({"ok": True}), request)
     try:
@@ -254,6 +318,10 @@ def chat_messages(request: Request):
     data = _authorized(request, "GET", "messages?reactions=2")
     if isinstance(data, JSONResponse):
         return data
+    return _reply(_safe_messages(data))
+
+
+def _safe_messages(data, *, public=False):
     if not isinstance(data, list):
         raise HTTPException(502, "Unexpected community message response.")
     # Return only fields the iOS client actually receives; never return credentials/private account data.
@@ -269,13 +337,30 @@ def chat_messages(request: Request):
         messages.append({
             "id": m["id"], "name": m["name"], "points": m["points"], "text": m["text"],
             "replyTo": m.get("replyTo") if _valid_name(m.get("replyTo")) else None,
-            "markedHelpful": m.get("markedHelpful") if type(m.get("markedHelpful")) is bool else None,
-            "myReaction": m.get("myReaction") if m.get("myReaction") in REACTIONS else None,
+            "markedHelpful": None if public else m.get("markedHelpful") if type(m.get("markedHelpful")) is bool else None,
+            "myReaction": None if public else m.get("myReaction") if m.get("myReaction") in REACTIONS else None,
             "reactionCounts": {k: counts[k] for k in REACTIONS if type(counts.get(k)) is int and counts[k] > 0} if isinstance(counts, dict) else None,
         })
     if data and not messages:
         raise HTTPException(502, "Unexpected community message fields.")
-    return _reply(messages)
+    return messages
+
+
+# Share only the upstream's dedicated public feed; never borrow a member's token
+# or fall back to their authenticated archive. Short shared cache limits polling.
+_public_lock = threading.Lock()
+_public_cache = (0.0, None)
+
+
+@router.get("/public-messages")
+def public_chat_messages():
+    global _public_cache
+    with _public_lock:
+        expiry, messages = _public_cache
+        if messages is None or time.monotonic() >= expiry:
+            messages = _safe_messages(upstream("GET", "public-messages"), public=True)
+            _public_cache = (time.monotonic() + 4, messages)
+        return _reply(messages)
 
 
 def _write(request, path, body):

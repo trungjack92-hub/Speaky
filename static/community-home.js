@@ -4,7 +4,9 @@
  const idPattern=/^[a-f0-9]{32}$/;
  const labels={YouTube:'YouTube / Listening',say:'Say It Right',reaction:'Reaction'};
  const topics=['General','Australian English','Workplace'];
- const key='speaky.community.bookmarks.v1';
+ let key='speaky.community.bookmarks.v1';
+ const allowed=()=>window.SpeakyAuth?.require()??true;
+ const guest=()=>window.SpeakyAuth?.role()==='guest';
  let bridge={}, current=null, pendingPublish=false, filter='For you', chatHidden=false, shellReady=false;
  const $=id=>document.getElementById(id);
  const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
@@ -22,11 +24,11 @@
  function closeLink(){if(new URLSearchParams(location.search).has('lesson'))history.replaceState(history.state,'',location.pathname+location.hash)}
  function live(v){return current===v&&v.root.isConnected}
  async function open(v,id){
-   if(!idPattern.test(id)||!live(v)||v.opening)return;
+   if(!idPattern.test(id)||!live(v)||v.opening||!allowed())return;
    v.opening=true;v.status.textContent=t('Opening saved lesson…','Đang mở bài học…');
    try{
      const lesson=await api('/api/community/open',{id},v.controller.signal);
-     if(live(v)){closeLink();bridge.open(lesson,id)}
+     if(live(v)){closeLink();bridge.open(lesson,lesson.data?.history_id||id)}
    }catch(e){if(live(v)){v.status.textContent=e.message;closeLink()}}
    finally{v.opening=false}
  }
@@ -43,6 +45,7 @@
      const empty=n('div','home-empty');
      if(v.loading)empty.append(n('strong','','Loading lessons…'));
      else if(v.failed)empty.append(n('strong','','Could not load lessons'),btn('Retry','home-action',()=>load(v)));
+     else if(!v.items.length&&guest())empty.append(n('strong','','No published lessons yet'),n('p','','New community lessons will appear here.'));
      else if(!v.items.length)empty.append(n('strong','',t('No published lessons yet','Chưa có bài học được đăng')),n('p','',t('Publish a saved lesson to start your community feed. Your learning history stays private until you choose to share.','Đăng một bài học đã lưu để bắt đầu. Lịch sử học không tự động được chia sẻ.')),btn(t('Publish a saved lesson','Đăng bài học đã lưu'),'home-primary',()=>publishDialog(v)));
      else empty.append(n('strong','',t('No matching lessons','Không có bài học phù hợp')),btn('Clear filters','home-action',()=>{filter='For you';$('homeSearch').value='';draw(v)}));
      v.grid.append(empty);return;
@@ -62,12 +65,14 @@
      const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
      const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
      title.title=item.title;
-     const meta=n('div','home-card-meta',labels[item.kind]||item.kind);
+     const meta=n('div','home-card-meta',(labels[item.kind]||item.kind)+(item.status==='pending'?' · Pending review':''));
      const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
      const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
+       if(!allowed())return;
        bookmarks.has(item.id)?bookmarks.delete(item.id):bookmarks.add(item.id);saveBookmarks();draw(v);
      });mark.setAttribute('aria-label',bookmarks.has(item.id)?'Remove bookmark':'Save bookmark');mark.setAttribute('aria-pressed',String(bookmarks.has(item.id)));mark.title='Bookmark';
      const share=btn('↗','home-icon-btn',async()=>{
+       if(!allowed())return;
        const message=item.title+'\n'+link(item.id);
        if(chatHidden)toggleChat();
        if(window.SpeakyChatRoom?.prepareShare?.(message)){v.status.textContent='Lesson added to chat draft. Press Send to share.';return}
@@ -79,7 +84,12 @@
        try{await api('/api/community/unpublish',{id:item.id});if(live(v)){v.status.textContent='Unpublished. Your lesson is still in History.';await load(v)}}
        catch(e){if(live(v)){v.status.textContent=e.message;unpublish.disabled=false}}
      });unpublish.setAttribute('aria-label','Unpublish '+item.title);unpublish.title='Unpublish';
-     actions.append(mark,share,unpublish);bottom.append(owner,actions);info.append(title,meta,bottom);card.append(cover,info);v.grid.append(card);
+     actions.append(mark,share);
+     if(item.can_manage??!guest())actions.append(unpublish);
+     if(item.can_approve)actions.append(btn('Approve','home-action',async()=>{
+       if(!confirm('Approve this lesson for the public catalogue? Review its content first.'))return;
+       try{await api('/api/community/approve',{id:item.id});await load(v);v.status.textContent='Lesson approved.'}catch(e){v.status.textContent=e.message}
+     }));bottom.append(owner,actions);info.append(title,meta,bottom);card.append(cover,info);v.grid.append(card);
    }
    if(visible.length<items.length)v.grid.append(btn('Show more lessons','home-more',()=>{v.visible+=24;draw(v)}));
  }
@@ -100,11 +110,11 @@
    window.SpeakyChatRoom.setVisible(!chatHidden);
  }
  async function publishDialog(v){
-   if(!live(v)||v.dialog?.isConnected)return;
+   if(!live(v)||v.dialog?.isConnected||!allowed())return;
    const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
    const title=n('h2','','Publish a saved lesson'),close=btn('×','home-icon-btn',()=>dialog.close());close.setAttribute('aria-label','Close');
    const heading=n('div','home-dialog-heading');heading.append(title,close);
-   const notice=n('p','','Select a saved YouTube, Say It Right or Reaction lesson to share within this private Speaky website. Review its contents first; do not publish personal information.');
+   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson title and thumbnail will be public after approval. Signed-in learners can open and save the whole lesson. Do not publish private information or content you do not have permission to share.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
    const search=n('input');search.type='search';search.placeholder='Search saved lessons';search.setAttribute('aria-label','Search saved lessons');
    const lessonLabel=n('label','','Lesson'),select=n('select');select.required=true;lessonLabel.append(select);
    const topicLabel=n('label','','Topic'),topic=n('select');for(const name of topics){const o=n('option','',name);o.value=name;topic.append(o)}topicLabel.append(topic);
@@ -127,14 +137,14 @@
    form.onsubmit=async e=>{
      e.preventDefault();if(submit.disabled||!idPattern.test(select.value)||!consent.checked)return;
      submit.disabled=true;status.textContent='Publishing…';
-     try{await api('/api/community/publish',{id:select.value,topic:topic.value});if(live(v)){dialog.close();filter='For you';$('homeSearch').value='';await load(v)}}
+     try{const result=await api('/api/community/publish',{id:select.value,topic:topic.value});if(live(v)){dialog.close();filter='For you';$('homeSearch').value='';await load(v);if(result.status==='pending')v.status.textContent='Submitted for admin review.'}}
      catch(err){status.textContent=err.message;submit.disabled=false}
    };
  }
  function mount(host,locale){
    const root=n('div','home-feed');
    const header=n('div','home-feed-heading'),title=n('h1','home-title','Community lessons'),publish=btn('Publish lesson','home-action',()=>publishDialog(v));
-   header.append(title,publish);
+   header.append(title);if(!guest())header.append(publish);
    const filters=n('div','home-filters'),status=n('p','home-status'),grid=n('div','home-grid');
    status.setAttribute('role','status');
    root.append(header,filters,status,grid);host.replaceChildren(root);
@@ -147,6 +157,7 @@
  function dispose(){if(!current)return;current.controller.abort();if(current.dialog?.open)current.dialog.close();current=null;$('homeSearch').oninput=null}
  function setup(callbacks){
    bridge=callbacks;if(shellReady)return;shellReady=true;
+   if(window.SpeakyAuth?.public()&&window.SpeakyAuth.role()!=='admin'){key+='.'+window.SpeakyAuth.accountKey();bookmarks=loadSaved()}
    $('communityChatToggle').onclick=toggleChat;
    window.SpeakyChatRoom.mount($('communityChatHost'),document.documentElement.lang);
    // Search remains in the same place across modes; Enter searches Home without refreshing.
@@ -165,5 +176,10 @@
    document.addEventListener('pointerdown',e=>{if($('createMenu').open&&!$('createMenu').contains(e.target))$('createMenu').open=false});
    document.addEventListener('keydown',e=>{if(e.key==='Escape')$('createMenu').open=false});
  }
- window.SpeakyCommunityHome={setup,mount,dispose,openPublished(id){if(!idPattern.test(id))return;if(!current&&!bridge.navigate('Home'))return;if(current)open(current,id)},openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};
+ window.SpeakyCommunityHome={setup,mount,dispose,focusChatLogin(){
+   if(chatHidden)toggleChat();
+   const host=$('communityChatHost');host?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+   window.SpeakyChatRoom?.requestLogin?.();
+   host?.querySelector('input')?.focus();
+ },openPublished(id){if(!idPattern.test(id))return;if(!current&&!bridge.navigate('Home'))return;if(current)open(current,id)},openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};
 })();

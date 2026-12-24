@@ -115,3 +115,13 @@
 @media(max-width:600px){.chat-page #ask-ai-root:has(.ask-panel:not([hidden])){bottom:0}}
 /* A community message is not a private lesson; only send the learner's explicit AI question. */
 .chat-page #ask-ai-root .ask-context{display:none}
+
+/* Guests read the live public feed. Sign-in opens above it only on demand. */
+.cr-guest-composer{gap:8px;text-align:center}
+.cr-guest-join{width:100%}
+.cr-public-notice{display:block;color:#526b7a;font-size:11px;line-height:1.45}
+.cr-guest-label{font-size:12px;color:#637e8d;background:#edf3f6;border:1px solid #dce6eb;padding:5px 9px;border-radius:9px;white-space:nowrap}
+.cr-auth-dialog{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:16px;box-shadow:0 16px 65px #122c4c40;overflow:auto;background:#fff}
+.cr-auth-dialog::backdrop{background:#142e4661}
+.cr-auth-dialog .cr-auth{position:relative;margin:0;max-width:none;border:0;box-shadow:none;padding:26px}
+.cr-auth-dialog .cr-auth-dismiss{position:absolute;right:12px;top:12px}

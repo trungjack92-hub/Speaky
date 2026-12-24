@@ -26,7 +26,8 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 
 CLOUD = bool(os.getenv('RAILWAY_ENVIRONMENT_ID') or os.getenv('RAILWAY_PROJECT_ID') or os.getenv('RAILWAY_VOLUME_MOUNT_PATH'))
-AUTH = CLOUD or bool(os.getenv('SPEAKY_PASSWORD'))
+PUBLIC_ACCESS = os.getenv("SPEAKY_PUBLIC_ACCESS", "1" if CLOUD else "0") == "1"
+AUTH = CLOUD or bool(os.getenv('SPEAKY_PASSWORD')) or PUBLIC_ACCESS
 DATA_DIR = Path(os.getenv('RAILWAY_VOLUME_MOUNT_PATH', '/data') if CLOUD else ROOT)
 USER = os.getenv('SPEAKY_USERNAME', 'speaky')
 PASSWORD = os.getenv('SPEAKY_PASSWORD', '')
@@ -37,7 +38,12 @@ TTL = 7 * 86400
 attempts = deque()
 lock = threading.Lock()
 app = FastAPI(title='Speaky', docs_url=None, redoc_url=None, openapi_url=None)
-from chat_room import router as chat_router, end_web_chat_session
+from chat_room import router as chat_router, end_web_chat_session, verified_member, admin_bridge_configured, connect_web_admin
+from starlette.concurrency import run_in_threadpool
+from web_access import Actor, GUEST, actor_context, member_actor, database_path, AccessRegistry, RateLimit, quota_kind
+
+web_registry = AccessRegistry(DATA_DIR)
+web_rate = RateLimit()
 
 def signature(value):
     return hmac.new(SECRET.encode(), value.encode(), hashlib.sha256).hexdigest()
@@ -50,50 +56,156 @@ def valid_session(token):
         return False
 
 def login_page(error=False):
-    return HTMLResponse("""<!doctype html><html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Speaky Login</title><style>body{font:16px system-ui;background:#eef3f8;color:#17374a;display:grid;place-items:center;min-height:95vh;margin:0}form{background:white;padding:32px;border-radius:18px;width:min(320px,80vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid #b9cbd5;border-radius:8px;font:inherit}button{background:#197ba7;color:white;border:0}</style><form method='post' action='/login'><h1>Speaky</h1><p>Personal English Coach</p>""" + ('<p>Invalid credentials. Try again.</p>' if error else '') + """<label>Username<input name='username' autocomplete='username' required></label><label>Password<input name='password' type='password' autocomplete='current-password' required></label><button>Sign in</button></form></html>""", status_code=401 if error else 200, headers={'Cache-Control':'no-store'})
+    return HTMLResponse("""<!doctype html><html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Speaky Login</title><style>body{font:16px system-ui;background:#eef3f8;color:#17374a;display:grid;place-items:center;min-height:95vh;margin:0}form{background:white;padding:32px;border-radius:18px;width:min(320px,80vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid #b9cbd5;border-radius:8px;font:inherit}button{background:#197ba7;color:white;border:0}</style><form method='post' action='/login'><h1>Speaky</h1><p>Personal English Coach</p>""" + ('<p>Invalid credentials. Try again.</p>' if error else '') + """<label>Username<input name='username' autocomplete='username' required></label><label>Password<input name='password' type='password' autocomplete='current-password' required></label><button>Sign in</button>""" + ("<p><a href='/'>Browse Speaky without signing in</a></p>" if PUBLIC_ACCESS else "") + """</form></html>""", status_code=401 if error else 200, headers={'Cache-Control':'no-store'})
 
 @app.middleware('http')
 async def protect(request: Request, call_next):
-    if not AUTH:
-        return await call_next(request)
-    if not READY:
+    path, method = request.url.path, request.method
+    if AUTH and not READY:
         return JSONResponse({'detail':'Speaky authentication is not configured'}, status_code=503)
-    if request.method not in ('GET','HEAD','OPTIONS'):
+    if method not in ('GET','HEAD','OPTIONS'):
         origin = request.headers.get('origin')
-        if request.headers.get('sec-fetch-site') == 'cross-site' or (origin and origin not in ('https://'+request.headers.get('host',''), 'http://'+request.headers.get('host',''))):
+        if request.headers.get('sec-fetch-site') in ('cross-site','same-site') or (origin and origin not in ('https://'+request.headers.get('host',''), 'http://'+request.headers.get('host',''))):
             return JSONResponse({'detail':'Invalid origin'}, status_code=403)
-    if request.url.path != '/login' and not valid_session(request.cookies.get(COOKIE,'')):
-        if request.url.path.startswith('/api/'):
-            return JSONResponse({'detail':'Login required'}, status_code=401)
-        return RedirectResponse('/login', status_code=303)
-    response = await call_next(request)
+    actor = Actor("admin", "admin", USER) if not AUTH or valid_session(request.cookies.get(COOKIE,'')) else GUEST
+    # Public browsing is the Railway default; all non-allowlisted operations still fail closed.
+    if PUBLIC_ACCESS and actor.role != "admin" and path.startswith('/api/') and path not in ("/api/chat/public-messages","/api/auth/admin-login"):
+        try:
+            identity = await run_in_threadpool(verified_member, request)
+            if identity:
+                candidate = member_actor(identity["profileId"], identity["name"])
+                if await run_in_threadpool(web_registry.active, candidate):
+                    actor = candidate
+                else:
+                    request.state.suspended = True
+        except HTTPException as exc:
+            if path not in ('/api/community/feed','/api/chat/login','/api/chat/register','/api/chat/logout'):
+                return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
+    request.state.actor = actor
+    if actor.role != "admin":
+        if not PUBLIC_ACCESS:
+            if path not in ('/login','/api/auth/admin-login'):
+                if path.startswith('/api/'):
+                    return JSONResponse({'detail':'Login required'}, status_code=401)
+                return RedirectResponse('/login', status_code=303)
+        else:
+            guest_get = method in ('GET','HEAD') and (
+                not path.startswith('/api/') or path in ('/api/community/feed','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
+            guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login')
+            if actor.role == 'guest' and path == '/api/chat/session':
+                return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
+            if actor.role == "guest" and not (guest_get or guest_post):
+                return JSONResponse({'detail':'This Web account is suspended' if getattr(request.state,'suspended',False) else 'Sign in to learn or chat'},status_code=403 if getattr(request.state,'suspended',False) else 401)
+            if path.startswith('/api/admin/') or path == '/api/ai-settings':
+                return JSONResponse({'detail':'Administrator only'},status_code=403)
+    if PUBLIC_ACCESS and path in ('/api/chat/login','/api/chat/register') and method == 'POST':
+        peer = request.client.host if request.client else "unknown"
+        # No trust in caller-provided IP headers. A reverse proxy may share this budget.
+        if not web_rate.allow((peer,path),limit=20 if path.endswith('/login') else 8,window=300):
+            return JSONResponse({'detail':'Please wait before trying again'},status_code=429)
+    if PUBLIC_ACCESS and actor.role == "member" and method in ('POST','PUT','PATCH','DELETE'):
+        if not web_rate.allow((actor.owner,"write"),limit=120,window=60):
+            return JSONResponse({'detail':'Too many Web requests. Please wait a minute.'},status_code=429)
+        kind = quota_kind(path) if method == 'POST' else None
+        if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
+            return JSONResponse({'detail':'Daily Web learning quota reached. Please try again tomorrow (UTC).'},status_code=429)
+    token = actor_context.set(actor)
+    try:
+        response = await call_next(request)
+    finally:
+        actor_context.reset(token)
     response.headers['Cache-Control'] = 'no-store'
     return response
+
+
+@app.get('/api/auth/session')
+def auth_session(request: Request):
+    actor = request.state.actor
+    return {"role":actor.role,"name":actor.name,"accountKey":actor.owner,"public":PUBLIC_ACCESS,
+            "suspended":getattr(request.state,"suspended",False),
+            "adminChatLinked":actor.role=="admin" and AUTH and READY and admin_bridge_configured()}
+
+
+class MemberStatus(BaseModel):
+    id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    suspended: bool
+
+
+@app.get('/api/admin/members')
+def admin_members(request: Request):
+    if request.state.actor.role != "admin":
+        raise HTTPException(403, "Administrator only")
+    return {"members":web_registry.list_members()}
+
+
+@app.post('/api/admin/member-status')
+def admin_member_status(request: Request, body: MemberStatus):
+    if request.state.actor.role != "admin":
+        raise HTTPException(403, "Administrator only")
+    web_registry.suspend(body.id,body.suspended)
+    return {"ok":True}
+
 
 @app.get('/login')
 def login_get():
     return login_page() if AUTH else RedirectResponse('/', status_code=303)
 
-@app.post('/login')
-def login_post(username: str = Form(...), password: str = Form(...)):
-    if not AUTH:
-        return RedirectResponse('/', status_code=303)
+def _admin_credentials(username, password):
+    # Shared rate limiter for the form and JSON sign-in routes.
     with lock:
-        now = time.monotonic()
-        while attempts and attempts[0] < now-300: attempts.popleft()
-        if len(attempts) >= 10:
-            return HTMLResponse('Too many attempts. Try again in five minutes.', status_code=429)
+        now=time.monotonic()
+        while attempts and attempts[0]<now-300:attempts.popleft()
+        if len(attempts)>=10:raise HTTPException(429,"Too many attempts. Try again in five minutes.")
         attempts.append(now)
-    if not (hmac.compare_digest(username.encode(), USER.encode()) & hmac.compare_digest(password.encode(), PASSWORD.encode())):
-        return login_page(True)
-    value = str(int(time.time())+TTL)+'.'+secrets.token_hex(24)
-    response = RedirectResponse('/', status_code=303)
-    response.set_cookie(COOKIE, value+'.'+signature(value), max_age=TTL, httponly=True, secure=CLOUD, samesite='strict')
+    return bool(hmac.compare_digest(username.encode(),USER.encode()) & hmac.compare_digest(password.encode(),PASSWORD.encode()))
+
+
+def _admin_cookie(request, response):
+    value=str(int(time.time())+TTL)+'.'+secrets.token_hex(24)
+    if admin_bridge_configured():
+        # Do not accidentally act as a previously logged-in, unrelated chat account.
+        response=end_web_chat_session(request,response)
+    response.set_cookie(COOKIE,value+'.'+signature(value),max_age=TTL,httponly=True,secure=CLOUD or request.url.scheme=="https",samesite="strict")
     return response
+
+
+@app.post('/login')
+def login_post(request: Request, username: str = Form(...), password: str = Form(...)):
+    if not AUTH:
+        return RedirectResponse('/',status_code=303)
+    if len(username)>254 or len(password)>1024 or not _admin_credentials(username,password):
+        return login_page(True)
+    return _admin_cookie(request,RedirectResponse('/',status_code=303))
+
+
+class AdminLogin(BaseModel):
+    username: str=Field(min_length=1,max_length=254)
+    password: str=Field(min_length=1,max_length=1024)
+
+
+@app.post('/api/auth/admin-login')
+def admin_login(request: Request, body: AdminLogin):
+    if not AUTH or not READY:
+        raise HTTPException(403,"Admin login is not configured.")
+    if not _admin_credentials(body.username,body.password):
+        raise HTTPException(401,"Admin username or password is incorrect.")
+    return _admin_cookie(request,JSONResponse({"authenticated":True,"role":"admin"},headers={"Cache-Control":"no-store"}))
+
+
+@app.post('/api/chat/admin-session')
+def admin_chat_session(request: Request):
+    # A normal community account, guest, or unauthenticated developer mode cannot
+    # exchange for the configured admin's community identity.
+    if not AUTH or not READY or request.state.actor.role!="admin" or not valid_session(request.cookies.get(COOKIE,"")):
+        raise HTTPException(403,"Administrator sign-in required.")
+    if not web_rate.allow(("admin","chat-bridge"),limit=8,window=60):
+        raise HTTPException(429,"Please wait before reconnecting admin chat.")
+    return connect_web_admin(request)
+
 
 @app.post('/logout')
 def logout(request: Request):
-    response = RedirectResponse('/login' if AUTH else '/', status_code=303)
+    response = RedirectResponse('/' if PUBLIC_ACCESS or not AUTH else '/login', status_code=303)
     response.delete_cookie(COOKIE, secure=CLOUD, httponly=True, samesite='strict')
     return end_web_chat_session(request, response)
 
@@ -104,7 +216,7 @@ GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash-lite')
 OPENAI_MODEL = os.getenv('SPEAKY_OPENAI_MODEL', 'gpt-6.2-sol')
 
 def provider(request):
-    value = request.headers.get('X-Speaky-Engine', 'openai')
+    value = os.getenv('SPEAKY_MEMBER_ENGINE','openai') if actor_context.get().role=='member' else request.headers.get('X-Speaky-Engine', 'openai')
     if value not in ('openai', 'gemini', 'luna'):
         raise HTTPException(400, 'Invalid AI engine')
     if not os.getenv('GEMINI_API_KEY' if value == 'gemini' else 'OPENAI_API_KEY'):
@@ -212,13 +324,16 @@ class Word(BaseModel):
     casual: str = ""
     related: list[str] = Field(default_factory=list)
 
-def db():
-    conn = sqlite3.connect(DATA_DIR / 'vocabulary.db', timeout=15)
+def db_for(owner):
+    conn = sqlite3.connect(database_path(DATA_DIR, owner), timeout=15)
     conn.execute('CREATE TABLE IF NOT EXISTS words (phrase TEXT PRIMARY KEY COLLATE NOCASE, data TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS lessons (id TEXT PRIMARY KEY, kind TEXT, title TEXT, created REAL, data TEXT, audio BLOB)')
     conn.execute('CREATE TABLE IF NOT EXISTS reviews (phrase TEXT PRIMARY KEY COLLATE NOCASE, due REAL, rating TEXT)')
     conn.execute('CREATE TABLE IF NOT EXISTS review_events (created REAL, phrase TEXT)')
     return conn
+
+def db():
+    return db_for(actor_context.get().owner)
 
 @app.get('/api/vocabulary')
 def vocabulary():
@@ -2104,6 +2219,10 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
 
 
 app.include_router(chat_router)
-from community_feed import build_router as build_community_router
-app.include_router(build_community_router(db, lambda request: not AUTH or (READY and valid_session(request.cookies.get(COOKIE, "")))))
+if PUBLIC_ACCESS:
+    from public_feed import build_public_router
+    app.include_router(build_public_router(lambda: db_for("admin"), db_for))
+else:
+    from community_feed import build_router as build_community_router
+    app.include_router(build_community_router(db, lambda request: not AUTH or (READY and valid_session(request.cookies.get(COOKIE, "")))))
 app.mount('/', StaticFiles(directory=ROOT / 'static', html=True), name='web')

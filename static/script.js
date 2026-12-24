@@ -1,6 +1,5 @@
 function speakyFetch(path,options={}){const headers=new Headers(options.headers||{});headers.set('X-Speaky-Engine',['gemini','luna'].includes(localStorage.getItem('speakyEngine'))?localStorage.getItem('speakyEngine'):'openai');return fetch(path,{...options,headers});}
-const $=id=>document.getElementById(id);let lang='vi',mode=window.SpeakyNavigation.initialMode(),url;const modes=['⌂ Home','▶ YouTube','💭 Say it Right','😮 Reaction'];const original=$('workspace').innerHTML;let chosen=null;let trimOriginal=null;let historyAudio=null;let busy=false;let last=null;let saved=[];function render({fromHistory=false}={}){window.SpeakyNavigation.sync(mode,{replace:fromHistory});window.SpeakyCommunityHome?.dispose();window.SpeakyChatRoom?.setLocale(lang);document.body.classList.toggle('community-home-page',mode==='Home');window.SpeakyListeningLab?.dispose();document.body.classList.toggle('chat-page',mode==='Chat Room');for(const [id,target] of [['book','Vocabulary'],['topHistory','History'],['topDashboard','Dashboard']]){$(id).classList.toggle('active',mode===target);$(id).setAttribute('aria-pressed',String(mode===target));}document.body.classList.toggle('say-page',mode==='Say it Right');document.documentElement.lang=lang;$('vi').classList.toggle('active',lang==='vi');$('en').classList.toggle('active',lang==='en');$('headline').innerHTML=lang==='vi'?'Nói tự nhiên hơn,<br>tự tin hơn mỗi ngày.':'Speak naturally.<br>Sound like yourself.';$('lead').textContent=lang==='vi'?'Học tiếng Anh từ những cuộc hội thoại thực tế. Khám phá cách người bản xứ diễn đạt, từ vựng và sắc thái giao tiếp.':'Learn English from real conversations. Discover natural expressions, vocabulary and tone.';$('explore').textContent=lang==='vi'?'Khám phá tiếng Anh hằng ngày':'Explore everyday English';if(!$('modes').children.length){for(const m of modes){const b=document.createElement('button');b.type='button';b.textContent=m;b.dataset.mode=m.split(' ').slice(1).join(' ');b.onclick=()=>{if(!busy&&mode!==b.dataset.mode){mode=b.dataset.mode;render();window.scrollTo(0,0)}};$('modes').append(b)}}for(const b of $('modes').children){const selected=b.dataset.mode===mode;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));}if(mode==='Home'){window.SpeakyCommunityHome.mount($('workspace'),lang)}else if(mode==='Audio'){$('workspace').innerHTML=original;$('uploadTitle').textContent=lang==='vi'?'Tải lên audio của bạn':'Upload your audio';$('choose').textContent=lang==='vi'?'Chọn file audio':'Choose audio';$('analyse').textContent=lang==='vi'?'Phân tích audio':'Analyse audio';$('status').textContent=lang==='vi'?'Audio sẽ được gửi tới OpenAI khi bạn nhấn phân tích.':'Audio is sent to OpenAI when you start analysis.';function show(f){if(!f||busy)return;if(f.size>100000000){$('filename').textContent='File exceeds 100 MB local limit';return}if(chosen!==f||historyAudio){historyAudio=null;last=null;$('results')?.remove()}chosen=f;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('filename').textContent=f.name;$('player').src=url;$('player').hidden=false;$('analyse').disabled=busy||f.size>25000000;trimOriginal=f;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));window.mountAudioTrim(f,$('player'),selected=>{if(!document.getElementById('audioTrim')||busy)return;if(chosen!==selected){last=null;$('results')?.remove();chosen=selected;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(selected);$('player').src=url;$('filename').textContent=selected.name}$('analyse').disabled=selected.size>25000000;$('status').textContent=selected.size>25000000?'Select and apply a shorter clip (25 MB max)':''},lang)} $('file').onchange=e=>show(e.target.files[0]);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();show(e.dataTransfer.files[0])};if(historyAudio){const player=$('player');$('filename').textContent=historyAudio.title;player.hidden=false;player.src=historyAudio.src;$('analyse').disabled=true;$('status').textContent=lang==='vi'?'Bài học đã lưu':'Saved lesson'}else if(chosen)show(chosen);$('player').onerror=()=>{$('status').textContent=lang==='vi'?'Không phát được audio. Hãy kiểm tra định dạng hoặc mở lại bài học.':'Audio playback failed. Check the format or reopen the lesson.'};if(last)showResults(last);$('analyse').onclick=async()=>{if(!chosen||busy||chosen.size>25000000)return;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));busy=true;const btn=$('analyse'), status=$('status'), workspace=$('workspace');btn.disabled=true;const controls=[...document.querySelectorAll('#modes button,#vi,#en,#book,#topHistory,#topDashboard,#file,#accent,#audioMode,#audioTrim button,#audioTrim input,#audioTrim select')];controls.forEach(x=>x.disabled=true);status.textContent=lang==='vi'?'Đang chuyển audio và phân tích…':'Transcribing and analysing…';$('results')?.remove();try{const form=new FormData();form.append('file',chosen);form.append('lang',lang);form.append('accent',$('accent').value);form.append('audio_mode',$('audioMode').value);const r=await speakyFetch('/api/analyse',{method:'POST',body:form});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');last=d;const out=showResults(d);status.textContent=lang==='vi'?'Hoàn tất':'Complete';out.scrollIntoView({behavior:'smooth'});}catch(e){status.textContent=e.message;}finally{busy=false;btn.disabled=false;controls.forEach(x=>x.disabled=false)}}}else if(mode==='Current Affairs'){showNews()}else if(mode==='YouTube'){showYouTube()}else if(mode==='Conversation'){showConversation()}else if(mode==='Grammar Practice'){showGrammar()}else if(mode==='History'){showHistory()}else if(mode==='Flashcards'||mode==='Dashboard'){showReview()}else if(mode==='Vocabulary'){showBook()}else if(mode==='Say it Right'||mode==='Reaction'||mode==='Mind Map'){showEveryday()}else{$('workspace').innerHTML='<div class="everyday-panel placeholder-panel"><h2></h2><p></p></div>';$('workspace').querySelector('h2').textContent=mode;$('workspace').querySelector('p').textContent=lang==='vi'?'Chức năng sẽ được phát triển trong giai đoạn tiếp theo.':'Coming in a later development stage.'} $('topics').replaceChildren();for(const [a,b,c] of [['💼 Workplace','Giao tiếp công sở','English at work'],['☕ Casual talk','Trò chuyện với bạn bè','Chat with friends'],['🌏 Current affairs','Tin tức và xã hội','News and society'],['💡 Express yourself','Phát triển ý tưởng','Develop your ideas']]){const d=document.createElement('div');d.className='topic';const s=document.createElement('strong');s.textContent=a;const t=document.createElement('span');t.textContent=lang==='vi'?b:c;d.append(s,t);if(a.includes('Current affairs')){d.tabIndex=0;d.setAttribute('role','button');d.onclick=()=>{if(!busy){mode='Current Affairs';render();$('workspace').scrollIntoView({behavior:'smooth'})}};d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click()}}}$('topics').append(d)}}$('vi').onclick=()=>{lang='vi';render()};$('en').onclick=()=>{lang='en';render()};$('book').onclick=()=>{if(!busy&&mode!=='Vocabulary'){mode='Vocabulary';render();window.scrollTo(0,0)}};$('topHistory').onclick=()=>{if(!busy&&mode!=='History'){mode='History';render();window.scrollTo(0,0)}};$('topDashboard').onclick=()=>{if(!busy&&mode!=='Dashboard'){mode='Dashboard';render();window.scrollTo(0,0)}};window.SpeakyCommunityHome.setup({navigate(target){if(busy)return false;if(mode!==target){mode=target;render();window.scrollTo(0,0)}return true},open:openStoredLesson});window.SpeakyNavigation.listen(target=>{if(busy){window.SpeakyNavigation.sync(mode);return}if(mode!==target){mode=target;render({fromHistory:true});window.scrollTo(0,0)}});render();window.SpeakyCommunityHome.openLinkedLesson();
-refreshBook();
+const $=id=>document.getElementById(id);let lang='vi',mode=window.SpeakyNavigation.initialMode(),url;const modes=['⌂ Home','▶ YouTube','💭 Say it Right','😮 Reaction'];const original=$('workspace').innerHTML;let chosen=null;let trimOriginal=null;let historyAudio=null;let busy=false;let last=null;let saved=[];function render({fromHistory=false}={}){window.SpeakyNavigation.sync(mode,{replace:fromHistory});window.SpeakyCommunityHome?.dispose();window.SpeakyChatRoom?.setLocale(lang);document.body.classList.toggle('community-home-page',mode==='Home');window.SpeakyListeningLab?.dispose();document.body.classList.toggle('chat-page',mode==='Chat Room');for(const [id,target] of [['book','Vocabulary'],['topHistory','History'],['topDashboard','Dashboard']]){$(id).classList.toggle('active',mode===target);$(id).setAttribute('aria-pressed',String(mode===target));}document.body.classList.toggle('say-page',mode==='Say it Right');document.documentElement.lang=lang;$('vi').classList.toggle('active',lang==='vi');$('en').classList.toggle('active',lang==='en');$('headline').innerHTML=lang==='vi'?'Nói tự nhiên hơn,<br>tự tin hơn mỗi ngày.':'Speak naturally.<br>Sound like yourself.';$('lead').textContent=lang==='vi'?'Học tiếng Anh từ những cuộc hội thoại thực tế. Khám phá cách người bản xứ diễn đạt, từ vựng và sắc thái giao tiếp.':'Learn English from real conversations. Discover natural expressions, vocabulary and tone.';$('explore').textContent=lang==='vi'?'Khám phá tiếng Anh hằng ngày':'Explore everyday English';if(!$('modes').children.length){for(const m of modes){const b=document.createElement('button');b.type='button';b.textContent=m;b.dataset.mode=m.split(' ').slice(1).join(' ');b.onclick=()=>{if(!busy&&mode!==b.dataset.mode&&(b.dataset.mode==='Home'||window.SpeakyAuth.require())){mode=b.dataset.mode;render();window.scrollTo(0,0)}};$('modes').append(b)}}for(const b of $('modes').children){const selected=b.dataset.mode===mode;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));}if(mode==='Home'){window.SpeakyCommunityHome.mount($('workspace'),lang)}else if(mode==='Audio'){$('workspace').innerHTML=original;$('uploadTitle').textContent=lang==='vi'?'Tải lên audio của bạn':'Upload your audio';$('choose').textContent=lang==='vi'?'Chọn file audio':'Choose audio';$('analyse').textContent=lang==='vi'?'Phân tích audio':'Analyse audio';$('status').textContent=lang==='vi'?'Audio sẽ được gửi tới OpenAI khi bạn nhấn phân tích.':'Audio is sent to OpenAI when you start analysis.';function show(f){if(!f||busy)return;if(f.size>100000000){$('filename').textContent='File exceeds 100 MB local limit';return}if(chosen!==f||historyAudio){historyAudio=null;last=null;$('results')?.remove()}chosen=f;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('filename').textContent=f.name;$('player').src=url;$('player').hidden=false;$('analyse').disabled=busy||f.size>25000000;trimOriginal=f;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));window.mountAudioTrim(f,$('player'),selected=>{if(!document.getElementById('audioTrim')||busy)return;if(chosen!==selected){last=null;$('results')?.remove();chosen=selected;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(selected);$('player').src=url;$('filename').textContent=selected.name}$('analyse').disabled=selected.size>25000000;$('status').textContent=selected.size>25000000?'Select and apply a shorter clip (25 MB max)':''},lang)} $('file').onchange=e=>show(e.target.files[0]);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();show(e.dataTransfer.files[0])};if(historyAudio){const player=$('player');$('filename').textContent=historyAudio.title;player.hidden=false;player.src=historyAudio.src;$('analyse').disabled=true;$('status').textContent=lang==='vi'?'Bài học đã lưu':'Saved lesson'}else if(chosen)show(chosen);$('player').onerror=()=>{$('status').textContent=lang==='vi'?'Không phát được audio. Hãy kiểm tra định dạng hoặc mở lại bài học.':'Audio playback failed. Check the format or reopen the lesson.'};if(last)showResults(last);$('analyse').onclick=async()=>{if(!chosen||busy||chosen.size>25000000)return;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));busy=true;const btn=$('analyse'), status=$('status'), workspace=$('workspace');btn.disabled=true;const controls=[...document.querySelectorAll('#modes button,#vi,#en,#book,#topHistory,#topDashboard,#file,#accent,#audioMode,#audioTrim button,#audioTrim input,#audioTrim select')];controls.forEach(x=>x.disabled=true);status.textContent=lang==='vi'?'Đang chuyển audio và phân tích…':'Transcribing and analysing…';$('results')?.remove();try{const form=new FormData();form.append('file',chosen);form.append('lang',lang);form.append('accent',$('accent').value);form.append('audio_mode',$('audioMode').value);const r=await speakyFetch('/api/analyse',{method:'POST',body:form});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');last=d;const out=showResults(d);status.textContent=lang==='vi'?'Hoàn tất':'Complete';out.scrollIntoView({behavior:'smooth'});}catch(e){status.textContent=e.message;}finally{busy=false;btn.disabled=false;controls.forEach(x=>x.disabled=false)}}}else if(mode==='Current Affairs'){showNews()}else if(mode==='YouTube'){showYouTube()}else if(mode==='Conversation'){showConversation()}else if(mode==='Grammar Practice'){showGrammar()}else if(mode==='History'){showHistory()}else if(mode==='Flashcards'||mode==='Dashboard'){showReview()}else if(mode==='Vocabulary'){showBook()}else if(mode==='Say it Right'||mode==='Reaction'||mode==='Mind Map'){showEveryday()}else{$('workspace').innerHTML='<div class="everyday-panel placeholder-panel"><h2></h2><p></p></div>';$('workspace').querySelector('h2').textContent=mode;$('workspace').querySelector('p').textContent=lang==='vi'?'Chức năng sẽ được phát triển trong giai đoạn tiếp theo.':'Coming in a later development stage.'} $('topics').replaceChildren();for(const [a,b,c] of [['💼 Workplace','Giao tiếp công sở','English at work'],['☕ Casual talk','Trò chuyện với bạn bè','Chat with friends'],['🌏 Current affairs','Tin tức và xã hội','News and society'],['💡 Express yourself','Phát triển ý tưởng','Develop your ideas']]){const d=document.createElement('div');d.className='topic';const s=document.createElement('strong');s.textContent=a;const t=document.createElement('span');t.textContent=lang==='vi'?b:c;d.append(s,t);if(a.includes('Current affairs')){d.tabIndex=0;d.setAttribute('role','button');d.onclick=()=>{if(!busy&&window.SpeakyAuth.require()){mode='Current Affairs';render();$('workspace').scrollIntoView({behavior:'smooth'})}};d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click()}}}$('topics').append(d)}}$('vi').onclick=()=>{if(!busy){lang='vi';render()}};$('en').onclick=()=>{if(!busy){lang='en';render()}};$('book').onclick=()=>{if(!busy&&mode!=='Vocabulary'&&window.SpeakyAuth.require()){mode='Vocabulary';render();window.scrollTo(0,0)}};$('topHistory').onclick=()=>{if(!busy&&mode!=='History'&&window.SpeakyAuth.require()){mode='History';render();window.scrollTo(0,0)}};$('topDashboard').onclick=()=>{if(!busy&&mode!=='Dashboard'&&window.SpeakyAuth.require()){mode='Dashboard';render();window.scrollTo(0,0)}};window.SpeakyAuth.ready.then(()=>{window.SpeakyCommunityHome.setup({navigate(target){if(busy)return false;if(target!=='Home'&&!window.SpeakyAuth.require())return false;if(mode!==target){mode=target;render();window.scrollTo(0,0)}return true},open:openStoredLesson});window.SpeakyNavigation.listen(target=>{if(busy){window.SpeakyNavigation.sync(mode);return}if(target!=='Home'&&!window.SpeakyAuth.require()){mode='Home';render({fromHistory:true});return}if(mode!==target){mode=target;render({fromHistory:true});window.scrollTo(0,0)}});if(mode!=='Home'&&window.SpeakyAuth.role()==='guest')mode='Home';render();window.SpeakyCommunityHome.openLinkedLesson();if(window.SpeakyAuth.role()!=='guest')refreshBook()});
 
 function el(tag,text,cls){const x=document.createElement(tag);if(text!=null)x.textContent=text;if(cls)x.className=cls;return x}
 async function refreshBook(){try{const r=await speakyFetch('/api/vocabulary');if(!r.ok)throw Error();saved=await r.json();$('book').textContent='📚 Vocab · '+saved.length;if(mode==='Vocabulary')showBook()}catch(e){$('book').textContent='📚 Vocab · !'}}
@@ -158,7 +157,7 @@ function showConversation(restored=null){
  start.onclick=()=>request('',start);draw();
 }
 
-$('aiSettings').onclick=async()=>{
+$('aiSettings').onclick=async()=>{if(window.SpeakyAuth.role()!=='admin')return;
  const old=document.getElementById('engineDialog');if(old)old.remove();
  const dialog=el('dialog');dialog.id='engineDialog';dialog.className='engine-dialog';document.body.append(dialog);
  const close=el('button','Close');close.onclick=()=>dialog.close();dialog.append(el('h2','AI Settings'),close);dialog.showModal();
@@ -166,6 +165,8 @@ $('aiSettings').onclick=async()=>{
 };
 
 function showYouTube(restored = null) {
+ const adminLong=window.SpeakyAuth?.role()==='admin';
+ const longRange=()=>adminLong&&video?.media_source!=='omny';
  const host = $('workspace');
  host.replaceChildren();
  const panel = el('section', null, 'everyday-panel');
@@ -223,8 +224,12 @@ function showYouTube(restored = null) {
  for (const name of ['Beginner', 'Intermediate', 'Advanced']) level.append(el('option', name));
  level.value = localStorage.getItem('speakyLevel') || 'Intermediate';
  const go = el('button', 'Tạo bài học', 'primary');
- actions.append(preview, level, go);
- picker.append(el('h3', 'Chọn đoạn video'), el('p', 'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 3 phút (180 giây).'),
+  const full=el('button','Select full video');full.type='button';full.hidden=true;
+ const stop=el('button','Stop after current segment');stop.type='button';stop.hidden=true;
+ let stopRequested=false;
+ stop.onclick=()=>{stopRequested=true;stop.disabled=true;status.textContent='Stopping after current segment…'};
+ actions.append(preview, level, go, full, stop);
+ picker.append(el('h3', 'Chọn đoạn video'), el('p', adminLong?'Admin: select any YouTube duration. Long selections are saved as individual lessons of up to 3 minutes. Podcasts remain limited to 3 minutes.':'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 3 phút (180 giây).'),
   timeline, scale, times, actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
@@ -249,6 +254,7 @@ function showYouTube(restored = null) {
  }
  function renderRange() {
   first.max = last.max = String(video.end);
+  full.hidden=!longRange();
   first.value = String(start);
   last.value = String(end);
   first.setAttribute('aria-valuetext', format(start));
@@ -266,10 +272,10 @@ function showYouTube(restored = null) {
   if (!video || !Number.isFinite(value)) return;
   if (edge === 'start') {
    start = Math.min(video.end - 1, Math.max(0, value));
-   end = Math.max(start + 1, Math.min(end, start + 180));
+   end = Math.max(start + 1, Math.min(end, longRange()?video.end:start + 180));
   } else {
    end = Math.max(1, Math.min(video.end, value));
-   start = Math.min(end - 1, Math.max(start, end - 180));
+   start = Math.min(end - 1, Math.max(start, longRange()?0:end - 180));
   }
   window.SpeakyListeningLab?.dispose();
   clearMedia();
@@ -277,6 +283,7 @@ function showYouTube(restored = null) {
   status.textContent = '';
   renderRange();
  }
+ full.onclick=()=>{if(!longRange()||generating)return;start=0;setRange('end',video.end)};
  first.oninput = () => setRange('start', Number(first.value));
  last.oninput = () => setRange('end', Number(last.value));
  for (const [field, edge] of [[startField, 'start'], [endField, 'end']]) {
@@ -415,6 +422,12 @@ function showYouTube(restored = null) {
   if (!video || busy || loading || generating) return;
   const selected = video;
   const range = { start, end };
+  const count=Math.ceil((range.end-range.start)/180);
+  if(count>1&&(!longRange()||!confirm('Create '+count+' separate lessons? Each segment uses AI/provider resources. You can stop after the current segment.')))return;
+  const selectedLevel=level.value, selectedLang=lang;
+  let completed=0, cursor=range.start, lastData=null;
+  stopRequested=false;stop.hidden=count<=1;stop.disabled=false;
+  full.disabled=preview.disabled=level.disabled=true;
   busy = generating = true;
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
   media.querySelector('audio')?.pause();
@@ -422,15 +435,28 @@ function showYouTube(restored = null) {
   window.SpeakyListeningLab?.dispose();
   $('results')?.remove();
   try {
-   const data = await post('/api/youtube', { url: selected.url, lang, level: level.value, ...range, ...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{}) });
-   if (panel.isConnected && video === selected) display(data, Boolean(media.firstElementChild));
+   while(cursor<range.end&&!stopRequested&&panel.isConnected){
+    const boundary=Math.min(cursor+180,range.end);
+    if(count>1)status.textContent='Creating lesson '+(completed+1)+' / '+count+' · '+format(cursor)+'–'+format(boundary);
+    lastData=await post('/api/youtube', {url:selected.url,lang:selectedLang,level:selectedLevel,start:cursor,end:boundary,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
+    cursor=boundary;completed++;
+   }
+   if(panel.isConnected&&video===selected){
+    if(lastData)display(lastData,count===1&&Boolean(media.firstElementChild));
+    if(count>1){
+     if(cursor<range.end){start=cursor;end=range.end;renderRange()}
+     status.textContent=completed+' / '+count+' lessons saved in History.'+(cursor<range.end?' Select Create to resume remaining range.':' The final lesson is shown below.');
+    }
+   }
   } catch (error) {
-   status.textContent = error.message;
+   status.textContent = count>1?completed+' / '+count+' lessons saved. '+error.message:error.message;
+   if(count>1&&cursor<range.end&&panel.isConnected){start=cursor;end=range.end;renderRange()}
    if(selected.media_source==='omny'&&/hết hạn|tải lại thời lượng/i.test(error.message)){
     video=null;picker.hidden=true;clearMedia();
    }
   } finally {
    busy = generating = false;
+   stop.hidden=true;full.disabled=preview.disabled=level.disabled=false;
    go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;
   }
  };

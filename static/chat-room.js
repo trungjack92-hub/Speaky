@@ -26,6 +26,9 @@
     svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','cr-icon');svg.setAttribute('aria-hidden','true');
     path.setAttribute('d',iconPaths[name]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);return svg;
   }
+  const publicMode=()=>window.SpeakyAuth?.public?.()===true;
+  const webAdmin=()=>window.SpeakyAuth?.role?.()==='admin';
+  const linkedAdmin=()=>webAdmin()&&window.SpeakyAuth?.adminChatLinked?.()===true;
   const format=n=>new Intl.NumberFormat('en-AU').format(n);
   const rankFor=points=>Number.isInteger(points)&&points>=0 ? [...ranks].reverse().find(r=>points>=r[1]) : null;
   // Presentation alone is derived from the existing CP thresholds; no writes or new rank system.
@@ -55,7 +58,7 @@
     if (externalSignal?.aborted) abort(); else externalSignal?.addEventListener('abort',abort,{once:true});
     const timer=setTimeout(abort,20000);
     try {
-      const response=await fetch('/api/chat/'+path,{
+      const response=await fetch(path==='auth-admin'?'/api/auth/admin-login':'/api/chat/'+path,{
         method:body===undefined?'GET':'POST',
         ...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
         credentials:'same-origin',cache:'no-store',signal:controller.signal
@@ -74,9 +77,9 @@
     constructor(host,locale){
       this.host=host; this.vi=locale==='vi'; this.controller=new AbortController(); this.closed=false; this.visible=true; this.sessionChecking=false;
       this.messages=[]; this.snapshot=''; this.connected=false; this.refreshing=null; this.scheduled=null;
-      this.name=null; this.pending=new Set(); this.confirmed=new Set(); this.panelSelection=null;
+      this.name=null; this.guest=false; this.authDialog=null;this.adminConnecting=false;this.bridgeError=''; this.pending=new Set(); this.confirmed=new Set(); this.panelSelection=null;
       this.motionPaused=readMotionPreference();
-      this.onVisibility=()=>{this.root.classList.toggle('cr-np-page-hidden',document.hidden||!this.visible);this.syncMotion();if(!document.hidden&&this.visible&&this.name)this.refresh()};
+      this.onVisibility=()=>{this.root.classList.toggle('cr-np-page-hidden',document.hidden||!this.visible);this.syncMotion();if(!document.hidden&&this.visible&&(this.name||this.guest))this.refresh()};
       this.onOutside=e=>{if(this.menu&&!this.menu.contains(e.target)&&e.target!==this.menuAnchor&&!this.menuAnchor?.contains(e.target))this.closeMenu()};
       this.onEscape=e=>{if(e.key==='Escape'){if(this.menu)this.closeMenu(true);else if(this.panelSelection)this.closeRanks()}};
       this.onResize=()=>this.closeMenu();
@@ -104,7 +107,7 @@
     t(en,vi){return this.vi?vi:en}
     live(){return !this.closed&&this.root.isConnected}
     dispose(){
-      this.closed=true; clearTimeout(this.scheduled); this.controller.abort(); this.closeMenu();this.motionObserver?.disconnect();
+      this.closed=true; clearTimeout(this.scheduled); this.controller.abort(); this.closeAuth(); this.closeMenu();this.motionObserver?.disconnect();
       document.removeEventListener('visibilitychange',this.onVisibility);
       document.removeEventListener('pointerdown',this.onOutside);
       document.removeEventListener('keydown',this.onEscape);
@@ -115,11 +118,12 @@
       this.visible=visible;this.root.classList.toggle('cr-np-page-hidden',document.hidden||!visible);
       this.syncMotion();
       if(!visible){clearTimeout(this.scheduled);this.closeMenu();return}
-      if(this.name){this.refresh();this.schedule()}
+      if(this.name||this.guest){this.refresh();this.schedule()}
     }
     setLocale(locale){
       const vi=locale==='vi';if(this.vi===vi)return;this.vi=vi;
       // Keep the existing login form/draft intact if the locale changes mid-entry.
+      if(this.guest){this.renderGuestComposer();this.setConnection(this.connected);this.renderFeed();this.renderAccount();return}
       if(this.name&&this.field){this.field.placeholder=this.t('Write a message…','Viết tin nhắn…');this.setConnection(this.connected);this.renderFeed();this.renderAccount();this.renderReply();this.renderRanks()}
     }
     syncMotion(){
@@ -146,10 +150,11 @@
         const session=await api('session',undefined,this.controller.signal);
         if(!this.live())return;
         if(session.authenticated===true&&typeof session.name==='string')this.start(session.name);
-        else if(session.authenticated===false){storeReset();this.showAuth()}
+        else if(session.authenticated===false){storeReset();if(publicMode())this.start(null);else this.showAuth();if(linkedAdmin())await this.connectAdmin()}
         else throw new Error('Unexpected community session response.');
       } catch(e){
         if(!this.live())return;
+        if(publicMode()&&window.SpeakyAuth?.role?.()==='guest'){this.start(null);return}
         // An unavailable session endpoint is not proof that the member signed out.
         this.rankButton.hidden=true;this.layout.replaceChildren();
         const retry=node('div','cr-auth cr-session-retry');
@@ -159,20 +164,58 @@
         this.layout.append(retry);
       } finally {this.sessionChecking=false}
     }
+    closeAuth(){
+      const dialog=this.authDialog;
+      this.authDialog=null;
+      if(dialog){if(dialog.open)dialog.close();dialog.remove()}
+    }
+    async connectAdmin(){
+      if(!linkedAdmin()||!this.live()||this.adminConnecting)return false;
+      this.adminConnecting=true;this.bridgeError='';
+      if(this.guest)this.renderGuestComposer();
+      try{
+        const session=await api('admin-session',{},this.controller.signal);
+        if(!this.live())return false;
+        if(!session.authenticated||typeof session.name!=='string')throw Error('Unexpected admin chat session.');
+        storeReset(session.name);this.start(session.name);return true;
+      }catch(e){
+        this.bridgeError=e.message;
+        if(this.live()&&!this.guest)this.showAuth(e.message);
+        return false;
+      }finally{
+        this.adminConnecting=false;if(this.live()&&this.guest)this.renderGuestComposer();
+      }
+    }
+    async requestLogin(){
+      if(!this.name&&linkedAdmin()){
+        if(this.adminConnecting)return;
+        if(await this.connectAdmin())return;
+        if(!this.live())return;
+      }
+      if(this.guest)this.showAuth(this.bridgeError);
+      else if(!this.name){this.showAuth(this.bridgeError);this.layout.querySelector('input')?.focus()}
+      else this.field?.focus();
+    }
     showAuth(notice='',registering=false,prefill=''){
-      this.name=null; this.connected=false; clearTimeout(this.scheduled); this.closeMenu(); this.closeRanks();
-      this.layout.replaceChildren(); this.rankButton.hidden=true;this.syncMotion();
+      const overlay=this.guest&&this.chat?.isConnected;
+      if(!overlay){
+        this.guest=false;this.name=null;this.connected=false;clearTimeout(this.scheduled);this.closeMenu();this.closeRanks();
+        this.layout.replaceChildren();this.rankButton.hidden=true;this.syncMotion();
+      }
       const card=node('div','cr-auth');
       card.append(node('div','cr-auth-icon','💬'),node('h2','',registering?this.t('Create a community account','Tạo tài khoản cộng đồng'):this.t('Join the community','Tham gia cộng đồng')));
-      card.append(node('p','',this.t('Use your existing Speaky iOS account to access the same chat history and contribution points.','Dùng tài khoản Speaky iOS hiện có để truy cập lịch sử chat và điểm đóng góp.')));
+      const description=webAdmin()&&!registering
+        ?this.t('You are signed in as Web Admin. Connect your existing community account to retain chat history and CP.','Bạn đã đăng nhập Admin Web. Kết nối tài khoản cộng đồng hiện có để giữ lịch sử chat và CP.')
+        :this.t('Use your existing community email, or your Web administrator username. Registration requires an email.','Dùng email tài khoản cộng đồng hoặc username Admin Web. Đăng ký mới cần email.');
+      card.append(node('p','',description));
       const form=node('form','cr-auth-form');
       function field(label,type,name,autocomplete,max,value=''){
         const l=node('label','',label),input=node('input');input.type=type;input.name=name;input.autocomplete=autocomplete;input.required=true;input.maxLength=max;input.value=value;
         l.append(input);form.append(l);return input;
       }
       const display=registering?field(this.t('Display name','Tên hiển thị'),'text','name','nickname',200):null;
-      const email=field('Email','email','email','email',320,prefill);
-      const password=field(this.t('Password','Mật khẩu'),'password','password',registering?'new-password':'current-password',128);
+      const email=field(registering?'Email':this.t('Email or admin username','Email hoặc username Admin'),registering?'email':'text','email','username',320,prefill);
+      const password=field(this.t('Password','Mật khẩu'),'password','password',registering?'new-password':'current-password',registering?128:1024);
       if(registering)password.minLength=12;
       const status=node('p','cr-auth-status',notice);status.setAttribute('role','status');
       const submit=node('button','cr-primary',registering?this.t('Create account','Đăng ký'):this.t('Sign in','Đăng nhập'));submit.type='submit';
@@ -184,11 +227,19 @@
         const credentials={email:email.value.trim(),password:password.value};
         let registered=false;
         try{
+          if(!registering&&!credentials.email.includes('@')&&credentials.email){
+            if(webAdmin()&&!linkedAdmin())throw Error(this.t('You are already signed in as Web Admin. Enter your existing community email or configure the admin chat link.','Bạn đã đăng nhập Admin Web. Hãy nhập email cộng đồng hiện có hoặc cấu hình liên kết Admin Chat.'));
+            const admin=await api('auth-admin',{username:credentials.email,password:credentials.password});
+            if(!admin.authenticated||admin.role!=='admin')throw Error('Admin sign-in failed.');
+            // Reload once to let the server-authoritative Web role and personal DB initialize.
+            location.reload();return;
+          }
           if(registering){await api('register',{...credentials,name:display.value.trim()});registered=true}
           const session=await api('login',credentials);
           if(session.authenticated&&typeof session.name==='string'){
             storeReset(session.name);
             if(this.live())this.start(session.name);else if(active?.live())active.checkSession();
+            window.SpeakyAuth?.changed?.();
           }
         } catch(error){
           if(this.live()){
@@ -197,13 +248,26 @@
           }
         } finally{password.value='';submit.disabled=toggle.disabled=false}
       });
-      card.append(form); this.layout.append(card);
+      if(overlay){
+        const close=makeButton('×','cr-close cr-auth-dismiss',()=>this.closeAuth());close.setAttribute('aria-label','Close sign-in');card.prepend(close);
+        card.append(form);
+        if(!this.authDialog){
+          const dialog=node('dialog','cr-auth-dialog');dialog.setAttribute('aria-label','Community sign-in');
+          dialog.addEventListener('close',()=>{if(this.authDialog===dialog){this.authDialog=null;dialog.remove()}});
+          this.authDialog=dialog;this.root.append(dialog);
+        }
+        this.authDialog.replaceChildren(card);
+        if(!this.authDialog.open)this.authDialog.showModal();
+        email.focus();
+      }else{card.append(form);this.layout.append(card)}
+
     }
     start(name){
       if(!this.live())return;
       if(draft.name!==name)storeReset(name);
-      this.name=name; this.messages=[]; this.snapshot=''; this.connected=false; this.confirmed.clear();
-      this.layout.replaceChildren();this.rankButton.hidden=false;
+      this.closeAuth();this.closeMenu();this.closeRanks();clearTimeout(this.scheduled);
+      this.guest=name===null;this.name=name;this.field=null;this.sendButton=null;this.notice=null; this.messages=[]; this.snapshot=''; this.connected=false; this.confirmed.clear();
+      this.layout.replaceChildren();this.rankButton.hidden=this.guest;
       this.chat=node('div','cr-chat');
       const bar=node('div','cr-header');
       const group=node('div','cr-group');
@@ -215,6 +279,11 @@
       this.feed=node('div','cr-feed');this.feed.setAttribute('role','log');this.feed.setAttribute('aria-label','Community messages');this.feed.setAttribute('aria-live','off');
       this.feed.addEventListener('scroll',()=>this.closeMenu(),{passive:true});
       this.notice=node('div','cr-notice');this.notice.setAttribute('role','status');this.notice.hidden=true;
+      if(this.guest){
+        this.composer=node('div','cr-composer cr-guest-composer');
+        this.chat.append(bar,this.feed,this.composer);this.layout.append(this.chat);
+        this.renderGuestComposer();this.setConnection(false,true);this.renderAccount();this.renderFeed(true);this.refresh();this.schedule();return;
+      }
       this.composer=node('form','cr-composer');
       this.replyRow=node('div','cr-reply-row');this.replyRow.hidden=true;
       const inputRow=node('div','cr-input-row');
@@ -226,24 +295,32 @@
       box.append(this.field,this.emojiButton);
       this.sendButton=node('button','cr-primary cr-send',this.t('Send ➤','Gửi ➤'));this.sendButton.type='submit';this.sendButton.disabled=true;
       inputRow.append(box,this.sendButton);this.composer.append(this.replyRow,this.notice,inputRow);
+      if(publicMode())this.composer.append(node('small','cr-public-notice',this.t('Community chat may be visible to visitors. Don’t share private information.','Tin nhắn cộng đồng có thể hiển thị công khai. Không chia sẻ thông tin riêng tư.')));
       this.composer.addEventListener('submit',e=>{e.preventDefault();this.send()});
       this.chat.append(bar,this.feed,this.composer);this.layout.append(this.chat);
       this.setConnection(false,true);this.renderAccount();this.renderReply();this.resizeField();this.renderFeed(true);
       this.refresh();this.schedule();
     }
+    renderGuestComposer(){
+      if(!this.guest||!this.composer)return;
+      const label=this.adminConnecting?this.t('Connecting admin chat…','Đang kết nối Admin Chat…'):linkedAdmin()?this.t('Connect admin chat','Kết nối Admin Chat'):webAdmin()?this.t('Connect community account','Kết nối tài khoản cộng đồng'):this.t('Sign in to join the chat','Đăng nhập để trò chuyện');
+      const button=makeButton(label,'cr-primary cr-guest-join',()=>this.requestLogin());button.disabled=this.adminConnecting;
+      this.composer.replaceChildren(node('small','cr-public-notice',this.t('Live public chat · Read without an account','Chat công khai · Xem không cần tài khoản')),button);
+      if(this.bridgeError)this.composer.append(node('small','cr-public-notice',this.bridgeError));
+    }
     schedule(){
       clearTimeout(this.scheduled);
-      if(!this.name||!this.live()||!this.visible)return;
-      this.scheduled=setTimeout(async()=>{if(!this.live()||!this.name||!this.visible)return;if(!document.hidden)await this.refresh();this.schedule()},3000);
+      if((!this.name&&!this.guest)||!this.live()||!this.visible)return;
+      this.scheduled=setTimeout(async()=>{if(!this.live()||(!this.name&&!this.guest)||!this.visible)return;if(!document.hidden)await this.refresh();this.schedule()},this.guest?6000:3000);
     }
     async refresh(){
-      if(!this.live()||!this.name)return;
+      if(!this.live()||(!this.name&&!this.guest))return;
       if(this.refreshing)return this.refreshing;
-      const person=this.name;
+      const person=this.name, wasGuest=this.guest;
       this.refreshing=(async()=>{
         try {
-          const messages=await api('messages',undefined,this.controller.signal);
-          if(!this.live()||this.name!==person)return;
+          const messages=await api(wasGuest?'public-messages':'messages',undefined,this.controller.signal);
+          if(!this.live()||this.name!==person||this.guest!==wasGuest)return;
           if(!Array.isArray(messages))throw new Error('Unexpected chat response.');
           this.messages=messages;this.setConnection(true);
           const next=JSON.stringify(messages);
@@ -253,8 +330,8 @@
             this.snapshot=next;this.renderFeed();this.renderAccount();this.renderRanks();
           }
         } catch(e) {
-          if(!this.live()||this.name!==person)return;
-          if(e.status===401){this.expire();return}
+          if(!this.live()||this.name!==person||this.guest!==wasGuest)return;
+          if(e.status===401&&!wasGuest){this.expire();return}
           this.setConnection(false);if(!this.messages.length)this.renderFeed();
         } finally {this.refreshing=null}
       })();
@@ -270,10 +347,13 @@
       this.updateSend();
     }
     expire(){
-      storeReset();this.showAuth(this.t('Your community session expired. Please sign in again.','Phiên đăng nhập cộng đồng đã hết hạn. Vui lòng đăng nhập lại.'));
+      storeReset();if(publicMode())this.start(null);else this.showAuth(this.t('Your community session expired. Please sign in again.','Phiên đăng nhập cộng đồng đã hết hạn. Vui lòng đăng nhập lại.'));
+      if(linkedAdmin())this.connectAdmin();
+      if(window.SpeakyAuth?.role()==='member')window.SpeakyAuth.changed();
     }
     renderAccount(){
       if(!this.account)return;
+      if(this.guest){this.account.replaceChildren(node('span','cr-guest-label',this.t('Guest','Khách')));return}
       const mine=[...this.messages].reverse().find(m=>m.name===this.name);
       const rank=rankFor(mine?.points);
       const plate=nameplate(rank,this.name,{action:()=>this.openRanks({name:this.name,own:true}),label:this.t('View my community rank','Xem cấp bậc của tôi')});
@@ -287,6 +367,7 @@
       this.account.replaceChildren(plate,menu);this.syncMotion();
     }
     memberNameplate(m){
+      if(this.guest)return nameplate(rankFor(m.points),m.name);
       return nameplate(rankFor(m.points),m.name,{
         action:()=>this.openRanks({name:m.name,id:m.id,own:m.name===this.name}),
         label:this.t('View rank and points for ','Xem hạng và điểm của ')+m.name
@@ -300,7 +381,7 @@
       if(!this.messages.length){
         const empty=node('div','cr-empty');
         empty.append(node('span','cr-empty-icon','💬'),node('strong','',this.connected?this.t('No messages yet','Chưa có tin nhắn'):this.t('Waiting for the community server','Đang chờ máy chủ cộng đồng')));
-        empty.append(node('p','',this.connected?this.t('Start a conversation in English.','Hãy bắt đầu một cuộc trò chuyện bằng tiếng Anh.'):this.t('Your messages will appear once connected.','Tin nhắn sẽ xuất hiện khi kết nối thành công.')));
+        empty.append(node('p','',this.connected?(this.guest?this.t('New public messages will appear here automatically.','Tin nhắn công khai mới sẽ tự động xuất hiện ở đây.'):this.t('Start a conversation in English.','Hãy bắt đầu một cuộc trò chuyện bằng tiếng Anh.')):this.t('Your messages will appear once connected.','Tin nhắn sẽ xuất hiện khi kết nối thành công.')));
         if(!this.connected)empty.append(makeButton(this.t('Retry connection','Thử kết nối lại'),'cr-outline',()=>this.refresh()));
         this.feed.append(empty);this.syncMotion();return;
       }
@@ -333,7 +414,7 @@
       });bubble.append(textNode);
       const more=makeButton('···','cr-more',e=>this.openMessageMenu(e.currentTarget,m,own));
       more.setAttribute('aria-label',this.t('Message actions','Thao tác tin nhắn'));
-      bubbleLine.append(bubble,more);body.append(meta,bubbleLine);
+      bubbleLine.append(bubble);if(!this.guest)bubbleLine.append(more);body.append(meta,bubbleLine);
       const actions=node('div','cr-actions');
       if(m.reactionCounts!==null){
         for(const [key,[emoji,label]] of Object.entries(reactions)){
@@ -357,6 +438,7 @@
       row.append(avatar,body);return row;
     }
     replyTo(m){
+      if(this.guest){this.requestLogin();return}
       draft.reply={id:m.id,name:m.name};this.renderReply();this.field.focus();this.updateSend();
     }
     renderReply(){
@@ -378,7 +460,7 @@
       this.notice.textContent=value;this.notice.hidden=!value;this.notice.classList.toggle('cr-error',isError);
     }
     async send(){
-      if(!this.connected||draft.sending||this.name!==draft.name)return;
+      if(this.guest||!this.name||!this.connected||draft.sending||this.name!==draft.name)return;
       const text=this.field.value.trim(),replyTo=draft.reply?.name||null;
       if(!text||text.length>2000)return;
       const person=this.name;
@@ -402,7 +484,8 @@
       }
     }
     async mutate(m,path,extra={}){
-      if(!this.connected||this.pending.has(m.id)||(path==='helpful'&&(m.markedHelpful||this.confirmed.has(m.id)||m.name===this.name)))return;
+      if(this.guest){this.requestLogin();return}
+      if(!this.name||!this.connected||this.pending.has(m.id)||(path==='helpful'&&(m.markedHelpful||this.confirmed.has(m.id)||m.name===this.name)))return;
       if((path==='blocks'||path==='reports')&&m.name===this.name)return;
       if(path==='blocks'&&!window.confirm(this.t('Block ','Chặn ')+m.name+'?'))return;
       if(path==='reports'&&!window.confirm(this.t('Report this message?','Báo cáo tin nhắn này?')))return;
@@ -423,7 +506,9 @@
       try{
         const response=await api('logout',{});
         if(draft.name===person)storeReset();
-        if(active?.name===person&&active.live())active.showAuth(response.remoteLogout===false?this.t('Signed out on this Web browser. Server logout could not be confirmed.','Đã đăng xuất trên trình duyệt. Chưa xác nhận đăng xuất trên máy chủ.'):'');
+        if(active?.name===person&&active.live()&&publicMode())active.start(null);
+        else if(active?.name===person&&active.live())active.showAuth(response.remoteLogout===false?this.t('Signed out on this Web browser. Server logout could not be confirmed.','Đã đăng xuất trên trình duyệt. Chưa xác nhận đăng xuất trên máy chủ.'):'');
+        if(window.SpeakyAuth?.role()==='member')window.SpeakyAuth.changed();
       }catch(e){if(this.live())this.showNotice(e.message,true)}
     }
     closeMenu(restore=false){
@@ -449,6 +534,7 @@
       this.menu.querySelector('button')?.focus({preventScroll:true});
     }
     openMessageMenu(anchor,m,own){
+      if(this.guest){this.requestLogin();return}
       const items=[
         [this.t('↪ Reply','↪ Trả lời'),()=>this.replyTo(m)],
         ['✦ Ask AI',()=>this.askAI(m)],
@@ -525,6 +611,7 @@
     mount(host,locale){if(active?.live()&&active.host===host){active.setLocale(locale);return}this.dispose();active=new View(host,locale)},
     setVisible(visible){active?.setVisible(visible)},
     setLocale(locale){active?.setLocale(locale)},
+    requestLogin(){active?.requestLogin()},
     prepareShare(text){
       if(!active?.live()||!active.name||!active.field||draft.sending)return false;
       const composed=[active.field.value.trim(),text].filter(Boolean).join('\n');

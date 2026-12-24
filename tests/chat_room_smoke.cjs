@@ -25,13 +25,15 @@ class Element {
   querySelectorAll(q){return collect(this,c=>q[0]==='.'&&c.className.split(' ').includes(q.slice(1)))}
   fire(k,extra={}){for(const fn of this.events[k]||[])fn({preventDefault(){},currentTarget:this,target:this,...extra})}
   requestSubmit(){this.fire('submit')}
+  showModal(){this.open=true}
+  close(){this.open=false;this.fire('close')}
 }
 function locate(root,fn){if(fn(root))return root;for(const child of root.children){const hit=locate(child,fn);if(hit)return hit}return null}
 function collect(root,fn){return (fn(root)?[root]:[]).concat(...root.children.map(c=>collect(c,fn)))}
 const host=new Element('section');
 const doc={createElement:t=>new Element(t),createTextNode:t=>{const e=new Element('#text');e.textContent=t;return e},createElementNS:(_,t)=>new Element(t),hidden:false,addEventListener(){},removeEventListener(){},querySelector(){return null}};
 global.document=doc;global.window={getSelection:()=>null,addEventListener(){},removeEventListener(){},innerWidth:1200,innerHeight:800};
-global.location={origin:'https://speaky.example'};global.navigator={}; // standalone test process
+let reloads=0;global.location={origin:'https://speaky.example',reload(){reloads++}};global.navigator={}; // standalone test process
 const prefs=new Map();global.localStorage={getItem:k=>prefs.get(k)||null,setItem:(k,v)=>prefs.set(k,v)};
 let observeCount=0,disconnectCount=0;
 global.IntersectionObserver=class {constructor(cb){this.cb=cb}observe(target){observeCount++;this.cb([{target,isIntersecting:true}])}disconnect(){disconnectCount++}};
@@ -39,9 +41,13 @@ const base={id:'448E0369-3CC2-4846-97ED-F9FDFED0B7F2',name:'Mia',points:490,text
 const tierCases=[[0,'explorer'],[99,'explorer'],[100,'active'],[499,'active'],[500,'contributor'],[1499,'contributor'],[1500,'mentor'],[4999,'mentor'],[5000,'ambassador'],[9999,'ambassador'],[10000,'legend'],[12500,'legend']];
 const calls=[];let fail=false,sessionFail=false,authenticated=true,feed=[base,...tierCases.map(([points],i)=>({...base,id:crypto.randomUUID().toUpperCase(),name:'Member '+i,points,text:'Rank '+points,markedHelpful:true}))];
 global.fetch=async(url,options)=>{
-  const path=url.split('/api/chat/')[1],body=options.body?JSON.parse(options.body):undefined;
+  const path=url==='/api/auth/admin-login'?'auth-admin':url.split('/api/chat/')[1],body=options.body?JSON.parse(options.body):undefined;
   calls.push({path,body});
   if(path==='session')return sessionFail?result({detail:'Temporary connection issue'},503):result({authenticated,name:authenticated?'Jack':null});
+  if(path==='public-messages'&&!body)return result(feed.map(x=>({...x,markedHelpful:null,myReaction:null})));
+  if(path==='auth-admin'&&body)return result({authenticated:true,role:'admin'});
+  if(path==='admin-session'&&body){authenticated=true;return result({authenticated:true,name:'Jack'})}
+  if(path==='login'&&body){authenticated=true;return result({authenticated:true,name:'Jack'})}
   if(path==='messages'&&!body)return result(feed);
   if(path==='messages'&&body){if(fail)return result({detail:'Offline'},503);feed=[...feed,{...base,id:body.id,name:'Jack',text:body.text,points:42,markedHelpful:null}];return result({ok:true})}
   if(path==='helpful'){feed=feed.map(x=>x.id===body.id?{...x,points:x.points+10,markedHelpful:true}:x);return result({ok:true})}
@@ -106,6 +112,35 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     sessionFail=false;find('cr-primary').fire('click');await wait();assert.ok(find('cr-chat'));assert.equal(find('cr-auth-form'),null);
     window.SpeakyChatRoom.dispose();
     authenticated=false;window.SpeakyChatRoom.mount(host,'vi');await wait();assert.ok(find('cr-auth'));assert.equal(find('cr-feed'),null);
-    console.log('Frontend smoke: 12 rank boundaries, no badges, rank detail, motion preference, server CP upgrade, send retry, auth state OK');
+    // Public mode: live feed precedes login, no member history request or mutation.
+    window.SpeakyChatRoom.dispose();window.SpeakyAuth={public:()=>true,role:()=>authenticated?'member':'guest',changed(){}};
+    const before=calls.length;
+    window.SpeakyChatRoom.mount(host,'en');await wait();
+    assert.ok(find('cr-feed'));assert.ok(find('cr-message-text'));assert.equal(find('cr-auth-form'),null);assert.equal(find('cr-input'),null);
+    assert.ok(calls.slice(before).some(x=>x.path==='public-messages'));assert.ok(!calls.slice(before).some(x=>x.path==='messages'));
+    const guestFeed=find('cr-feed');find('cr-guest-join').fire('click');assert.ok(find('cr-auth-dialog'));assert.equal(find('cr-feed'),guestFeed);
+    find('cr-auth-dismiss').fire('click');assert.equal(find('cr-auth-dialog'),null);assert.equal(find('cr-feed'),guestFeed);
+    find('cr-action').fire('click');assert.ok(find('cr-auth-form'));
+    find('cr-auth-dismiss').fire('click');assert.ok(!calls.slice(before).some(x=>x.body));
+    window.SpeakyChatRoom.requestLogin();assert.ok(find('cr-auth-form'));
+    find('cr-auth-form').fire('submit');await wait();
+    assert.ok(find('cr-input'));assert.equal(find('cr-auth-dialog'),null);
+    window.SpeakyChatRoom.dispose();authenticated=false;
+    window.SpeakyAuth={public:()=>true,role:()=> 'guest',changed(){}};
+    window.SpeakyChatRoom.mount(host,'en');await wait();find('cr-guest-join').fire('click');
+    const username=locate(find('cr-auth-form'),e=>e.name==='email');
+    assert.equal(username.type,'text','username must not be blocked by HTML email validation');
+    username.value='jackn';locate(find('cr-auth-form'),e=>e.name==='password').value='test-password-only';
+    const loginStart=calls.length;
+    find('cr-auth-form').fire('submit');await wait();
+    assert.deepEqual(calls.slice(loginStart).find(c=>c.path==='auth-admin').body,{username:'jackn',password:'test-password-only'});
+    assert.ok(!calls.slice(loginStart).some(c=>c.path==='login'));assert.equal(reloads,1);
+    window.SpeakyChatRoom.dispose();authenticated=false;
+    window.SpeakyAuth={public:()=>true,role:()=> 'admin',adminChatLinked:()=>true};
+    const connectStart=calls.length;
+    window.SpeakyChatRoom.mount(host,'en');await wait();
+    assert.ok(calls.slice(connectStart).some(c=>c.path==='admin-session'));assert.ok(find('cr-input'));
+    assert.equal(find('cr-auth-form'),null);
+    console.log('Frontend smoke: existing chat and CP, public feed, guest read-only, member and admin username login, automatic mapped chat session OK');
   }finally{window.SpeakyChatRoom.dispose()}
 })().catch(e=>{console.error(e);process.exitCode=1});
