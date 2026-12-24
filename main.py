@@ -2104,4 +2104,6 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
 
 
 app.include_router(chat_router)
+from community_feed import build_router as build_community_router
+app.include_router(build_community_router(db, lambda request: not AUTH or (READY and valid_session(request.cookies.get(COOKIE, "")))))
 app.mount('/', StaticFiles(directory=ROOT / 'static', html=True), name='web')

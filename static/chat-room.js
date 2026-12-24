@@ -298,7 +298,15 @@
       const meta=node('div','cr-meta');meta.append(this.memberNameplate(m));
       const bubbleLine=node('div','cr-bubble-line'),bubble=node('div','cr-bubble');
       if(m.replyTo)bubble.append(node('div','cr-reply-label','↪ '+this.t('Replying to ','Trả lời ')+m.replyTo));
-      bubble.append(node('p','cr-message-text',m.text));
+      const textNode=node('p','cr-message-text');
+      // Only recognise our own published lesson links; everything else remains plain text.
+      const lines=m.text.split('\n');lines.forEach((line,index)=>{
+        if(index)textNode.append(document.createTextNode('\n'));
+        try{const u=new URL(line);if(u.origin===location.origin&&u.pathname==='/'&&/^[a-f0-9]{32}$/.test(u.searchParams.get('lesson')||'')){
+          const a=node('a','cr-lesson-link','Open shared lesson ↗');a.href=location.origin+'/?lesson='+u.searchParams.get('lesson');textNode.append(a);return;
+        }}catch{}
+        textNode.append(document.createTextNode(line));
+      });bubble.append(textNode);
       const more=makeButton('···','cr-more',e=>this.openMessageMenu(e.currentTarget,m,own));
       more.setAttribute('aria-label',this.t('Message actions','Thao tác tin nhắn'));
       bubbleLine.append(bubble,more);body.append(meta,bubbleLine);
@@ -491,6 +499,13 @@
   }
   window.SpeakyChatRoom={
     mount(host,locale){this.dispose();active=new View(host,locale)},
+    prepareShare(text){
+      if(!active?.live()||!active.name||!active.field||draft.sending)return false;
+      const composed=[active.field.value.trim(),text].filter(Boolean).join('\n');
+      if(composed.length>2000)return false;
+      active.field.value=composed;draft.text=composed;draft.pending=null;
+      active.resizeField();active.updateSend();active.field.focus();return true;
+    },
     dispose(){if(active){active.dispose();active=null}}
   };
 })();

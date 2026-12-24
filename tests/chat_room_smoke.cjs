@@ -29,9 +29,9 @@ class Element {
 function locate(root,fn){if(fn(root))return root;for(const child of root.children){const hit=locate(child,fn);if(hit)return hit}return null}
 function collect(root,fn){return (fn(root)?[root]:[]).concat(...root.children.map(c=>collect(c,fn)))}
 const host=new Element('section');
-const doc={createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),hidden:false,addEventListener(){},removeEventListener(){},querySelector(){return null}};
+const doc={createElement:t=>new Element(t),createTextNode:t=>{const e=new Element('#text');e.textContent=t;return e},createElementNS:(_,t)=>new Element(t),hidden:false,addEventListener(){},removeEventListener(){},querySelector(){return null}};
 global.document=doc;global.window={getSelection:()=>null,addEventListener(){},removeEventListener(){},innerWidth:1200,innerHeight:800};
-global.navigator={}; // standalone test process
+global.location={origin:'https://speaky.example'};global.navigator={}; // standalone test process
 const prefs=new Map();global.localStorage={getItem:k=>prefs.get(k)||null,setItem:(k,v)=>prefs.set(k,v)};
 let observeCount=0,disconnectCount=0;
 global.IntersectionObserver=class {constructor(cb){this.cb=cb}observe(target){observeCount++;this.cb([{target,isIntersecting:true}])}disconnect(){disconnectCount++}};
@@ -84,7 +84,7 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     upgraded.fire('click');assert.match(find('cr-ranks').textContent,/500 CP/);
     find('cr-motion-toggle').fire('click');assert.equal(prefs.get('speaky.chat.nameplate.pause.v1'),'1');
     find('cr-close').fire('click');
-    const input=find('cr-input');input.value='Test reply';input.fire('input');assert.equal(find('cr-send').disabled,false);
+    const input=find('cr-input');assert.equal(window.SpeakyChatRoom.prepareShare('Lesson\nhttps://speaky.example/?lesson='+'a'.repeat(32)),true);assert.match(input.value,/Lesson/);assert.equal(calls.filter(x=>x.path==='messages'&&x.body).length,0);input.value='Test reply';input.fire('input');assert.equal(find('cr-send').disabled,false);
     fail=true;find('cr-composer').fire('submit');await wait();
     assert.equal(input.value,'Test reply');const first=calls.filter(x=>x.path==='messages'&&x.body).at(-1).body;
     fail=false;find('cr-composer').fire('submit');await wait();

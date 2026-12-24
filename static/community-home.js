@@ -1,0 +1,162 @@
+/* Speaky's private Community Home pilot. No sample cards, no automatic publication. */
+(() => {
+ 'use strict';
+ const idPattern=/^[a-f0-9]{32}$/;
+ const labels={YouTube:'YouTube / Listening',say:'Say It Right',reaction:'Reaction'};
+ const topics=['General','Australian English','Workplace'];
+ const key='speaky.community.bookmarks.v1';
+ let bridge={}, current=null, pendingPublish=false, filter='For you';
+ const $=id=>document.getElementById(id);
+ const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+ const btn=(text,cls,fn)=>{const b=n('button',cls,text);b.type='button';b.onclick=fn;return b};
+ const t=(en,vi)=>document.documentElement.lang==='vi'?vi:en;
+ const loadSaved=()=>{try{const x=JSON.parse(localStorage.getItem(key)||'[]');return new Set(Array.isArray(x)?x.filter(v=>typeof v==='string'&&idPattern.test(v)):[])}catch{return new Set()}};
+ let bookmarks=loadSaved();
+ function saveBookmarks(){try{localStorage.setItem(key,JSON.stringify([...bookmarks]))}catch{}}
+ async function api(path,body,signal){
+   const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+   let d;try{d=await r.json()}catch{throw Error('Unexpected server response')}
+   if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed ('+r.status+')');return d;
+ }
+ function link(id){return new URL('/?lesson='+encodeURIComponent(id),location.origin).href}
+ function closeLink(){if(new URLSearchParams(location.search).has('lesson'))history.replaceState(null,'',location.pathname)}
+ function live(v){return current===v&&v.root.isConnected}
+ async function open(v,id){
+   if(!idPattern.test(id)||!live(v)||v.opening)return;
+   v.opening=true;v.status.textContent=t('Opening saved lesson…','Đang mở bài học…');
+   try{
+     const lesson=await api('/api/community/open',{id},v.controller.signal);
+     if(live(v)){closeLink();bridge.open(lesson,id)}
+   }catch(e){if(live(v)){v.status.textContent=e.message;closeLink()}}
+   finally{v.opening=false}
+ }
+ function duration(v){return Number.isInteger(v)&&v>0?Math.floor(v/60)+':'+String(v%60).padStart(2,'0'):''}
+ function draw(v){
+   if(!live(v))return;
+   v.grid.replaceChildren();
+   for(const button of v.filters.children){button.classList.toggle('active',button.dataset.filter===filter);button.setAttribute('aria-pressed',String(button.dataset.filter===filter))}
+   const q=($('homeSearch').value||'').trim().toLocaleLowerCase();
+   const items=v.items.filter(x=>(!q||[x.title,x.author,x.topic,labels[x.kind]].join(' ').toLocaleLowerCase().includes(q))&&
+     (filter==='Saved'?bookmarks.has(x.id):topics.includes(filter)?x.topic===filter:true));
+   items.sort((a,b)=>filter==='Popular'?b.opens-a.opens||b.published-a.published:b.published-a.published);
+   if(!items.length){
+     const empty=n('div','home-empty');
+     if(v.loading)empty.append(n('strong','','Loading lessons…'));
+     else if(v.failed)empty.append(n('strong','','Could not load lessons'),btn('Retry','home-action',()=>load(v)));
+     else if(!v.items.length)empty.append(n('strong','',t('No published lessons yet','Chưa có bài học được đăng')),n('p','',t('Publish a saved lesson to start your community feed. Your learning history stays private until you choose to share.','Đăng một bài học đã lưu để bắt đầu. Lịch sử học không tự động được chia sẻ.')),btn(t('Publish a saved lesson','Đăng bài học đã lưu'),'home-primary',()=>publishDialog(v)));
+     else empty.append(n('strong','',t('No matching lessons','Không có bài học phù hợp')),btn('Clear filters','home-action',()=>{filter='For you';$('homeSearch').value='';draw(v)}));
+     v.grid.append(empty);return;
+   }
+   const visible=items.slice(0,v.visible);
+   for(const item of visible){
+     const card=n('article','home-lesson-card');
+     const cover=btn('','home-cover home-cover-'+item.kind,()=>open(v,item.id));cover.setAttribute('aria-label','Open '+item.title);
+     const fallback=n('span','home-cover-fallback');
+     // An honest cover for lessons without video thumbnails, not unrelated demo photos.
+     fallback.append(n('span','home-cover-symbol',item.kind==='YouTube'?'▶':item.kind==='say'?'Aa':'↗'),n('span','home-cover-type',labels[item.kind]||'Lesson'));
+     cover.append(fallback);
+     if(item.kind==='YouTube'&&typeof item.youtube_id==='string'&&/^[a-zA-Z0-9_-]{11}$/.test(item.youtube_id)){
+       const img=n('img','home-thumbnail');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
+       img.onerror=()=>img.remove();img.src='https://i.ytimg.com/vi/'+item.youtube_id+'/hqdefault.jpg';cover.append(img);
+     }
+     const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
+     const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
+     title.title=item.title;
+     const meta=n('div','home-card-meta',labels[item.kind]||item.kind);
+     const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
+     const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
+       bookmarks.has(item.id)?bookmarks.delete(item.id):bookmarks.add(item.id);saveBookmarks();draw(v);
+     });mark.setAttribute('aria-label',bookmarks.has(item.id)?'Remove bookmark':'Save bookmark');mark.setAttribute('aria-pressed',String(bookmarks.has(item.id)));mark.title='Bookmark';
+     const share=btn('↗','home-icon-btn',async()=>{
+       const message=item.title+'\n'+link(item.id);
+       if(v.chatHidden)toggleChat(v);
+       if(window.SpeakyChatRoom?.prepareShare?.(message)){v.status.textContent='Lesson added to chat draft. Press Send to share.';return}
+       try{await navigator.clipboard.writeText(link(item.id));v.status.textContent='Lesson link copied.'}catch{v.status.textContent=link(item.id)}
+     });share.setAttribute('aria-label','Share lesson');share.title='Share lesson';
+     const unpublish=btn('⋯','home-icon-btn',async()=>{
+       if(!confirm('Remove this lesson from Community Feed? It will remain in History.'))return;
+       unpublish.disabled=true;
+       try{await api('/api/community/unpublish',{id:item.id});if(live(v)){v.status.textContent='Unpublished. Your lesson is still in History.';await load(v)}}
+       catch(e){if(live(v)){v.status.textContent=e.message;unpublish.disabled=false}}
+     });unpublish.setAttribute('aria-label','Unpublish '+item.title);unpublish.title='Unpublish';
+     actions.append(mark,share,unpublish);bottom.append(owner,actions);info.append(title,meta,bottom);card.append(cover,info);v.grid.append(card);
+   }
+   if(visible.length<items.length)v.grid.append(btn('Show more lessons','home-more',()=>{v.visible+=24;draw(v)}));
+ }
+ async function load(v){
+   v.loading=true;v.failed=false;draw(v);
+   try{const d=await api('/api/community/feed',undefined,v.controller.signal);if(live(v)){v.items=(Array.isArray(d.items)?d.items:[]).filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));v.status.textContent=''}}
+   catch(e){if(live(v)){v.failed=true;v.status.textContent=e.message}}
+   finally{if(live(v)){v.loading=false;draw(v)}}
+ }
+ function toggleChat(v){
+   v.chatHidden=!v.chatHidden;v.root.classList.toggle('home-chat-collapsed',v.chatHidden);
+   v.chatToggle.textContent=v.chatHidden?'＋':'−';v.chatToggle.setAttribute('aria-expanded',String(!v.chatHidden));
+   v.chatToggle.setAttribute('aria-label',v.chatHidden?'Expand community chat':'Collapse community chat');
+   v.chatHost.hidden=v.chatHidden;
+   if(v.chatHidden){window.SpeakyChatRoom.dispose();v.chatHost.replaceChildren()}
+   else window.SpeakyChatRoom.mount(v.chatHost,v.locale);
+ }
+ async function publishDialog(v){
+   if(!live(v)||v.dialog?.isConnected)return;
+   const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
+   const title=n('h2','','Publish a saved lesson'),close=btn('×','home-icon-btn',()=>dialog.close());close.setAttribute('aria-label','Close');
+   const heading=n('div','home-dialog-heading');heading.append(title,close);
+   const notice=n('p','','Select a saved YouTube, Say It Right or Reaction lesson to share within this private Speaky website. Review its contents first; do not publish personal information.');
+   const search=n('input');search.type='search';search.placeholder='Search saved lessons';search.setAttribute('aria-label','Search saved lessons');
+   const lessonLabel=n('label','','Lesson'),select=n('select');select.required=true;lessonLabel.append(select);
+   const topicLabel=n('label','','Topic'),topic=n('select');for(const name of topics){const o=n('option','',name);o.value=name;topic.append(o)}topicLabel.append(topic);
+   const consentLabel=n('label','home-publish-consent'),consent=n('input');consent.type='checkbox';consent.required=true;
+   consentLabel.append(consent,n('span','','I have reviewed this lesson and want to share it with the community.'));
+   const status=n('p','home-dialog-status','Loading history…');status.setAttribute('role','status');
+   const submit=n('button','home-primary','Publish lesson');submit.type='submit';submit.disabled=true;
+   form.append(heading,notice,search,lessonLabel,topicLabel,consentLabel,status,submit);dialog.append(form);v.root.append(dialog);
+   dialog.addEventListener('close',()=>{dialog.remove();v.dialog=null});
+   dialog.showModal();
+   let rows=[];
+   function options(){const choice=select.value;select.replaceChildren();const placeholder=n('option','','Choose a lesson');placeholder.value='';select.append(placeholder);
+     for(const x of rows.filter(x=>String(x.title).toLocaleLowerCase().includes(search.value.toLocaleLowerCase()))){const o=n('option','',x.title+' · '+labels[x.kind]);o.value=x.id;select.append(o)}
+     if([...select.options].some(o=>o.value===choice))select.value=choice;
+   }
+   search.oninput=options;
+   try{const d=await api('/api/history',undefined,v.controller.signal);if(!live(v)||!dialog.isConnected)return;
+     rows=d.filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));options();status.textContent=rows.length?'':'No eligible saved lessons. Create one first.';submit.disabled=!rows.length
+   }catch(e){status.textContent=e.message}
+   form.onsubmit=async e=>{
+     e.preventDefault();if(submit.disabled||!idPattern.test(select.value)||!consent.checked)return;
+     submit.disabled=true;status.textContent='Publishing…';
+     try{await api('/api/community/publish',{id:select.value,topic:topic.value});if(live(v)){dialog.close();filter='For you';$('homeSearch').value='';await load(v)}}
+     catch(err){status.textContent=err.message;submit.disabled=false}
+   };
+ }
+ function mount(host,locale){
+   const root=n('div','home-layout'),left=n('section','home-feed'),right=n('aside','home-chat');
+   const header=n('div','home-feed-heading'),title=n('h1','home-title','Community lessons'),publish=btn('Publish lesson','home-action',()=>publishDialog(v));
+   header.append(title,publish);
+   const filters=n('div','home-filters'),status=n('p','home-status'),grid=n('div','home-grid');
+   status.setAttribute('role','status');
+   const chatTop=n('div','home-chat-top'),chatTitle=n('h2','','Community Chat'),chatToggle=btn('−','home-chat-toggle',()=>toggleChat(v));
+   chatToggle.setAttribute('aria-label','Collapse community chat');chatToggle.setAttribute('aria-expanded','true');
+   chatTop.append(chatTitle,chatToggle);const chatHost=n('div','home-chat-host');right.append(chatTop,chatHost);left.append(header,filters,status,grid);root.append(left,right);host.replaceChildren(root);
+   const v={root,grid,filters,status,chatHost,chatToggle,locale,items:[],visible:24,loading:true,failed:false,controller:new AbortController(),chatHidden:false};current=v;
+   for(const name of ['For you','Latest','Popular','Australian English','Workplace','Saved']){const b=btn(name,'home-filter',()=>{filter=name;v.visible=24;draw(v)});b.dataset.filter=name;filters.append(b)}
+   $('homeSearch').oninput=()=>{v.visible=24;draw(v)};
+   window.SpeakyChatRoom.mount(chatHost,locale);load(v);
+   if(pendingPublish){pendingPublish=false;publishDialog(v)}
+ }
+ function dispose(){if(!current)return;current.controller.abort();if(current.dialog?.open)current.dialog.close();current=null}
+ function setup(callbacks){
+   bridge=callbacks;const actions=$('createActions');actions.replaceChildren();
+   for(const [title,target] of [['YouTube / Podcast','YouTube'],['Say It Right','Say it Right'],['Reaction','Reaction'],['Audio (existing tool)','Audio'],['Mind Map (existing tool)','Mind Map']]){
+     actions.append(btn(title,'home-create-item',()=>{if(bridge.navigate(target))$('createMenu').open=false}));
+   }
+   actions.append(btn('Publish saved lesson','home-create-item',()=>{
+     $('createMenu').open=false;
+     if(current)publishDialog(current);
+     else {pendingPublish=true;if(!bridge.navigate('Home'))pendingPublish=false}
+   }));
+   document.addEventListener('pointerdown',e=>{if($('createMenu').open&&!$('createMenu').contains(e.target))$('createMenu').open=false});
+   document.addEventListener('keydown',e=>{if(e.key==='Escape')$('createMenu').open=false});
+ }
+ window.SpeakyCommunityHome={setup,mount,dispose,openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};
+})();
