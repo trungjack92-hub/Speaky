@@ -137,10 +137,23 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     assert.ok(!calls.slice(loginStart).some(c=>c.path==='login'));assert.equal(reloads,1);
     window.SpeakyChatRoom.dispose();authenticated=false;
     window.SpeakyAuth={public:()=>true,role:()=> 'admin',adminChatLinked:()=>true};
+    feed.push({...base,id:crypto.randomUUID(),name:'Jack',points:10,isAdmin:true,text:'Verified admin message'});
+    feed.push({...base,id:crypto.randomUUID(),name:'Admin',points:0,isAdmin:false,text:'Ordinary member'});
     const connectStart=calls.length;
     window.SpeakyChatRoom.mount(host,'en');await wait();
     assert.ok(calls.slice(connectStart).some(c=>c.path==='admin-session'));assert.ok(find('cr-input'));
     assert.equal(find('cr-auth-form'),null);
+    const adminPlate=collect(find('cr-feed'),e=>classes(e).includes('cr-np-admin'));
+    assert.equal(adminPlate.length,1);assert.equal(adminPlate[0].textContent,'Admin');
+    assert.equal(find('cr-account').querySelector('.cr-np-admin').textContent,'Admin');
+    adminPlate[0].fire('click');assert.match(find('cr-ranks').textContent,/10 CP/);
+    assert.equal(find('cr-np-large').textContent,'Admin');assert.ok(find('cr-admin-role'));
+    assert.equal(collect(find('cr-ranks'),c=>classes(c).includes('cr-np-mini')).length,6);
+    window.SpeakyChatRoom.dispose();authenticated=false;
+    window.SpeakyAuth={public:()=>true,role:()=> 'guest'};
+    window.SpeakyChatRoom.mount(host,'en');await wait();
+    assert.equal(collect(find('cr-feed'),e=>classes(e).includes('cr-np-admin')).length,1);
+    assert.equal(find('cr-input'),null);
     console.log('Frontend smoke: existing chat and CP, public feed, guest read-only, member and admin username login, automatic mapped chat session OK');
   }finally{window.SpeakyChatRoom.dispose()}
 })().catch(e=>{console.error(e);process.exitCode=1});

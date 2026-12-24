@@ -53,3 +53,18 @@
 .cr-root.cr-np-page-hidden .cr-np *, .cr-root.cr-np-page-hidden .cr-np:after, .cr-root.cr-np-page-hidden .cr-np .cr-np-surface:before, .cr-root.cr-np-page-hidden .cr-np .cr-np-surface:after,
 .cr-np.cr-np-offscreen *, .cr-np.cr-np-offscreen:after, .cr-np.cr-np-offscreen .cr-np-surface:before, .cr-np.cr-np-offscreen .cr-np-surface:after{animation-play-state:paused!important}
 @media(max-width:560px){.cr-root .cr-np{height:25px;font-size:12px;padding:0 9px;max-width:min(100%,200px)}.cr-account .cr-np{max-width:min(100%,115px)}.cr-root .cr-np.cr-np-large{font-size:26px;height:56px}.cr-root .cr-np.cr-np-mini{height:23px;font-size:11px}}
+
+/* Admin is a verified role, not a new CP rank. Crimson Phoenix. */
+.cr-np.cr-np-admin{--rim:#ffb9db;--ink:#fff5fa;background:linear-gradient(125deg,#340922,#9a2048 55%,#270d41);box-shadow:inset 0 0 0 1px #ffc4e34d,0 0 8px #f0449280,0 0 14px #ff475133;text-shadow:0 1px 4px #380c2d}
+.cr-np.cr-np-admin .cr-np-surface::before{background:radial-gradient(ellipse at 15% 120%,#ffa54bcc 5%,transparent 47%),radial-gradient(ellipse at 80% 120%,#ff4da5b0 5%,transparent 60%);transform-origin:bottom center;animation:cr-np-phoenix-flame 2.8s ease-in-out infinite alternate}
+.cr-np.cr-np-admin .cr-np-surface::after{inset:0;background:linear-gradient(125deg,transparent 35%,#ffd7f32b 49%,transparent 64%);animation:cr-np-sweep 8s ease-in-out infinite;transform:translateX(-100%)}
+.cr-np.cr-np-admin:after{content:"";position:absolute;inset:-2px;border:1px solid #ef6a9d;border-radius:inherit;pointer-events:none;animation:cr-np-aura 4.5s ease-in-out infinite}
+.cr-np.cr-np-admin .cr-np-particles i{background:#fff1c7;box-shadow:0 0 4px #ff9c71;width:2px;height:2px;top:auto;bottom:2px;animation:cr-np-phoenix-ember 3.2s linear infinite}
+.cr-np.cr-np-admin .cr-np-particles i:nth-child(1){animation-delay:-.35s}
+.cr-np.cr-np-admin .cr-np-particles i:nth-child(2){animation-delay:-1.6s}
+.cr-np.cr-np-admin .cr-np-particles i:nth-child(3){animation-delay:-2.4s}
+.cr-np.cr-np-admin .cr-np-particles i:nth-child(4){animation-delay:-.8s}
+.cr-np.cr-np-admin .cr-np-particles i:nth-child(5){animation-delay:-2.9s}
+@keyframes cr-np-phoenix-flame{from{transform:scaleY(.75);opacity:.6}to{transform:scaleY(1.3);opacity:1}}
+@keyframes cr-np-phoenix-ember{0%{transform:translate(0,0);opacity:0}22%{opacity:.9}100%{transform:translate(4px,-26px);opacity:0}}
+.cr-admin-role{color:#94294e;font-size:12px;font-weight:650;margin:0 0 8px}

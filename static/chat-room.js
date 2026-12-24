@@ -35,14 +35,15 @@
   const nameplateTheme={Explorer:'explorer',ActiveMember:'active',Contributor:'contributor',Mentor:'mentor',Ambassador:'ambassador',Legend:'legend'};
   const MOTION_KEY='speaky.chat.nameplate.pause.v1';
   function readMotionPreference(){try{return localStorage.getItem(MOTION_KEY)==='1'}catch{return false}}
-  function nameplate(rank, name, {size='',action=null,label=''}={}){
-    const theme=nameplateTheme[rank?.[2]]||'unknown';
-    const animated=['contributor','mentor','ambassador','legend'].includes(theme);
+  function nameplate(rank, name, {size='',action=null,label='',admin=false}={}){
+    if(admin)name='Admin';
+    const theme=admin?'admin':nameplateTheme[rank?.[2]]||'unknown';
+    const animated=['contributor','mentor','ambassador','legend','admin'].includes(theme);
     const cls='cr-np cr-np-'+theme+(size?' cr-np-'+size:'')+(animated?' cr-np-animated':'');
     const plate=action?makeButton('',cls,action):node('span',cls);
     const surface=node('span','cr-np-surface'),particles=node('span','cr-np-particles');
     surface.setAttribute('aria-hidden','true');particles.setAttribute('aria-hidden','true');
-    if(theme==='ambassador'||theme==='legend')for(let i=0;i<5;i++)particles.append(node('i'));
+    if(theme==='ambassador'||theme==='legend'||theme==='admin')for(let i=0;i<5;i++)particles.append(node('i'));
     plate.append(surface,particles,node('span','cr-np-name',name||''));
     if(action)plate.setAttribute('aria-label',label||name);
     plate.title=name||'';
@@ -356,7 +357,7 @@
       if(this.guest){this.account.replaceChildren(node('span','cr-guest-label',this.t('Guest','Khách')));return}
       const mine=[...this.messages].reverse().find(m=>m.name===this.name);
       const rank=rankFor(mine?.points);
-      const plate=nameplate(rank,this.name,{action:()=>this.openRanks({name:this.name,own:true}),label:this.t('View my community rank','Xem cấp bậc của tôi')});
+      const plate=nameplate(rank,this.name,{admin:mine?.isAdmin===true,action:()=>this.openRanks({name:this.name,own:true}),label:this.t('View my community rank','Xem cấp bậc của tôi')});
       const menu=makeButton('⌄','cr-account-btn cr-account-more',e=>{
         this.openMenu(e.currentTarget,[
           [this.t('My rank','Cấp bậc của tôi'),()=>this.openRanks({name:this.name,own:true})],
@@ -367,10 +368,10 @@
       this.account.replaceChildren(plate,menu);this.syncMotion();
     }
     memberNameplate(m){
-      if(this.guest)return nameplate(rankFor(m.points),m.name);
+      if(this.guest)return nameplate(rankFor(m.points),m.name,{admin:m.isAdmin===true});
       return nameplate(rankFor(m.points),m.name,{
-        action:()=>this.openRanks({name:m.name,id:m.id,own:m.name===this.name}),
-        label:this.t('View rank and points for ','Xem hạng và điểm của ')+m.name
+        admin:m.isAdmin===true,action:()=>this.openRanks({name:m.name,id:m.id,own:m.name===this.name}),
+        label:this.t('View rank and points for ','Xem hạng và điểm của ')+(m.isAdmin===true?'Admin':m.name)
       });
     }
     renderFeed(forceBottom=false){
@@ -402,7 +403,7 @@
       const body=node('div','cr-message-body');
       const meta=node('div','cr-meta');meta.append(this.memberNameplate(m));
       const bubbleLine=node('div','cr-bubble-line'),bubble=node('div','cr-bubble');
-      if(m.replyTo)bubble.append(node('div','cr-reply-label','↪ '+this.t('Replying to ','Trả lời ')+m.replyTo));
+      if(m.replyTo)bubble.append(node('div','cr-reply-label','↪ '+this.t('Replying to ','Trả lời ')+(m.replyToAdmin===true?'Admin':m.replyTo)));
       const textNode=node('p','cr-message-text');
       // Only recognise our own published lesson links; everything else remains plain text.
       const lines=m.text.split('\n');lines.forEach((line,index)=>{
@@ -439,11 +440,11 @@
     }
     replyTo(m){
       if(this.guest){this.requestLogin();return}
-      draft.reply={id:m.id,name:m.name};this.renderReply();this.field.focus();this.updateSend();
+      draft.reply={id:m.id,name:m.name,admin:m.isAdmin===true};this.renderReply();this.field.focus();this.updateSend();
     }
     renderReply(){
       this.replyRow.replaceChildren();this.replyRow.hidden=!draft.reply;
-      if(draft.reply)this.replyRow.append(node('span','','↪ '+this.t('Replying to ','Trả lời ')+draft.reply.name),makeButton('×','cr-close',()=>{draft.reply=null;this.renderReply();this.updateSend()}));
+      if(draft.reply)this.replyRow.append(node('span','','↪ '+this.t('Replying to ','Trả lời ')+ (draft.reply.admin?'Admin':draft.reply.name)),makeButton('×','cr-close',()=>{draft.reply=null;this.renderReply();this.updateSend()}));
     }
     resizeField(){
       if(!this.field)return;this.field.style.height='auto';this.field.style.height=Math.min(108,this.field.scrollHeight)+'px';
@@ -487,7 +488,7 @@
       if(this.guest){this.requestLogin();return}
       if(!this.name||!this.connected||this.pending.has(m.id)||(path==='helpful'&&(m.markedHelpful||this.confirmed.has(m.id)||m.name===this.name)))return;
       if((path==='blocks'||path==='reports')&&m.name===this.name)return;
-      if(path==='blocks'&&!window.confirm(this.t('Block ','Chặn ')+m.name+'?'))return;
+      if(path==='blocks'&&!window.confirm(this.t('Block ','Chặn ')+(m.isAdmin===true?'Admin':m.name)+'?'))return;
       if(path==='reports'&&!window.confirm(this.t('Report this message?','Báo cáo tin nhắn này?')))return;
       this.pending.add(m.id);this.showNotice();
       try{
@@ -585,7 +586,8 @@
       this.panel.replaceChildren();
       const head=node('div','cr-ranks-head');head.append(node('strong','','Rank details'),makeButton('×','cr-close',()=>this.closeRanks()));this.panel.append(head);
       const card=node('div','cr-rank-card');
-      card.append(nameplate(rank,chosen.name||this.t('Member','Thành viên'),{size:'large'}),node('h2','',rank?rank[0]:this.t('Rank unavailable','Chưa có thông tin cấp bậc')));
+      card.append(nameplate(rank,chosen.name||this.t('Member','Thành viên'),{size:'large',admin:m?.isAdmin===true}),node('h2','',rank?rank[0]:this.t('Rank unavailable','Chưa có thông tin cấp bậc')));
+      if(m?.isAdmin===true)card.append(node('p','cr-admin-role',this.t('Community administrator','Quản trị viên cộng đồng')));
       if(rank){
         card.append(node('strong','cr-points',format(points)+' CP'));
         if(next){
