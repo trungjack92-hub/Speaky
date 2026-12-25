@@ -1,4 +1,4 @@
-// Actual tab list and related context UI, isolated from provider calls.
+// Actual tab list and removal of related context UI, isolated from provider calls.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const script=fs.readFileSync('static/script.js','utf8');
 const start=script.indexOf('function showResults('),end=script.indexOf('function interactiveTranscript(');
@@ -23,19 +23,17 @@ ctx.answerInfographicControl=()=>new E('button','Infographic');
 ctx.speakyFetch=async path=>{calls.push(path);return {ok:true,json:async()=>({expression_coaching:[{title:'Plan clearly',quote:'We need a roadmap.',transfer:'Lead with an aim.',steps:[{role:'Aim',quote:'We need a roadmap.',explanation:'Show the goal.',phrases:[{phrase:'roadmap',effect:'Clear direction',example:'Make a roadmap for the project.'}],imagery:'A map represents direction.',frame:'We need a plan for ...'}]}]})}};
 vm.createContext(ctx);vm.runInContext(script.slice(start,end)+script.slice(script.indexOf('function transcriptReadableText('),script.indexOf('function youtubeTranscript('))+script.slice(script.indexOf('function youtubeExpressionCoach('),script.indexOf('function youtubeAnswerCoach(')),ctx);
 (async()=>{
- const d={title:'Original video',youtube_id:'abcdefghijk',history_id:'a'.repeat(32),analysis:{overview:{summary:'Original summary',takeaway:'Takeaway',topics:[]},vocabulary:[],grammar:[]}};
+ const d={related_context:{en:research},title:'Original video',youtube_id:'abcdefghijk',history_id:'a'.repeat(32),analysis:{overview:{summary:'Original summary',takeaway:'Takeaway',topics:[]},vocabulary:[],grammar:[]}};
  ctx.showResults(d);
  const nav=walk(host,x=>x.className==='result-tabs')[0];
  assert.deepEqual(nav.children.map(x=>x.textContent),['Overview','Transcript','Listening Lab','Vocabulary','Grammar']);
  assert.ok(host.textContent.includes('Original summary'));
  const publish=walk(host,x=>x.textContent==='Publish to Home')[0];assert.ok(publish);publish.click();assert.equal(published[0].id,d.history_id);
- assert.ok(host.textContent.includes('Beyond the video'));
- const button=walk(host,x=>x.textContent==='Find related context')[0];assert.ok(button);
- await button.click();
- assert.equal(calls.length,1);
- assert.ok(host.textContent.includes('Related background.'));
- const cites=walk(host,x=>x.className==='video-context-citation');assert.equal(cites.length,1);assert.equal(cites[0].href,'https://example.org/context');
- nav.children[0].click();assert.equal(calls.length,1);assert.ok(host.textContent.includes('Related background.'));
+ assert.ok(!host.textContent.includes('Beyond the video'));
+ assert.ok(!host.textContent.includes('Find related context'));
+ assert.ok(!host.textContent.includes('Related background.'));
+ assert.equal(calls.length,0);assert.equal(d.related_context.en,research);
+ nav.children[0].click();assert.equal(calls.length,0);assert.ok(!host.textContent.includes('Related background.'));
  assert.equal(calls.filter(x=>x.includes('youtube-expression-coach')).length,0);
  // Legacy renderer remains available for saved content and older callers.
  const legacy=new E('div');ctx.youtubeExpressionCoach(legacy,d);
@@ -49,5 +47,18 @@ vm.createContext(ctx);vm.runInContext(script.slice(start,end)+script.slice(scrip
  assert.equal(calls.filter(x=>x.includes('youtube-expression-coach')).length,1);
  nav.children[0].click();ctx.youtubeExpressionCoach(legacy,d);
  assert.equal(calls.filter(x=>x.includes('youtube-expression-coach')).length,1);
- console.log('Overview, five-tab layout and legacy Expression Coach: original wording, logical moves, phrases, imagery, saved enrichment, preserved Q&A, context links OK');
+ // Header action is independent of the selected learning tab and member role.
+ const mounted=[];
+ d.lesson_version={lesson_code:'ABC123DEF',data_version:'000000000'};
+ ctx.window.SpeakyLessonVersion={render(meta){meta.append(new E('span','Version'))},mountSingle(action,id){mounted.push(id);action.append(new E('button','Upgrade lesson'))}};
+ ctx.window.SpeakyAuth={role:()=> 'admin'};
+ const adminPage=ctx.showResults(d);
+ assert.deepEqual(mounted,[d.history_id]);
+ assert.equal(walk(adminPage,x=>x.tagName==='button'&&x.textContent==='Upgrade lesson').length,1);
+ assert.equal(walk(adminPage,x=>x.className==='result-tabs').length,1);
+ ctx.window.SpeakyAuth={role:()=> 'member'};
+ const memberPage=ctx.showResults(d);
+ assert.equal(walk(memberPage,x=>x.tagName==='button'&&x.textContent==='Upgrade lesson').length,0);
+ assert.equal(mounted.length,1);
+ console.log('Overview, five-tab layout and legacy Expression Coach: original wording, logical moves, phrases, imagery, saved enrichment, preserved Q&A, related context hidden without data deletion OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

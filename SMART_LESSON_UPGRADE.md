@@ -33,3 +33,13 @@
 - Backups retain pre-migration JSON. No database ID change or destructive schema
   migration. No auto AI jobs on read. The existing explicit comparison and
   other learning functions remain unchanged. No external service configuration.
+
+## V2.1 — per-lesson action, release 000000003
+- Admin can open a saved video and use **Upgrade lesson** beside its version,
+  independently of the active tab. The existing History bulk and single-row
+  controls remain. A single action sends exactly one stored lesson ID.
+- The control checks the server before starting; it reports current/no automatic
+  upgrade available without an AI request. Running jobs are polled and the
+  lesson version and vocabulary comparisons refresh without reloading the video.
+- Overview no longer displays related context; prior saved context and its API
+  remain intact. The data target is still 000000002 (no new data migration).

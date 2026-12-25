@@ -2314,7 +2314,13 @@ def lesson_upgrade_detail(key: str,request: Request):
     words,cues=smart_upgrade.parts(lesson['data'])
     pending=missing_youtube_thinking(words,cues,limit=None) if words and cues else []
     blocked={w['phrase'] for w in words if isinstance(w,dict) and isinstance(w.get('phrase'),str) and not youtube_thinking_complete(w.get('thinking'),w['phrase'])}-set(pending)
-    return {'vocabulary':words,'pending':len(pending),'blocked':len(blocked),'lesson_version':lesson_versions.summary(video_version_info(key,lesson['data'])),'job':_upgrade_jobs.snapshot()}
+    with closing(db_for('admin')) as conn, conn:
+        if PUBLIC_ACCESS:
+            from public_feed import init
+            init(conn)
+        plan=_upgrade_plan(conn,key,lesson['data'])
+    return {'vocabulary':words,'pending':len(pending),'blocked':len(blocked),'available':plan['available'],
+            'lesson_version':lesson_versions.summary(plan),'job':_upgrade_jobs.snapshot()}
 
 
 @app.post('/api/admin/lesson-upgrade/stop')

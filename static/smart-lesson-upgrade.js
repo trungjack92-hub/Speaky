@@ -3,12 +3,13 @@ function renderLessonVersion(host,info,locale,compact=false){
  if(!host||!info||!/^\d{9}$/.test(info.data_version)||!/^[A-Z0-9]{9}$/.test(info.lesson_code))return;
  const vi=locale==='vi',t=(a,b)=>vi?a:b;
  const states={current:t('Đã cập nhật','Current'),update:t('Cần nâng cấp','Update available'),review:t('Cần kiểm tra','Needs review')};
+ const expanded=host.querySelector?.('details')?.open;
  host.replaceChildren();
  const label=el('span',t('Bài học ','Lesson ')+info.lesson_code+' · '+t('Dữ liệu ','Data ')+info.data_version);
  const badge=el('span',states[info.status]||states.review,'lesson-version-state '+info.status);
  host.append(label,badge);
  if(compact)return;
- const detail=el('details',null,'lesson-version-details');
+ const detail=el('details',null,'lesson-version-details');detail.open=!!expanded;
  detail.append(el('summary',t('Phiên bản hệ thống ','System release ')+info.release_code+' · '+t('Mục tiêu ','Target ')+info.target_version));
  const names={overview:'Overview',captions:t('Phụ đề','Captions'),listening_lab:'Listening Lab',vocabulary:t('Từ vựng','Vocabulary'),grammar:'Grammar',discussion:'Discussion'};
  const labels={ready:t('Đạt kiểm tra','Validated'),runtime:t('Theo giao diện hiện tại','Current runtime'),update:t('Thiếu dữ liệu','Missing data'),review:t('Cần kiểm tra','Needs review')};
@@ -19,7 +20,72 @@ function renderLessonVersion(host,info,locale,compact=false){
  detail.append(el('small',t('Kiểm tra cấu trúc dữ liệu, không xác nhận độ chính xác tuyệt đối của phụ đề.','Structural checks do not guarantee caption accuracy.')));
  host.append(detail);
 }
-window.SpeakyLessonVersion={render:renderLessonVersion};
+// A lesson-level action shares the same admin-only job API as History.
+function mountSingleLessonUpgrade(host,id,locale,onUpdate){
+ if(window.SpeakyAuth?.role?.()!=='admin'||!(/^[a-f0-9]{32}$/).test(id))return;
+ const vi=locale==='vi',t=(a,b)=>vi?a:b,endpoint='/api/admin/lesson-upgrade';
+ const button=el('button',t('↻ Nâng cấp bài học','↻ Upgrade lesson'),'lesson-version-upgrade');
+ button.type='button';button.disabled=true;
+ const status=el('small','','lesson-version-feedback');status.setAttribute('role','status');
+ host.append(button,status);
+ let busy=false,timer=null,ownJob=null;
+ async function request(path,body){
+  const response=await speakyFetch(endpoint+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:t('Không thể nâng cấp.','Upgrade request failed.'));return result;
+ }
+ async function read(){
+  const result=await request('/lesson/'+encodeURIComponent(id));
+  if(!host.isConnected)return null;
+  onUpdate(result);
+  return result;
+ }
+ function paint(result,checked=false){
+  if(!result||!host.isConnected)return;
+  const job=result.job,running=job?.status==='running';
+  button.disabled=busy||running;
+  button.textContent=running&&job.current===id?t('Đang nâng cấp…','Upgrading…'):t('↻ Nâng cấp bài học','↻ Upgrade lesson');
+  if(running){
+   status.textContent=job.current===id?t('Đang cập nhật bài học này…','Updating this lesson…'):t('Đang có tiến trình nâng cấp khác.','Another upgrade is running.');
+   clearTimeout(timer);timer=setTimeout(refresh,2000);return;
+  }
+  const error=ownJob&&job?.id===ownJob?job.errors?.find(e=>e.id===id):null;
+  if(error){status.textContent=error.detail;ownJob=null;return;}
+  if(result.lesson_version?.status==='current'){
+   status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
+  }else if(!result.available){
+   status.textContent=t('Cần kiểm tra dữ liệu; chưa có bản nâng cấp tự động phù hợp.','Needs review; no automatic upgrade is available.');
+  }else{
+   status.textContent=result.pending?t('Còn '+result.pending+' cụm cần bổ sung.','Pending '+result.pending+' comparisons.'):t('Có thể kiểm tra và cập nhật phiên bản.','Version can be validated and updated.');
+  }
+  ownJob=null;
+ }
+ async function refresh(){
+  if(!host.isConnected)return;
+  try{paint(await read());}
+  catch(e){if(host.isConnected){button.disabled=busy;status.textContent=e.message;}}
+ }
+ button.onclick=async()=>{
+  if(busy||button.disabled||!host.isConnected)return;
+  busy=true;button.disabled=true;clearTimeout(timer);status.textContent=t('Đang kiểm tra phiên bản…','Checking version…');
+  let result=null,error='';
+  try{
+   result=await read();
+   if(!result||result.job?.status==='running'||!result.available)return;
+   if(!confirm(t('Chỉ nâng cấp bài học này. Có thể phát sinh lượt AI nếu thiếu dữ liệu. Tiếp tục?','Upgrade only this lesson. AI charges may apply if data is missing. Continue?')))return;
+   const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
+   result=await read();
+  }catch(e){error=e.message;}
+  finally{
+   busy=false;
+   if(host.isConnected){
+    if(result)paint(result,true);else button.disabled=false;
+    if(error)status.textContent=error;
+   }
+  }
+ };
+ refresh();
+}
+window.SpeakyLessonVersion={render:renderLessonVersion,mountSingle:mountSingleLessonUpgrade};
 // Administrator-only History controls. The server independently enforces role.
 function mountLessonUpgrade(panel,tools,redraw,locale){
  const vi=locale==='vi',t=(a,b)=>vi?a:b;
@@ -57,8 +123,11 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  }
  all.onclick=()=>start(null);stop.onclick=async()=>{stop.disabled=true;try{const r=await request('/stop',{});job=r.job;await refresh()}catch(e){status.textContent=e.message;stop.disabled=false}};
  refresh();
- return {decorate(info,row,x){const item=entries.get(x.id);const meta=el('div',null,'lesson-version-meta');renderLessonVersion(meta,item?.eligible?item:x.lesson_version,locale,true);if(meta.children.length)info.append(meta);if(!item?.eligible)return;
-   if(item.available){const hint=el('small',item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):t('Có bản nâng cấp','Update available'));info.append(hint);const button=el('button',t('Nâng cấp','Upgrade'));button.disabled=starting||job?.status==='running';button.onclick=()=>start([x.id]);row.append(button);}
+ return {decorate(info,row,x){const item=entries.get(x.id);const meta=el('div',null,'lesson-version-meta');renderLessonVersion(meta,item?.eligible?item:x.lesson_version,locale,true);if(meta.children.length)info.append(meta);const button=el('button',t('Nâng cấp','Upgrade'));button.type='button';
+   button.disabled=!item?.available||starting||job?.status==='running';
+   if(item?.available){const hint=el('small',item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):t('Có bản nâng cấp','Update available'));info.append(hint);}
+   else button.title=t('Không có bản nâng cấp tự động cần chạy.','No automatic upgrade is needed or available.');
+   button.onclick=()=>start([x.id]);row.append(button);
 
  }};
 }

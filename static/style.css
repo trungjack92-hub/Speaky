@@ -716,3 +716,10 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .lesson-version-details{flex-basis:100%;max-width:100%;overflow-wrap:anywhere}
 .lesson-version-details summary{cursor:pointer;font-weight:600;color:#246d8a}
 .lesson-version-component{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #e5edf0}
+
+/* Keep the per-lesson admin action beside version information, not inside a tab. */
+.lesson-version-bar{display:flex;align-items:flex-start;gap:8px 16px;flex-wrap:wrap}
+.lesson-version-bar>.lesson-version-meta{flex:1 1 250px;min-width:0}
+.lesson-version-action{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:100%;margin:6px 0}
+.lesson-version-upgrade{color:#176889;background:#eaf4f8;border:1px solid #bed9e5;font-size:13px;font-weight:650;padding:6px 12px;white-space:nowrap}
+.lesson-version-feedback{color:#536875;font-size:12px;line-height:1.4;max-width:260px;overflow-wrap:anywhere}

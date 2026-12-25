@@ -147,6 +147,9 @@ class PublicAccessTests(unittest.TestCase):
             conn.execute('UPDATE lessons SET data=?,audio=? WHERE id=?',(json.dumps(data),b'audio',self.admin_key))
         route='/api/history/'+self.admin_key
         before=self.admin.get(route).json()['data']['lesson_version']
+        detail='/api/admin/lesson-upgrade/lesson/'+self.admin_key
+        self.assertTrue(self.admin.get(detail).json()['available'])
+        self.assertEqual(self.alice.get(detail).status_code,403)
         self.assertRegex(before['lesson_code'],r'^[A-Z0-9]{9}$')
         self.assertEqual(before['data_version'],v.LEGACY)
         self.assertEqual(before['status'],'update')
@@ -169,6 +172,9 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(after['lesson_code'],before['lesson_code'])
         self.assertEqual(after['data_version'],v.DATA_TARGET)
         self.assertEqual(after['status'],'current')
+        self.assertFalse(self.admin.get(detail).json()['available'])
+        self.assertEqual(after['release_code'],'000000003')
+        self.assertEqual(after['target_version'],'000000002')
         self.assertEqual(after['release_code'],v.RELEASE)
         self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
         imported_data=self.alice.get('/api/history/'+imported).json()['data']
