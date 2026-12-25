@@ -8,7 +8,7 @@ import hashlib
 import math
 import re
 
-RELEASE = '000000003'
+RELEASE = '000000004'
 DATA_TARGET = '000000002'
 LEGACY = '000000000'
 BASELINE = '000000001'

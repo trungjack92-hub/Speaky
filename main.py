@@ -20,6 +20,7 @@ from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
+import openai
 from openai import OpenAI, APIStatusError
 
 ROOT = Path(__file__).resolve().parent
@@ -2168,6 +2169,62 @@ def _upgrade_catalog():
         return out
 
 
+def _comparison_error(exc, lang):
+    """Classify provider failures without exposing raw responses, keys or captions."""
+    vi=lang=='vi'
+    def message(v,e): return v if vi else e
+    status=getattr(exc,'status_code',None) if isinstance(exc,APIStatusError) else None
+    code=getattr(exc,'code',None) if isinstance(exc,APIStatusError) else None
+    # SDK names may differ across versions: use exported exception classes only.
+    timeout_type=getattr(openai,'APITimeoutError',())
+    connection_type=getattr(openai,'APIConnectionError',())
+    retry=False
+    if status in (500,502,503,504):
+        retry=True
+        detail=message(f'OpenAI tạm thời gián đoạn (HTTP {status}). Thử lại sau.',f'OpenAI temporarily unavailable (HTTP {status}). Try later.')
+    elif status==429:
+        retry=code=='rate_limit_exceeded'
+        detail=message('OpenAI HTTP 429: hết quota hoặc giới hạn tốc độ. Kiểm tra billing/quota trong OpenAI.','OpenAI HTTP 429: quota or rate limit. Check OpenAI billing/quota.')
+    elif status==401:
+        detail=message('OpenAI HTTP 401: API key không hợp lệ. Kiểm tra OPENAI_API_KEY trên Railway.','OpenAI HTTP 401: invalid API key. Check OPENAI_API_KEY on Railway.')
+    elif code=='model_not_found' or status==404:
+        detail=message(f'OpenAI HTTP {status}: model không khả dụng. Kiểm tra SPEAKY_YOUTUBE_MODEL và quyền truy cập model trên Railway.',f'OpenAI HTTP {status}: model unavailable. Check SPEAKY_YOUTUBE_MODEL and model access on Railway.')
+    elif status==403:
+        detail=message('OpenAI HTTP 403: không có quyền truy cập. Kiểm tra project, API key và quyền model.','OpenAI HTTP 403: access denied. Check project, key and model permissions.')
+    elif status in (400,413,422):
+        detail=message(f'OpenAI HTTP {status}: yêu cầu hoặc cấu hình model không hợp lệ. Kiểm tra SPEAKY_YOUTUBE_MODEL.',f'OpenAI HTTP {status}: invalid request or model configuration. Check SPEAKY_YOUTUBE_MODEL.')
+    elif isinstance(exc,timeout_type) or status==408:
+        detail=message('OpenAI phản hồi quá thời gian. Chưa xác nhận kết quả; thử lại thủ công.','OpenAI timed out. Result unconfirmed; retry manually.')
+    elif isinstance(exc,connection_type):
+        detail=message('Không kết nối được OpenAI. Kiểm tra kết nối Railway rồi thử lại.','Could not connect to OpenAI. Check Railway connectivity and retry.')
+    elif isinstance(exc,sqlite3.Error):
+        detail=message('Không ghi được dữ liệu nâng cấp vào database. Kiểm tra Railway volume/database.','Could not write upgrade data to the database. Check Railway volume/database.')
+    else:
+        detail=message('Lỗi xử lý nâng cấp. Kiểm tra Railway Logs (Smart Upgrade).','Upgrade processing error. Check Railway Logs (Smart Upgrade).')
+    # Log only a fixed category and HTTP status, never provider message/body.
+    print('Smart Upgrade comparison failure:',type(exc).__name__, 'HTTP',status if isinstance(status,int) else 'none',flush=True)
+    suffix=message(' Dữ liệu đã lưu được giữ nguyên.',' Saved data retained.')
+    return HTTPException(502,detail+suffix),retry
+
+
+def _request_upgrade_thinking(pending,cues,language,model,lang):
+    """One bounded retry for explicitly transient HTTP errors, no provider switch."""
+    for attempt in range(2):
+        try:
+            return request_youtube_thinking(pending,cues,language,model)
+        except ValueError:
+            raise
+        except Exception as exc:
+            if isinstance(exc,APIStatusError) and (getattr(exc,'status_code',None)==413 or getattr(exc,'code',None)=='context_length_exceeded'):
+                # An explicitly rejected oversized request is safe to make smaller.
+                if len(pending)>1: raise ValueError('Comparison input too large') from None
+            error,retry=_comparison_error(exc,lang)
+            if retry and attempt==0:
+                time.sleep(3)
+                continue
+            raise error from None
+
+
 def _upgrade_one(key, lang):
     with youtube_vocabulary_lock:
         with closing(db_for('admin')) as conn, conn:
@@ -2178,41 +2235,41 @@ def _upgrade_one(key, lang):
         pending=missing_youtube_thinking(words,cues) if words and cues else []
         updates={}
         if pending:
-            if not os.getenv('OPENAI_API_KEY'): raise HTTPException(503,'OpenAI is not configured.')
+            if not os.getenv('OPENAI_API_KEY'): raise HTTPException(503,'Chưa cấu hình OPENAI_API_KEY trên Railway.' if lang=='vi' else 'OpenAI is not configured on Railway.')
             language='Vietnamese' if lang=='vi' else 'English'
             model=os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
             retried=False
             try:
-                first,_=request_youtube_thinking(pending,cues,language,model)
+                first,_=_request_upgrade_thinking(pending,cues,language,model,lang)
             except ValueError:
                 # Incomplete/invalid structured model response can be recovered
-                # with fewer text tasks. Do not retry provider/network failures.
+                # with fewer text tasks. Provider retries are bounded in the helper.
                 first={}
-            except Exception:
-                raise HTTPException(502,'AI comparison request failed; original lesson retained.') from None
             updates={p:first[p] for p in pending if youtube_thinking_complete(first.get(p),p)}
             if not updates and len(pending)>1:
                 retried=True
-                subset=pending[:min(5,len(pending))]
+                subset=pending[:min(5,max(1,len(pending)//2))]
                 try:
-                    fallback,_=request_youtube_thinking(subset,cues,language,model)
+                    fallback,_=_request_upgrade_thinking(subset,cues,language,model,lang)
                     updates={p:fallback[p] for p in subset if youtube_thinking_complete(fallback.get(p),p)}
-                except Exception:
+                except ValueError:
                     pass
             if not updates:
-                raise HTTPException(502,'AI returned no valid comparisons; original lesson retained. Retry this lesson.')
+                raise HTTPException(502,'AI chưa trả về phần so sánh hợp lệ. Dữ liệu cũ được giữ nguyên. Hãy thử nâng cấp lại.' if lang=='vi' else 'AI returned no valid comparisons; original lesson retained. Retry this lesson.')
             remaining=[p for p in pending if p not in updates]
             outcome=_save_upgrade_updates(key,cues,updates)
             if remaining and not retried:
                 # The validated first group is already committed. Retry only missing items.
                 try:
-                    second,_=request_youtube_thinking(remaining,cues,language,model)
+                    second,_=_request_upgrade_thinking(remaining,cues,language,model,lang)
                     more={p:second[p] for p in remaining if youtube_thinking_complete(second.get(p),p)}
                     if more:
                         extra=_save_upgrade_updates(key,cues,more)
                         outcome={'changed':outcome['changed'] or extra['changed'],
                                  'updated':outcome['updated']+extra['updated'],'remaining':extra['remaining'],'review_required':extra['review_required']}
-                except Exception:
+                except HTTPException as exc:
+                    outcome['error_detail']=exc.detail
+                except ValueError:
                     pass
             return outcome
         return _save_upgrade_updates(key,cues,{})
@@ -2291,7 +2348,9 @@ def _require_upgrade_admin(request):
 @app.get('/api/admin/lesson-upgrade')
 def lesson_upgrade_status(request: Request):
     _require_upgrade_admin(request)
-    return {'version':smart_upgrade.VERSION,'release_code':lesson_versions.RELEASE,'target_version':lesson_versions.DATA_TARGET,'migration':smart_upgrade.MIGRATION,'lessons':_upgrade_catalog(),'job':_upgrade_jobs.snapshot()}
+    # Snapshot first: a completed job must never be paired with pre-commit data.
+    job=_upgrade_jobs.snapshot()
+    return {'version':smart_upgrade.VERSION,'release_code':lesson_versions.RELEASE,'target_version':lesson_versions.DATA_TARGET,'migration':smart_upgrade.MIGRATION,'lessons':_upgrade_catalog(),'job':job}
 
 
 @app.post('/api/admin/lesson-upgrade')
@@ -2309,6 +2368,7 @@ def lesson_upgrade_start(body: SmartUpgradeRequest,request: Request):
 @app.get('/api/admin/lesson-upgrade/lesson/{key}')
 def lesson_upgrade_detail(key: str,request: Request):
     _require_upgrade_admin(request)
+    job=_upgrade_jobs.snapshot()
     lesson=get_lesson(key)
     if lesson['kind']!='YouTube':raise HTTPException(404,'Video lesson not found')
     words,cues=smart_upgrade.parts(lesson['data'])
@@ -2320,7 +2380,7 @@ def lesson_upgrade_detail(key: str,request: Request):
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
     return {'vocabulary':words,'pending':len(pending),'blocked':len(blocked),'available':plan['available'],
-            'lesson_version':lesson_versions.summary(plan),'job':_upgrade_jobs.snapshot()}
+            'lesson_version':lesson_versions.summary(plan),'job':job}
 
 
 @app.post('/api/admin/lesson-upgrade/stop')

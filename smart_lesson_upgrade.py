@@ -73,7 +73,7 @@ class UpgradeJobs:
                             if isinstance(outcome,dict) and (outcome['remaining'] or outcome.get('review_required')):
                                 job['partial'] += 1
                                 if len(job['errors']) < 100:
-                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending." + (" Other components need review; version retained." if outcome.get('review_required') else "")})
+                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending." + (" Other components need review; version retained." if outcome.get('review_required') else "") + (" "+outcome['error_detail'] if outcome.get('error_detail') else "")})
                             else:
                                 changed=outcome.get('changed') if isinstance(outcome,dict) else outcome
                                 job['upgraded' if changed else 'skipped'] += 1

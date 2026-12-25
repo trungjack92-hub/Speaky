@@ -43,3 +43,15 @@
   lesson version and vocabulary comparisons refresh without reloading the video.
 - Overview no longer displays related context; prior saved context and its API
   remain intact. The data target is still 000000002 (no new data migration).
+
+## V2.2 — comparison recovery and diagnostics (release 000000004)
+- Keep Gemini captions and the existing OpenAI comparison model unchanged.
+- Retry confirmed temporary provider HTTP 5xx / rate-limit errors at most once.
+  Do not auto-retry quota exhaustion, invalid credentials, permissions or
+  uncertain timeouts; give specific, sanitized guidance instead.
+- Reduce the text-only comparison batch if explicitly rejected for size.
+  Preserve validated comparisons, original captions and all other lesson data.
+- Logs contain only error class and HTTP status, not the raw provider response.
+  Data target remains 000000002; no new lesson schema or forced regeneration.
+- Snapshot job state before reading saved data so a completion response cannot
+  report a stale pre-upgrade version.

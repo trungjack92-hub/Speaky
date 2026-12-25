@@ -101,6 +101,61 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(reopened['data']['history_id'],imported)
         self.assertEqual(len(self.alice.get('/api/history').json()),2)
 
+    def test_smart_upgrade_provider_recovery_and_safe_error(self):
+        m=self.main
+        phrase='get back to you'
+        data={'youtube_id':'abcdefghijk','clip_start':0,'clip_end':5,
+              'segments':[{'id':'1','start':0,'end':4,'text':'Let me get back to you.'}],
+              'transcript_source':'gemini_audio',
+              'analysis':{'overview':{'summary':'Follow-up','takeaway':'Reply later'},
+                          'vocabulary':[{'phrase':phrase,'meaning':'reply later'}],'grammar':[],
+                          'segment_translations':[{'id':'1','translation':'Tôi sẽ trả lời sau.'}]}}
+        comparison={'ordinary':'answer you later','ordinary_focus':'Direct answer later.',
+                    'source_focus':'Return to the conversation.','difference':'Both are natural; get back suggests recontact.',
+                    'word_choices':[{'term':'get back','reason':'Signals returning.'}]}
+        def provider_error(status, code=None):
+            # Instantiate without requiring an SDK HTTP-response constructor.
+            error=Exception.__new__(m.APIStatusError)
+            Exception.__init__(error,'PRIVATE_BODY_DO_NOT_LEAK')
+            error.status_code=status;error.code=code
+            return error
+        with m.db_for('admin') as conn:
+            conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(data),self.admin_key))
+        path='/api/admin/lesson-upgrade'
+        def finish():
+            for _ in range(200):
+                state=self.admin.get(path).json()
+                if state['job']['status']!='running':return state
+                time.sleep(.01)
+            self.fail('upgrade job timed out')
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',side_effect=provider_error(401)) as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            state=finish();self.assertEqual(state['job']['failed'],1)
+            detail=state['job']['errors'][0]['detail']
+            self.assertIn('HTTP 401',detail);self.assertIn('OPENAI_API_KEY',detail)
+            self.assertNotIn('PRIVATE_BODY_DO_NOT_LEAK',detail)
+            ai.assert_called_once()
+        with m.db_for('admin') as conn:
+            self.assertEqual(json.loads(conn.execute('SELECT data FROM lessons WHERE id=?',(self.admin_key,)).fetchone()[0]),data)
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',side_effect=provider_error(429,'insufficient_quota')) as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            state=finish();self.assertIn('HTTP 429',state['job']['errors'][0]['detail'])
+            ai.assert_called_once()
+        # A rejected 503 is retried once; successful response is saved atomically.
+        import threading
+        def no_provider_wait(seconds):
+            if threading.current_thread().name!='speaky-lesson-upgrade':
+                original_sleep(seconds)
+        original_sleep=time.sleep
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m.time,'sleep',side_effect=no_provider_wait),patch.object(m,'request_youtube_thinking',side_effect=[provider_error(503),({phrase:comparison},[1,1,2])]) as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            state=finish();self.assertEqual(ai.call_count,2);self.assertEqual(state['job']['upgraded'],1)
+            self.assertEqual(state['lessons'][0]['data_version'],'000000002')
+        with m.db_for('admin') as conn:
+            saved=json.loads(conn.execute('SELECT data FROM lessons WHERE id=?',(self.admin_key,)).fetchone()[0])
+            self.assertEqual(saved['segments'],data['segments'])
+            self.assertEqual(saved['analysis']['vocabulary'][0]['thinking'],comparison)
+
     def test_smart_upgrade_keeps_partial_and_retries_only_missing(self):
         m=self.main
         a,b='feel it in your chest','set in stone'
@@ -173,7 +228,7 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(after['data_version'],v.DATA_TARGET)
         self.assertEqual(after['status'],'current')
         self.assertFalse(self.admin.get(detail).json()['available'])
-        self.assertEqual(after['release_code'],'000000003')
+        self.assertEqual(after['release_code'],'000000004')
         self.assertEqual(after['target_version'],'000000002')
         self.assertEqual(after['release_code'],v.RELEASE)
         self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
