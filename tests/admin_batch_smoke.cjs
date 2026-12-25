@@ -25,7 +25,10 @@ async function scenario(role,length,fail=false,source='youtube'){
     if(path==='/api/admin/video-jobs')return {ok:true,json:async()=>({id:'b'.repeat(32),status:'running'})};
     return {ok:true,json:async()=>({history_id:'a'.repeat(32),media_source:source,youtube_id:'abcdefghijk',clip_start:body.start,clip_end:body.end,segments:[],title:'Saved original',analysis:{community_topics:['Sports','News']}})}
    }};
- vm.createContext(context);vm.runInContext(view+'\nshowYouTube()',context);
+ vm.createContext(context);vm.runInContext(view+'\nshowYouTube(null, {url:"https://www.youtube.com/watch?v=abcdefghijk",topic:"News"})',context);
+ const selected=find(workspace,n=>n.type==='url');
+ assert.equal(selected.value,role==='admin'?'https://www.youtube.com/watch?v=abcdefghijk':'');
+ assert.equal(requests.length,0,'discovery prefill must not generate a lesson');
  const button=text=>find(workspace,n=>n.tagName==='button'&&n.textContent===text);
  const url=find(workspace,n=>n.type==='url');url.value=source==='omny'?'https://omny.fm/shows/demo/episode':'https://www.youtube.com/watch?v=abcdefghijk';await button('Tải thời lượng').onclick();
  const add=button('+ Add to Category');
@@ -63,7 +66,7 @@ async function scenario(role,length,fail=false,source='youtube'){
  assert.equal(publish.length,1);
  assert.equal(publish[0].lesson.id,displayed[0].history_id);
  assert.equal(publish[0].lesson.title,'Saved original');
- assert.deepEqual(Array.from(publish[0].lesson.topics),['Sports','News']);
+ assert.deepEqual(Array.from(publish[0].lesson.topics),role==='admin'&&source==='youtube'?['News','Sports']:['Sports','News']);
  const slider=find(workspace,n=>n.type==='range');slider.value=String(start+1);slider.oninput();
  assert.ok(add.hidden&&add.disabled,'changing selection clears saved lesson');
  add.onclick();assert.equal(publish.length,1);

@@ -3,7 +3,7 @@ import re
 import unicodedata
 
 TOPICS = ("General", "Food & Drink", "Travel", "News", "Sports", "Music", "Technology",
-          "Workplace", "Australian English", "Daily Life", "Entertainment", "Business", "Science")
+          "Workplace", "Australian English", "Daily Life", "Entertainment", "Business", "Science", "Podcasts")
 KEYWORDS = {
     "Food & Drink": r"food|cook(?:ing)?|recipe|restaurant|coffee|cafe|meal|cuisine|ẩm thực|nấu ăn|món ăn|cà phê",
     "Travel": r"travel|tourism|tourist|holiday|airport|hotel|du lịch|sân bay|khách sạn",
@@ -16,6 +16,7 @@ KEYWORDS = {
     "Daily Life": r"daily life|daily routine|everyday life|shopping|family|đời sống|hàng ngày|hằng ngày|gia đình|mua sắm",
     "Entertainment": r"entertainment|movie|film|cinema|comedy|giải trí|điện ảnh|phim",
     "Business": r"business|finance|stock market|investment|economy|kinh doanh|tài chính|kinh tế|đầu tư",
+    "Podcasts": r"podcasts?|podcast interview",
     "Science": r"science|physics|chemistry|biology|astronomy|spacecraft|khoa học|vật lý|hóa học|sinh học",
 }
 

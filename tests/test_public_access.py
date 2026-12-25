@@ -43,6 +43,33 @@ class PublicAccessTests(unittest.TestCase):
         for c in self.clients:c.close()
         self.mock.stop();self.env.stop();self.tmp.cleanup()
 
+    def test_discovery_permissions_read_only_and_existing_lesson(self):
+        m=self.main
+        vid='Abcdefghijk'
+        now=time.time()
+        class Provider:
+            def fetch(_,topic,when):
+                return [{'video_id':vid,'title':'Original title','channel':'Channel','duration':120}] if topic=='News' else []
+        m.discovery.run_due(Provider(),now)
+        payload={'video_id':vid,'topic':'News'}
+        route='/api/admin/discovery/select'
+        with patch.object(m,'request_youtube_thinking') as text_ai,patch.object(m,'youtube_lesson') as video_ai,patch('auto_discovery.requests.get') as youtube:
+            for client in (self.guest,self.alice,self.admin):
+                response=client.get('/api/discovery')
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.json()['categories'][0]['items'][0]['title'],'Original title')
+                self.assertNotIn(self.admin_key,response.text)
+            self.assertEqual(self.guest.post(route,json=payload).status_code,401)
+            self.assertEqual(self.alice.post(route,json=payload).status_code,403)
+            self.assertEqual(self.admin.post(route,json={**payload,'topic':'not found'}).status_code,404)
+            response=self.admin.post(route,json=payload)
+            self.assertEqual(response.json(),{'url':'https://www.youtube.com/watch?v='+vid,'topic':'News'})
+            with m.db_for('admin') as conn:
+                conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps({'youtube_id':vid,'segments':[{'text':'Existing caption'}]}),self.admin_key))
+            self.assertEqual(self.admin.post(route,json=payload).json(),{'history_id':self.admin_key})
+            self.assertEqual(len(self.admin.get('/api/history').json()),1)
+            text_ai.assert_not_called();video_ai.assert_not_called();youtube.assert_not_called()
+
     def test_smart_upgrade_admin_only_additive_publication_and_import(self):
         m=self.main
         phrase='get back to you'
@@ -228,7 +255,7 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(after['data_version'],v.DATA_TARGET)
         self.assertEqual(after['status'],'current')
         self.assertFalse(self.admin.get(detail).json()['available'])
-        self.assertEqual(after['release_code'],'000000006')
+        self.assertEqual(after['release_code'],'000000007')
         self.assertEqual(after['target_version'],'000000002')
         self.assertEqual(after['release_code'],v.RELEASE)
         self.assertEqual(self.admin.post(path,json={}).json()['total'],0)

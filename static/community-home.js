@@ -3,8 +3,8 @@
  'use strict';
  const idPattern=/^[a-f0-9]{32}$/;
  const labels={YouTube:'YouTube / Listening',say:'Say It Right',reaction:'Reaction'};
- const topics=['General','Food & Drink','Travel','News','Sports','Music','Technology','Workplace','Australian English','Daily Life','Entertainment','Business','Science'];
- const viTopics={'General':'Khác','Food & Drink':'Ẩm thực','Travel':'Du lịch','News':'Tin tức','Sports':'Thể thao','Music':'Âm nhạc','Technology':'Công nghệ','Workplace':'Công sở','Australian English':'Tiếng Anh Úc','Daily Life':'Đời sống','Entertainment':'Giải trí','Business':'Kinh doanh','Science':'Khoa học'};
+ const topics=['General','Food & Drink','Travel','News','Sports','Music','Technology','Workplace','Australian English','Daily Life','Entertainment','Business','Science','Podcasts'];
+ const viTopics={'General':'Khác','Food & Drink':'Ẩm thực','Travel':'Du lịch','News':'Tin tức','Sports':'Thể thao','Music':'Âm nhạc','Technology':'Công nghệ','Workplace':'Công sở','Australian English':'Tiếng Anh Úc','Daily Life':'Đời sống','Entertainment':'Giải trí','Business':'Kinh doanh','Science':'Khoa học','Podcasts':'Podcast'};
  const cleanTopics=values=>{const unique=[...new Set(Array.isArray(values)?values.filter(x=>topics.includes(x)):[])];return (unique.some(x=>x!=='General')?unique.filter(x=>x!=='General'):unique).slice(0,3)};
  const itemTopics=item=>cleanTopics(item.topics).length?cleanTopics(item.topics):cleanTopics([item.topic]);
  const topicName=name=>t(name,viTopics[name]||name);
@@ -110,7 +110,7 @@
  }
  async function load(v){
    v.loading=true;v.failed=false;draw(v);
-   try{const d=await api('/api/community/feed',undefined,v.controller.signal);if(live(v)){v.items=(Array.isArray(d.items)?d.items:[]).filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));v.status.textContent=''}}
+   try{const d=await api('/api/community/feed',undefined,v.controller.signal);if(live(v)){v.items=(Array.isArray(d.items)?d.items:[]).filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));v.status.textContent='';v.drawDiscovery?.()}}
    catch(e){if(live(v)){v.failed=true;v.status.textContent=e.message}}
    finally{if(live(v)){v.loading=false;draw(v)}}
  }
@@ -206,15 +206,22 @@
    header.append(title);if(!guest())header.append(publish);
    const filters=n('div','home-filters'),categories=n('div','home-filters home-categories'),status=n('p','home-status'),grid=n('div','home-grid');
    status.setAttribute('role','status');
-   root.append(header,filters,categories,status,grid);host.replaceChildren(root);
+   const discovery=n('section','discovery-shelf');
+   root.append(discovery,header,filters,categories,status,grid);host.replaceChildren(root);
    const v={root,grid,filters,categories,status,locale,items:[],visible:24,loading:true,failed:false,controller:new AbortController()};current=v;
    for(const name of ['For you','Latest','Popular','Saved']){const b=btn(name,'home-filter',()=>{filter=name;v.visible=24;draw(v)});b.dataset.filter=name;filters.append(b)}
    for(const name of ['All',...topics.filter(x=>x!=='General'),'General']){const b=btn(name==='All'?t('All','Tất cả'):topicName(name),'home-filter',()=>{category=name;v.visible=24;draw(v)});b.dataset.filter=name;categories.append(b)}
    $('homeSearch').oninput=()=>{v.visible=24;draw(v)};
+   if(window.SpeakyAutoDiscovery)v.drawDiscovery=window.SpeakyAutoDiscovery.mount(discovery,locale,{
+     open:bridge.open,prepare:bridge.openDiscovery,
+     publication:vid=>v.items.find(x=>x.kind==='YouTube'&&x.status==='approved'&&x.youtube_id===vid)?.id,
+     openPublished:id=>open(v,id)
+   });
+   else discovery.hidden=true;
    load(v);
    if(pendingPublish){pendingPublish=false;publishDialog(v)}
  }
- function dispose(){if(!current)return;current.controller.abort();if(current.dialog?.open)current.dialog.close();current=null;$('homeSearch').oninput=null}
+ function dispose(){window.SpeakyAutoDiscovery?.dispose();if(!current)return;current.controller.abort();if(current.dialog?.open)current.dialog.close();current=null;$('homeSearch').oninput=null}
  function setup(callbacks){
    bridge=callbacks;if(shellReady)return;shellReady=true;
    if(window.SpeakyAuth?.public()&&window.SpeakyAuth.role()!=='admin'){key+='.'+window.SpeakyAuth.accountKey();bookmarks=loadSaved()}
