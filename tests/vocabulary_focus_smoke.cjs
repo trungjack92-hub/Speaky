@@ -15,7 +15,7 @@ const ctx={lang:'vi',saved:[],el:(a,b,c)=>new E(a,b,c),document:{createTextNode:
  lessonPlayback:()=>({run:(...args)=>playback.push(args),repeat:(cue)=>playback.push(cue)}),
  window:{SpeakyListeningLab:{captionSentences:()=>[],findOriginalSentence:()=>({text:'Make a clear plan.',matchStart:7,matchEnd:17,complete:true})}}};
 vm.createContext(ctx);vm.runInContext(script.slice(script.indexOf('function youtubeVocabularyCue('),script.indexOf('// Cache each selected answer')),ctx);
-const host=new E('div'),data={segments:[{start:0,end:3,text:'Make a clear plan.'}]},words=[{phrase:'clear plan',category:'Collocation',meaning:'kế hoạch rõ ràng',thinking:{simple:'plan that is clear',simple_focus:'plan',source_focus:'clear',difference:'Concise phrasing.',why:'Clarifies the goal.',parts:[{term:'clear',meaning:'rõ'}],imagery:'Legacy decoding text',cue:'vision'},example:'Legacy example'}];
+const host=new E('div'),data={history_id:'a'.repeat(32),segments:[{start:0,end:3,text:'Make a clear plan.'}]},words=[{phrase:'clear plan',category:'Collocation',meaning:'kế hoạch rõ ràng',thinking:{simple:'plan that is clear',simple_focus:'plan',source_focus:'clear',difference:'Concise phrasing.',why:'Clarifies the goal.',parts:[{term:'clear',meaning:'rõ'}],imagery:'Legacy decoding text',cue:'vision'},example:'Legacy example'}];
 ctx.youtubeVocabulary(host,data,words);
 assert.ok(host.textContent.includes('Cách tư duy khi dùng từ'));
 assert.ok(host.textContent.includes('Clarifies the goal.'));
@@ -28,4 +28,14 @@ assert.deepEqual(playback[0],[0,3,false]);
 assert.ok(buttons.find(b=>b.textContent==='+ Lưu'));
 assert.ok(walk(host,x=>x.tagName==='strong'&&x.textContent==='clear plan').length);
 assert.equal(walk(host,x=>x.tagName==='mark').length,0);
+assert.equal(buttons.find(b=>b.textContent==='Bổ sung cách tư duy (AI)').hidden,false,'legacy comparison can be upgraded');
+const detailed=new E('div');
+words[0].thinking={simple:'plan that is clear',simple_focus:'direct',ordinary:'a plan that is clear',ordinary_focus:'Nói trực tiếp.',source_focus:'Tính từ đứng trước danh từ.',difference:'Both are understandable; the source is compact.',why:'A concise phrase fits quick conversation.',word_choices:[{term:'clear',reason:'Emphasizes clarity without a relative clause.'}]};
+ctx.youtubeVocabulary(detailed,data,words);
+assert.ok(detailed.textContent.includes('Cách suy nghĩ thông thường'));
+assert.ok(detailed.textContent.includes('Cách nói trong video'));
+assert.ok(detailed.textContent.includes('Khác biệt trong cách tư duy'));
+assert.ok(detailed.textContent.includes('Emphasizes clarity without a relative clause.'));
+assert.equal(walk(detailed,x=>x.tagName==='button').find(b=>b.textContent==='Bổ sung cách tư duy (AI)').hidden,true,'completed comparison is cached');
+assert.ok(!detailed.textContent.includes('Giải mã'));
 console.log('Vocabulary focus: readable source emphasis, simplified comparison, legacy fields hidden, playback and save controls retained');

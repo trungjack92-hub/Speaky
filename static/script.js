@@ -959,7 +959,7 @@ function youtubeVocabulary(host, data, words) {
  expand.title=vi?'Phân tích lại phụ đề đã lưu, dùng một lượt AI.':'Analyse saved captions with one AI request.';
  const enrich=el('button',vi?'Bổ sung cách tư duy (AI)':'Add word insights (AI)');
  enrich.type='button';
- enrich.title=vi?'Dùng một lượt AI để giải thích các cụm còn thiếu từ phụ đề đã lưu.':'Use one AI request to explain missing chunks from saved captions.';
+ enrich.title=vi?'Dùng một lượt AI để bổ sung so sánh cách diễn đạt từ phụ đề đã lưu.':'Use one AI request to explain missing chunks from saved captions.';
  const updateStatus=el('small',null,'youtube-vocab-update-status');
  updateStatus.setAttribute('role','status');
  tools.append(search,expand,enrich,updateStatus);
@@ -969,22 +969,39 @@ function youtubeVocabulary(host, data, words) {
  const originalSentences=window.SpeakyListeningLab?.captionSentences?.(data)||[];
  let items=[], updating=false;
  const validThinking=t=>t&&typeof t==='object'&&['simple','simple_focus','source_focus','difference','why'].every(k=>typeof t[k]==='string'&&t[k].trim());
+ const fullThinking=t=>validThinking(t)&&typeof t.ordinary==='string'&&t.ordinary.trim()&&typeof t.ordinary_focus==='string'&&t.ordinary_focus.trim()&&Array.isArray(t.word_choices)&&t.word_choices.some(c=>typeof c?.term==='string'&&c.term.trim()&&typeof c.reason==='string'&&c.reason.trim());
  function thinkingPanel(word){
   const t=word.thinking;
   if(!validThinking(t))return null;
   const right=el('div',null,'youtube-vocab-thinking');
   const compare=el('section',null,'youtube-vocab-compare');
-  compare.append(el('h5',vi?'Cách tư duy khi dùng từ':'How the expression works'));
-  function row(label,phrase,source){
+  const detailed=fullThinking(t);
+  if(!detailed)compare.append(el('h5',vi?'Cách tư duy khi dùng từ':'How the expression works'));
+  function row(label,phrase,focus,source){
    const item=el('div',null,'youtube-vocab-compare-row'+(source?' is-source':''));
    item.append(el('small',label),el(source?'strong':'span',phrase));
+   if(focus)item.append(el('p',focus,'youtube-vocab-compare-focus'));
    return item;
   }
   const columns=el('div',null,'youtube-vocab-compare-columns');
-  columns.append(row(vi?'Cách nói đơn giản':'Simpler wording',t.simple,false),
-   row(vi?'Cách nói trong video':'Source wording',word.phrase,true));
-  compare.append(columns,el('p',t.difference,'youtube-vocab-difference'));
-  if(t.why.trim()!==t.difference.trim())compare.append(el('p',t.why,'youtube-vocab-difference'));
+  columns.append(row(detailed?(vi?'Cách suy nghĩ thông thường':'Common learner wording'):(vi?'Cách nói đơn giản':'Simpler wording'),detailed?t.ordinary:t.simple,detailed?t.ordinary_focus:'',false),
+   row(vi?'Cách nói trong video':'Source wording',word.phrase,detailed?t.source_focus:'',true));
+  compare.append(columns);
+  if(detailed){
+   const contrast=el('div',null,'youtube-vocab-contrast');
+   contrast.append(el('h5',vi?'Khác biệt trong cách tư duy':'Difference in expression'));
+   const list=el('ul',null,'youtube-vocab-choice-list');
+   for(const choice of t.word_choices.slice(0,3)){
+    if(!choice||typeof choice.term!=='string'||typeof choice.reason!=='string'||!choice.term.trim()||!choice.reason.trim())continue;
+    const item=el('li');item.append(el('strong',choice.term+': '),document.createTextNode(choice.reason));list.append(item);
+   }
+   contrast.append(list,el('p',t.difference,'youtube-vocab-difference'));
+   if(t.why.trim()!==t.difference.trim())contrast.append(el('p',t.why,'youtube-vocab-difference'));
+   compare.append(contrast);
+  }else{
+   compare.append(el('p',t.difference,'youtube-vocab-difference'));
+   if(t.why.trim()!==t.difference.trim())compare.append(el('p',t.why,'youtube-vocab-difference'));
+  }
   right.append(compare);return right;
  }
  function draw(){
@@ -1026,10 +1043,10 @@ function youtubeVocabulary(host, data, words) {
    if(thinking){card.className+=' has-thinking';card.append(thinking);}
    const group=index<3?featured:more;
    group.append(card);
-   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
+   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
   });
   expand.hidden=!data.history_id||data.vocabulary_expanded||words.length>=8;
-  enrich.hidden=!data.history_id||!words.some(w=>!validThinking(w.thinking)&&youtubeVocabularyCue(w,cues));
+  enrich.hidden=!data.history_id||!words.some(w=>!fullThinking(w.thinking)&&youtubeVocabularyCue(w,cues));
   filter();
  }
  function filter(){

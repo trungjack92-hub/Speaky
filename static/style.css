@@ -693,3 +693,14 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 /* Quick publish shown only for the currently saved selection. */
 .youtube-clip-actions .youtube-add-category{color:#176b9c;border:1px solid #b7d6e7;background:#f1f8fc;white-space:nowrap}
 .youtube-clip-actions .youtube-add-category[hidden]{display:none!important}
+
+/* Compare ordinary wording with the actual source; one integrated explanation. */
+.youtube-vocab-compare-columns .youtube-vocab-compare-row small{font-size:14px;font-weight:750;color:#176b82}
+.youtube-vocab-compare-columns .youtube-vocab-compare-row>span,.youtube-vocab-compare-columns .youtube-vocab-compare-row>strong{font-size:16px;line-height:1.5}
+.youtube-vocab-compare-columns .youtube-vocab-compare-row.is-source>strong{color:#163b48}
+.youtube-vocab-compare-focus{margin:0!important;font-size:13px;line-height:1.5;color:#485c68}
+.youtube-vocab-contrast{margin-top:12px}
+.youtube-vocab-contrast h5{margin:0 0 7px;font-size:15px;color:#176b82}
+.youtube-vocab-choice-list{padding-left:20px;margin:0 0 7px;line-height:1.55;font-size:14px;color:#263b49}
+.youtube-vocab-choice-list li{margin:3px 0}
+.youtube-vocab-choice-list li::marker{color:#176b82}

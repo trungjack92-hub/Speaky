@@ -43,6 +43,47 @@ class PublicAccessTests(unittest.TestCase):
         for c in self.clients:c.close()
         self.mock.stop();self.env.stop();self.tmp.cleanup()
 
+    def test_detailed_vocabulary_comparison_and_legacy_upgrade(self):
+        from types import SimpleNamespace
+        m=self.main
+        phrase="push the corners of the box"
+        segments=[{"id":"1","start":2,"end":7,"text":"You have to push the corners of the box."}]
+        legacy={"simple":"Go beyond the limits","simple_focus":"Direct","source_focus":"Imagery",
+                "difference":"More vivid.","why":"Describes innovation."}
+        detail={"ordinary":"go beyond the usual limits","ordinary_focus":"Direct description of exceeding limits.",
+                "source_focus":"Treats constraints as a physical box.",
+                "word_choices":[{"term":"push","reason":"Suggests testing or pressing against a boundary, not necessarily crossing it."},
+                    {"term":"corners","reason":"Evokes the furthest points of the box."},
+                    {"term":"invented term","reason":"Do not show this."}],
+                "difference":"Go beyond is natural, but emphasizes crossing a boundary. The source metaphor emphasizes testing how far the boundary can move.",
+                "why":"In this context the imagery makes experimentation concrete."}
+        self.assertIsNotNone(m.youtube_thinking(legacy,phrase))
+        self.assertFalse(m.youtube_thinking_complete(legacy,phrase))
+        normal=m.youtube_thinking(detail,phrase)
+        self.assertTrue(m.youtube_thinking_complete(normal,phrase))
+        self.assertEqual([x["term"] for x in normal["word_choices"]],["push","corners"])
+        self.assertFalse(m.youtube_thinking_complete({**detail,"ordinary":phrase},phrase))
+        self.assertFalse(m.youtube_thinking_complete({**detail,"word_choices":[{"term":"invented","reason":"Unattested"}]},phrase))
+        words=[{"phrase":phrase,"meaning":"Test boundaries","thinking":legacy}]
+        generated=m.youtube_vocabulary_chunks([{"phrase":phrase,"thinking":detail}],segments)
+        self.assertEqual(generated[0]["thinking"],normal)
+        with m.db_for("admin") as db:
+            db.execute("UPDATE lessons SET data=? WHERE id=?",(json.dumps({"segments":segments,"analysis":{"vocabulary":words}}),self.admin_key))
+        route="/api/history/"+self.admin_key+"/youtube-vocabulary-thinking"
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only"}),patch.object(m,"OpenAI") as ai:
+            ai.return_value.responses.create.return_value=SimpleNamespace(status="completed",usage=None,output_text=json.dumps({"items":[{"phrase":phrase,"thinking":detail},{"phrase":"not in video","thinking":detail}]}))
+            self.assertEqual(self.guest.post(route).status_code,401)
+            self.assertEqual(self.alice.post(route).status_code,404)
+            r=self.admin.post(route);self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(r.json()["updated"],1)
+            self.assertEqual(r.json()["vocabulary"][0]["thinking"],normal)
+            self.assertTrue(self.admin.post(route).json()["cached"])
+            ai.return_value.responses.create.assert_called_once()
+        stored=self.admin.get("/api/history/"+self.admin_key).json()["data"]
+        self.assertEqual(stored["segments"],segments)
+        self.assertEqual(stored["analysis"]["vocabulary"][0]["phrase"],phrase)
+        self.assertEqual(stored["analysis"]["vocabulary"][0]["meaning"],"Test boundaries")
+
     def test_expression_coach_monologue_and_saved_lesson(self):
         from types import SimpleNamespace
         m=self.main
