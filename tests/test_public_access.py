@@ -63,6 +63,31 @@ class PublicAccessTests(unittest.TestCase):
             self.assertEqual(client.get("/api/ai-settings").status_code,403)
         self.assertEqual(self.admin.get("/api/auth/session").json()["role"],"admin")
 
+    def test_restore_original_title_and_publish(self):
+        route = "/api/history/" + self.admin_key + "/restore-video-title"
+        with patch.object(self.main.video_titles, "_youtube_title", return_value="Original Video Title") as lookup:
+            self.assertEqual(self.guest.post(route,json={}).status_code,401)
+            self.assertEqual(self.alice.post(route,json={}).status_code,404)
+            self.assertEqual(self.admin.get("/api/history").json()[0]["title"],"Lesson admin")
+            result=self.admin.post(route,json={})
+            self.assertEqual(result.json(),{"id":self.admin_key,"title":"Original Video Title","restored":True})
+            lookup.assert_called_once_with("abcdefghijk")
+            self.assertEqual(self.admin.post(route,json={}).json()["title"],"Original Video Title")
+            lookup.assert_called_once()
+        saved=self.admin.get("/api/history/"+self.admin_key).json()
+        self.assertEqual(saved["title"],"Original Video Title")
+        self.assertEqual(saved["data"]["title"],"Original Video Title")
+        self.assertEqual(saved["data"]["transcript"],"private content")
+        self.assertEqual(saved["data"]["clip_end"],100)
+        self.assertEqual(self.alice.get("/api/history").json()[0]["title"][:6],"Lesson")
+        self.assertEqual(self.guest.get("/api/community/feed").json()["items"],[])
+        self.assertEqual(self.admin.post("/api/community/publish",json={"id":self.admin_key,"topic":"General"}).json()["status"],"approved")
+        self.assertEqual(self.guest.get("/api/community/feed").json()["items"][0]["title"],"Original Video Title")
+        with patch.object(self.main.video_titles, "_youtube_title", side_effect=ValueError("unavailable")):
+            missing=self.alice.post("/api/history/"+self.alice_key+"/restore-video-title",json={}).json()
+            self.assertFalse(missing["restored"])
+            self.assertEqual(missing["title"],self.alice.get("/api/history").json()[0]["title"])
+
     def test_admin_username_login_and_bridge_are_server_authorized(self):
         import chat_room
         with patch.dict(os.environ,{"SPEAKY_WEB_ADMIN_BRIDGE_SECRET":"a"*64}), patch.object(chat_room,"upstream",return_value={"token":"test-issued-token","name":"Existing Admin"}) as upstream:

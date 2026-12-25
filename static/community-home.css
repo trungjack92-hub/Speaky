@@ -132,3 +132,9 @@ body.speaky-app > header [hidden]{display:none!important}
 .admin-member-row{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #dce6ec;padding:10px 0}
 .admin-member-row small{display:block;color:#627887;margin-top:4px}
 .guest-mode #createMenu{display:none}
+
+/* History actions: stack publication and deletion instead of overlapping. */
+.history-manager .hm-action-list{position:absolute;right:0;top:100%;z-index:5;display:grid;gap:4px;padding:6px;min-width:max-content;background:white;border:1px solid #dfe6ed;border-radius:10px;box-shadow:0 8px 24px #203b5622}
+.history-manager .hm-action-list button{position:static;text-align:left;color:#b33c3c}
+.history-manager .hm-action-list button:first-child:not(:last-child){color:#176d96}
+.history-manager details:not([open]) .hm-action-list{display:none}

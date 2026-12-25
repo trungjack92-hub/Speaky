@@ -109,8 +109,10 @@
    $('communityChatHost').hidden=chatHidden;
    window.SpeakyChatRoom.setVisible(!chatHidden);
  }
- async function publishDialog(v){
-   if(!live(v)||v.dialog?.isConnected||!allowed())return;
+ async function publishDialog(v,preset=null){
+   const fromHistory=!!preset;
+   const active=()=>fromHistory?v.root.isConnected:live(v);
+   if(!active()||v.dialog?.isConnected||!allowed())return;
    const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
    const title=n('h2','','Publish a saved lesson'),close=btn('×','home-icon-btn',()=>dialog.close());close.setAttribute('aria-label','Close');
    const heading=n('div','home-dialog-heading');heading.append(title,close);
@@ -123,6 +125,7 @@
    const status=n('p','home-dialog-status','Loading history…');status.setAttribute('role','status');
    const submit=n('button','home-primary','Publish lesson');submit.type='submit';submit.disabled=true;
    form.append(heading,notice,search,lessonLabel,topicLabel,consentLabel,status,submit);dialog.append(form);v.root.append(dialog);
+   if(fromHistory){search.hidden=true;select.disabled=true;}
    dialog.addEventListener('close',()=>{dialog.remove();v.dialog=null});
    dialog.showModal();
    let rows=[];
@@ -131,13 +134,23 @@
      if([...select.options].some(o=>o.value===choice))select.value=choice;
    }
    search.oninput=options;
-   try{const d=await api('/api/history',undefined,v.controller.signal);if(!live(v)||!dialog.isConnected)return;
-     rows=d.filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));options();status.textContent=rows.length?'':'No eligible saved lessons. Create one first.';submit.disabled=!rows.length
+   try{const d=fromHistory?[preset]:await api('/api/history',undefined,v.controller.signal);if(!active()||!dialog.isConnected)return;
+     rows=d.filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));options();if(fromHistory)select.value=preset.id;status.textContent=rows.length?(preset?.titleUnavailable?t('Original title unavailable. The saved title will be used.','Chưa lấy được tên gốc. Bài sẽ dùng tên đã lưu.'):''):'No eligible saved lessons. Create one first.';submit.disabled=!rows.length
    }catch(e){status.textContent=e.message}
    form.onsubmit=async e=>{
      e.preventDefault();if(submit.disabled||!idPattern.test(select.value)||!consent.checked)return;
      submit.disabled=true;status.textContent='Publishing…';
-     try{const result=await api('/api/community/publish',{id:select.value,topic:topic.value});if(live(v)){dialog.close();filter='For you';$('homeSearch').value='';await load(v);if(result.status==='pending')v.status.textContent='Submitted for admin review.'}}
+     try{
+       const result=await api('/api/community/publish',{id:select.value,topic:topic.value});
+       if(active()){
+         filter='For you';$('homeSearch').value='';
+         if(fromHistory){
+           status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):t('Published to Home.','Đã đăng lên Home.');
+           submit.hidden=true;
+           const view=btn(t('View Home','Xem Home'),'home-primary',()=>{dialog.close();bridge.navigate('Home')});form.append(view);
+         }else{dialog.close();await load(v);if(result.status==='pending')v.status.textContent='Submitted for admin review.'}
+       }
+     }
      catch(err){status.textContent=err.message;submit.disabled=false}
    };
  }
@@ -176,7 +189,10 @@
    document.addEventListener('pointerdown',e=>{if($('createMenu').open&&!$('createMenu').contains(e.target))$('createMenu').open=false});
    document.addEventListener('keydown',e=>{if(e.key==='Escape')$('createMenu').open=false});
  }
- window.SpeakyCommunityHome={setup,mount,dispose,focusChatLogin(){
+ window.SpeakyCommunityHome={setup,mount,dispose,publishFromHistory(panel,lesson){
+   if(!panel?.isConnected||!lesson||lesson.kind!=='YouTube'||panel.querySelector('dialog[open]'))return;
+   return publishDialog({root:panel},lesson);
+ },focusChatLogin(){
    if(chatHidden)toggleChat();
    const host=$('communityChatHost');host?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
    window.SpeakyChatRoom?.requestLogin?.();

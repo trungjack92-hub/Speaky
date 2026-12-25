@@ -2,6 +2,7 @@ import json
 import requests
 import base64
 import omny_media
+import video_titles
 from types import SimpleNamespace
 import uuid
 import time
@@ -526,6 +527,29 @@ def store_lesson(kind, title, data, audio=None):
 def history():
     with db() as conn:
         return [dict(zip(('id','kind','title','created'),r)) for r in conn.execute('SELECT id,kind,title,created FROM lessons ORDER BY created DESC')]
+
+@app.post('/api/history/{key}/restore-video-title')
+def restore_video_title(key: str):
+    # db() is scoped to the authenticated Web actor by middleware.
+    with db() as conn:
+        row = conn.execute("SELECT kind,title,data FROM lessons WHERE id=?", (key,)).fetchone()
+    if not row or row[0] != 'YouTube':
+        raise HTTPException(404, 'Video lesson not found')
+    data = json.loads(row[2])
+    title = video_titles.original_title(data)
+    if not title:
+        return {'id': key, 'title': row[1], 'restored': False}
+    # Re-read after the network lookup so concurrent lesson enrichment is preserved.
+    with db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        latest = conn.execute("SELECT kind,data FROM lessons WHERE id=?", (key,)).fetchone()
+        if not latest or latest[0] != 'YouTube':
+            raise HTTPException(404, 'Video lesson not found')
+        updated = video_titles.apply_title(json.loads(latest[1]), title)
+        conn.execute('UPDATE lessons SET title=?,data=? WHERE id=?',
+                     (title, json.dumps(updated, ensure_ascii=False), key))
+    return {'id': key, 'title': title, 'restored': True}
+
 
 @app.get('/api/history/{key}')
 def get_lesson(key: str):
@@ -1535,9 +1559,16 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
                 quick['steps'] = [valid_steps[key] for key in sorted(valid_steps, key=order.get)[:3]]
             else:
                 quick['steps'] = []
-        title=str(a.get('title') or canonical)[:300]
+        # The lesson topic may be translated; the media title must not be.
+        source_title=video_titles.original_title(media_info)
+        title=source_title or canonical
         cost=(counts[0]*0.1+counts[1]*0.5)/1000000 if model=='gpt-6-luna' and all(isinstance(x,int) for x in counts[:2]) else None
         payload={**media_info,'title':title,'transcript':' '.join(x['text'] for x in segs),'segments':segs,'clip_start':req.start,'clip_end':req.end,'analysis':a,'duration':max(x['end'] for x in segs),'usage':dict(zip(('input','output','total'),counts)),'model':model,**transcript_info,'estimated_openai_usd':cost}
+        if source_title:
+            video_titles.apply_title(payload,source_title)
+        else:
+            payload['lesson_topic']=a.get('title')
+            a['title']=title
         payload['history_id']=store_lesson('YouTube',title,payload,clip_audio)
         return payload
     except HTTPException: raise

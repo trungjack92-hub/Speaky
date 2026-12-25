@@ -8,7 +8,11 @@ class Element{
  append(...children){for(const c of children){c.parentNode=this;this.children.push(c)}}
  replaceChildren(...children){for(const c of this.children)c.parentNode=null;this.children=[];this.ownText='';this.append(...children)}
  setAttribute(k,v){this.attrs[k]=v}
- addEventListener(){}
+ addEventListener(event,fn){this['on'+event]=fn}
+ get options(){return this.children}
+ showModal(){this.open=true}
+ close(){this.open=false;this.onclose?.()}
+ querySelector(sel){return sel==='dialog[open]'?this.children.find(c=>c.tagName==='dialog'&&c.open):null}
  contains(e){return this===e||this.children.some(c=>c.contains(e))}
  remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(c=>c!==this);this.parentNode=null}}
 }
@@ -57,5 +61,17 @@ const wait=()=>new Promise(r=>setTimeout(r,0));
  assert.equal(collect(host,'home-empty').length,1);
  assert.equal(calls.filter(x=>x.url.endsWith('/publish')).length,0);
  home.dispose();
+ // Direct publication from the History panel: selected video only, explicit consent.
+ host.replaceChildren();
+ await home.publishFromHistory(host,{id:A,kind:'YouTube',title:'Original Video Title'});
+ const dialog=collect(host,'home-dialog')[0],form=collect(dialog,'home-publish-form')[0];
+ const select=form.children[3].children[0],consent=collect(form,'home-publish-consent')[0].children[0];
+ assert.equal(select.value,A);
+ await form.onsubmit({preventDefault(){}});assert.equal(calls.filter(x=>x.url.endsWith('/publish')).length,0);
+ consent.checked=true;await form.onsubmit({preventDefault(){}});
+ const posted=calls.filter(x=>x.url.endsWith('/publish'));assert.equal(posted.length,1);
+ assert.equal(JSON.parse(posted[0].options.body).id,A);
+ assert.equal(collect(form,'home-dialog-status')[0].textContent,'Published to Home.');
+ dialog.close();
  console.log('Home smoke: live feed, sort, filter/search, bookmarks, share draft, open stored lesson, persistent chat across Home/lesson changes and collapse, empty feed OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
