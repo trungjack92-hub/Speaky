@@ -74,6 +74,23 @@ class PublicAccessTests(unittest.TestCase):
         self.assertNotIn("private full transcript",r.text)
         self.assertNotIn("Pending lesson",r.text)
 
+    def test_vocabulary_thinking_without_optional_why(self):
+        m=self.main
+        phrase="get back to you"
+        segments=[{"id":"1","start":33,"end":37,"text":"Let me get back to you."}]
+        thinking={"ordinary":"answer you later","ordinary_focus":"Directly mentions answering later.",
+                  "source_focus":"Suggests returning to the conversation after checking.",
+                  "difference":"Both are natural; the source is a conventional way to defer a response.",
+                  "word_choices":[{"term":"get back","reason":"Signals returning to an earlier exchange."}]}
+        generated=m.youtube_vocabulary_chunks([{"phrase":phrase,"thinking":thinking}],segments)
+        self.assertEqual(generated[0]["thinking"]["ordinary"],"answer you later")
+        self.assertEqual(generated[0]["thinking"]["why"],"")
+        self.assertTrue(m.youtube_thinking_complete(generated[0]["thinking"],phrase))
+        self.assertIsNone(m.youtube_thinking({**thinking,"ordinary":phrase},phrase))
+        partial=m.youtube_thinking({**thinking,"source_focus":"","word_choices":[]},phrase)
+        self.assertIsNotNone(partial)
+        self.assertFalse(m.youtube_thinking_complete(partial,phrase))
+
     def test_detailed_vocabulary_comparison_and_legacy_upgrade(self):
         from types import SimpleNamespace
         m=self.main

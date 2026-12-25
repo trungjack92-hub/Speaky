@@ -704,3 +704,6 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-vocab-choice-list{padding-left:20px;margin:0 0 7px;line-height:1.55;font-size:14px;color:#263b49}
 .youtube-vocab-choice-list li{margin:3px 0}
 .youtube-vocab-choice-list li::marker{color:#176b82}
+
+.youtube-vocab-missing-thinking{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #e4eaed;margin-top:12px;padding-top:10px;color:#526a79}
+.youtube-vocab-missing-thinking button{font-size:12px;color:#176b9c;background:#eaf4fa;border:1px solid #bad7e6;border-radius:8px;padding:6px 10px}

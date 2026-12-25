@@ -1423,7 +1423,7 @@ YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the
 
 # Learning explanations are interpretations of wording, never claims about a
 # speaker's private intentions or an invented historical etymology.
-YOUTUBE_THINKING_GUIDE = """For each grounded vocabulary phrase include a thinking object: ordinary (one plausible direct English expression a learner might naturally choose to convey the same meaning in this context; it may be less idiomatic or less vivid, but do not manufacture errors), ordinary_focus and source_focus (one short explanation each of what that wording emphasizes), word_choices (one to three objects with term, an exact word or contiguous phrase from the source phrase, and reason, explaining why that particular word is useful in context compared with the ordinary wording), difference (two or three concise sentences explicitly comparing the ordinary wording and source wording: explain why the specific lexical choices, collocation, imagery or register fit the context and what nuance might change or be lost if the ordinary wording replaced the source), why (one short contextual explanation only if helpful; otherwise a concise concluding sentence). Focus on meaning, imagery, collocation and register, not on ranking speakers. If the ordinary wording is also natural, say so; do not portray all native speakers as thinking alike or fabricate a contrast. If an unusual metaphor is creative rather than a conventional idiom, identify it as such; never invent etymology or claim the speaker's private intention. The ordinary example must not be attributed to the source. Keep all explanations in the requested language, English examples in English, and the actual source phrase unchanged. Do not add separate decoding or practical application sections. Keep each word_choice reason to one short sentence and the overall difference concise but specific."""
+YOUTUBE_THINKING_GUIDE = """For each grounded vocabulary phrase include a thinking object: ordinary (one plausible direct English expression a learner might naturally choose to convey the same meaning in this context; it may be less idiomatic or less vivid, but do not manufacture errors), ordinary_focus and source_focus (one short explanation each of what that wording emphasizes), word_choices (one to three objects with term, an exact word or contiguous phrase from the source phrase, and reason, explaining why that particular word is useful in context compared with the ordinary wording), difference (two or three concise sentences explicitly comparing the ordinary wording and source wording: explain why the specific lexical choices, collocation, imagery or register fit the context and what nuance might change or be lost if the ordinary wording replaced the source), why (optional short contextual explanation only if helpful; otherwise an empty string). Always include ordinary, ordinary_focus, source_focus, difference and at least one grounded word_choices entry for every vocabulary item; do not omit the thinking object. Use a different but plausible wording even if both alternatives are equally natural. Focus on meaning, imagery, collocation and register, not on ranking speakers. If the ordinary wording is also natural, say so; do not portray all native speakers as thinking alike or fabricate a contrast. If an unusual metaphor is creative rather than a conventional idiom, identify it as such; never invent etymology or claim the speaker's private intention. The ordinary example must not be attributed to the source. Keep all explanations in the requested language, English examples in English, and the actual source phrase unchanged. Do not add separate decoding or practical application sections. Keep each word_choice reason to one short sentence and the overall difference concise but specific."""
 
 
 def youtube_thinking(value, phrase=None):
@@ -1440,7 +1440,9 @@ def youtube_thinking(value, phrase=None):
         result['simple'] = result['ordinary']
     if result['ordinary_focus']:
         result['simple_focus'] = result['ordinary_focus']
-    if not all(result[k] for k in ('simple', 'simple_focus', 'source_focus', 'difference', 'why')):
+    # Keep a useful comparison even when optional commentary or a focus field is missing.
+    # Never manufacture an explanation just to fill the layout.
+    if not all(result[k] for k in ('simple', 'difference')):
         return None
     result['word_choices'] = []
     if isinstance(value.get('word_choices'), list):
@@ -1458,6 +1460,9 @@ def youtube_thinking(value, phrase=None):
     if phrase is not None and re.sub(r'[^\w]+',' ',result['ordinary'].casefold()).strip()==re.sub(r'[^\w]+',' ',phrase.casefold()).strip():
         # A trivial duplicate isn't a helpful comparison.
         result['ordinary']=''
+        result['simple']=''
+    if not result['simple']:
+        return None
     raw_parts = value.get('parts')
     result['parts'] = []
     if isinstance(raw_parts, list):
@@ -1473,7 +1478,7 @@ def youtube_thinking(value, phrase=None):
 
 def youtube_thinking_complete(value, phrase):
     thinking = youtube_thinking(value, phrase)
-    return bool(thinking and thinking['ordinary'] and thinking['ordinary_focus'] and thinking['word_choices'])
+    return bool(thinking and thinking['ordinary'] and thinking['ordinary_focus'] and thinking['source_focus'] and thinking['word_choices'])
 
 
 def youtube_vocabulary_chunks(entries, segments):
