@@ -654,3 +654,6 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
  .clean-transcript-body{grid-column:1/-1;grid-row:2}
  .clean-transcript-actions button{min-width:40px;width:40px;min-height:40px;height:40px}
 }
+
+.clean-transcript-row.is-playing .clean-transcript-source-cue.is-current-cue{color:#126783;text-decoration:underline;text-decoration-color:#72aabc;text-underline-offset:3px}
+.caption-edge-note{display:block;color:#607184;font-size:12px;margin-top:4px}

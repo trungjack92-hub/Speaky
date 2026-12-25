@@ -23,7 +23,7 @@ const src=fs.readFileSync('static/script.js','utf8');
 const get=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 vm.runInContext(get('function lessonTimestamp(', 'function youtubeVocabularyCue(')+get('function transcriptReadableText(', '\nasync function showNews('),context);
 const cues=[{id:1,start:86.25,end:89.5,text:'We can learn together.'},
- {id:2,start:90,end:95.75,text:'Keep moving forward.'},
+ {id:2,start:90,end:95.75,text:'Keep moving forward.',source_cues:[{start:90,end:91.5,text:'Keep moving'},{start:92,end:95.75,text:'forward.'}]},
  {id:3,start:100.5,end:160.25,text:'We should focus on a practical plan. '+('This is an example of a complete sentence in a long caption. '.repeat(4))},
  {id:4,start:170,end:170,text:'Invalid zero-length range.'}];
 const data={clip_start:86,clip_end:180,segments:cues,analysis:{segment_translations:[{id:'2',translation:'Hãy tiếp tục tiến về phía trước.'}]}};
@@ -38,6 +38,11 @@ context.youtubeTranscript(panel,data,(node,text)=>{node.textContent=text});
  assert.equal(find(rows[0],'clean-transcript-time').textContent,'1:26');
  assert.equal(find(rows[1],'translation').textContent,'Hãy tiếp tục tiến về phía trước.');
  assert.equal(rows[1].attrs['aria-current'],'true','initial actual player position');
+ const spans=find(rows[1],'youtube-readable-text').children.filter(n=>n.classList.contains('clean-transcript-source-cue'));
+ assert.equal(spans.length,2);
+ assert.ok(spans[0].classList.contains('is-current-cue'));
+ watcher(91.75);assert.equal(rows[1].attrs['aria-current'],undefined,'silence within grouped row clears highlight');
+ watcher(93);assert.ok(spans[1].classList.contains('is-current-cue'));assert.ok(!spans[0].classList.contains('is-current-cue'));
  assert.equal(find(rows[3],'clean-transcript-repeat').disabled,true,'invalid ranges disabled');
  assert.ok(find(rows[2],'youtube-readable-text').textContent.includes('\n'),'long caption improves readability');
  assert.ok(find(rows[2],'youtube-readable-text').textContent.replace(/\s+/g,' ').trim()===cues[2].text.trim(),'all words retained');

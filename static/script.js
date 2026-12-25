@@ -231,9 +231,7 @@ $('aiSettings').onclick=async()=>{if(window.SpeakyAuth.role()!=='admin')return;
 };
 
 function showYouTube(restored = null) {
- const adminLong=window.SpeakyAuth?.role()==='admin';
- const longRange=()=>adminLong&&video?.media_source!=='omny';
- const maxClip=()=>longRange()?300:180;
+ const maxClip=()=>300;
  const host = $('workspace');
  host.replaceChildren();
  const panel = el('section', null, 'everyday-panel');
@@ -292,11 +290,8 @@ function showYouTube(restored = null) {
  level.value = localStorage.getItem('speakyLevel') || 'Intermediate';
  const go = el('button', 'Tạo bài học', 'primary');
   const full=el('button','Select full video');full.type='button';full.hidden=true;
- const stop=el('button','Stop after current segment');stop.type='button';stop.hidden=true;
- let stopRequested=false, pendingBatch=null;
- stop.onclick=()=>{stopRequested=true;stop.disabled=true;status.textContent='Stopping after current segment…'};
- actions.append(preview, level, go, full, stop);
- picker.append(el('h3', 'Chọn đoạn video'), el('p', adminLong?'Admin: select up to 5 minutes (300 seconds). Longer selections are analysed in parts and saved as one lesson. Podcasts remain limited to 3 minutes.':'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 3 phút (180 giây).'),
+ actions.append(preview, level, go, full);
+ picker.append(el('h3', 'Chọn đoạn video'), el('p', lang==='vi'?'Chọn tối đa 5 phút (300 giây). Toàn bộ đoạn được phân tích một lần và lưu thành một bài học.':'Select up to 5 minutes (300 seconds). The entire selection is analysed once and saved as one lesson.'),
   timeline, scale, times, actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
@@ -321,7 +316,8 @@ function showYouTube(restored = null) {
  }
  function renderRange() {
   first.max = last.max = String(video.end);
-  full.hidden=!longRange()||video.end>300;
+  full.hidden=video.end>maxClip();
+  full.textContent=video.media_source==='omny'?'Select full podcast':'Select full video';
   first.value = String(start);
   last.value = String(end);
   first.setAttribute('aria-valuetext', format(start));
@@ -350,7 +346,7 @@ function showYouTube(restored = null) {
   status.textContent = '';
   renderRange();
  }
- full.onclick=()=>{if(!longRange()||generating||video.end>300)return;start=0;setRange('end',video.end)};
+ full.onclick=()=>{if(!video||generating||video.end>maxClip())return;start=0;setRange('end',video.end)};
  first.oninput = () => setRange('start', Number(first.value));
  last.oninput = () => setRange('end', Number(last.value));
  for (const [field, edge] of [[startField, 'start'], [endField, 'end']]) {
@@ -405,8 +401,8 @@ function showYouTube(restored = null) {
   if(data.media_source==='omny')podcastPlayer(data,true);
   else if (!reusePlayer) player(data.youtube_id, data.clip_start, data.clip_end);
   const range = Number.isInteger(data.clip_start) ? ' · ' + format(data.clip_start) + '–' + format(data.clip_end) : '';
-  const source=data.transcript_source==='gemini_audio'?'Gemini (nghe audio)':data.transcript_source==='supadata_native'?'Supadata'+(data.transcript_fallback_reason?' (dự phòng)':''):data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':data.transcript_source==='mixed'?'Gemini / Supadata (nhiều nguồn)':'Phụ đề đã lưu';
-  const reason=data.transcript_fallback_reason==='gemini_not_configured'?' · Chưa có GEMINI_API_KEY':data.transcript_fallback_detail?' · '+data.transcript_fallback_detail:'';
+  const source=data.transcript_source==='gemini_audio'?'Gemini (mốc ước lượng)':data.transcript_source==='supadata_native'?'Supadata'+(data.transcript_fallback_reason?' (dự phòng)':''):data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':data.transcript_source==='mixed'?'Gemini / Supadata (nhiều nguồn)':'Phụ đề đã lưu';
+  const reason=data.transcript_fallback_reason==='supadata_not_configured'?' · Chưa có SUPADATA_API_KEY':data.transcript_fallback_reason==='supadata_unavailable'?' · Không có phụ đề gốc phù hợp':data.transcript_fallback_reason==='gemini_not_configured'?' · Chưa có GEMINI_API_KEY':data.transcript_fallback_detail?' · '+data.transcript_fallback_detail:'';
   status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề · Nguồn: '+source+reason;
   showResults(data);
  }
@@ -490,49 +486,28 @@ function showYouTube(restored = null) {
   const selected = video;
   const range = { start, end };
   if(range.end-range.start>maxClip()||range.end<=range.start){status.textContent='Invalid lesson duration.';return}
-  const count=Math.ceil((range.end-range.start)/180);
   const selectedLevel=level.value, selectedLang=lang;
-  const signature=JSON.stringify([selected.url,range.start,range.end,selectedLevel,selectedLang]);
-  if(count>1&&pendingBatch?.signature!==signature){
-   if(!confirm('Create one lesson from '+count+' AI segments?'))return;
-   pendingBatch={signature,id:crypto.randomUUID().replace(/-/g,'')};
-  }
-  const batch=count>1?{batch_id:pendingBatch.id,batch_start:range.start,batch_end:range.end}:{};
-  let completed=0, cursor=range.start, lastData=null;
-  stopRequested=false;stop.hidden=count<=1;stop.disabled=false;
   full.disabled=preview.disabled=level.disabled=true;
   busy = generating = true;
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
   media.querySelector('audio')?.pause();
-  status.textContent = 'Gemini đang tạo transcript từ audio, sau đó phân tích bài học…';
+  status.textContent = (selectedLang==='vi'?'Đang phân tích toàn bộ đoạn ':'Analysing the full selection ')+format(range.start)+'–'+format(range.end)+'…';
   window.SpeakyListeningLab?.dispose();
   $('results')?.remove();
   try {
-   while(cursor<range.end&&!stopRequested&&panel.isConnected){
-    const boundary=Math.min(cursor+180,range.end);
-    if(count>1)status.textContent='Analysing part '+(completed+1)+' / '+count+' · '+format(cursor)+'–'+format(boundary)+' · one lesson';
-    lastData=await post('/api/youtube', {url:selected.url,lang:selectedLang,level:selectedLevel,start:cursor,end:boundary,...batch,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
-    // A completed batch can be returned on a retry, even on the first request.
-    if(count>1&&lastData.history_id&&lastData.clip_start===range.start&&lastData.clip_end===range.end){cursor=range.end;completed=count;break}
-    cursor=boundary;completed++;
-   }
+   const data=await post('/api/youtube',{url:selected.url,lang:selectedLang,level:selectedLevel,start:range.start,end:range.end,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
    if(panel.isConnected&&video===selected){
-    if(lastData&&!lastData.batch_pending&&cursor===range.end){
-     if(count>1&&(!lastData.history_id||lastData.clip_start!==range.start||lastData.clip_end!==range.end))throw Error('Server did not return a complete video lesson.');
-     pendingBatch=null;
-     display(lastData,count===1&&Boolean(media.firstElementChild));
-    }else if(count>1){
-     status.textContent=completed+' / '+count+' parts analysed. No partial lesson saved. Select Create to resume.';
-    }
+    if(!data.history_id||data.clip_start!==range.start||data.clip_end!==range.end)throw Error('Server did not return the complete selection.');
+    display(data,Boolean(media.firstElementChild));
    }
   } catch (error) {
-   status.textContent = count>1?completed+' / '+count+' parts analysed. '+error.message+' · Select Create to retry the full selection.':error.message;
+   status.textContent = error.message;
    if(selected.media_source==='omny'&&/hết hạn|tải lại thời lượng/i.test(error.message)){
     video=null;picker.hidden=true;clearMedia();
    }
   } finally {
    busy = generating = false;
-   stop.hidden=true;full.disabled=preview.disabled=level.disabled=false;
+   full.disabled=preview.disabled=level.disabled=false;
    go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;
   }
  };
@@ -1472,7 +1447,22 @@ function youtubeTranscript(panel, data, highlight) {
    controller?.watch(null);
    return;
   }
-  const current = Number.isFinite(time) ? rows.filter(({ cue, valid }) => valid && cue.start <= time && time < cue.end) : [];
+  // Highlight the exact active source cue, not the whole merged time
+  // envelope. Silence and seeks must clear stale highlights.
+  const matches = [];
+  for (const entry of rows) {
+   const active = entry.anchors.filter(a => Number.isFinite(time) && entry.valid && a.start <= time && time < a.end);
+   for (const a of entry.anchors) {
+    if (a.node) {
+     if (active.includes(a)) a.node.classList.add('is-current-cue');
+     else a.node.classList.remove('is-current-cue');
+    }
+   }
+   if (active.length) matches.push({ entry, start: Math.max(...active.map(a=>a.start)) });
+  }
+  // When native captions overlap, prefer the most recently started cue.
+  matches.sort((a,b)=>b.start-a.start);
+  const current = matches.length ? [matches[0].entry] : [];
   if (current.length === activeRows.length && current.every((row, index) => row === activeRows[index])) return;
   for (const { row } of activeRows) {
    row.classList.remove('is-playing');
@@ -1503,8 +1493,20 @@ function youtubeTranscript(panel, data, highlight) {
   const body = el('div', null, 'clean-transcript-body');
   if (cue.speaker) body.append(el('span', 'Speaker ' + cue.speaker, 'speaker'));
   const text = el('p', null, 'youtube-readable-text');
-  highlight(text, transcriptReadableText(cue.text, vi));
+  const sourceCues = Array.isArray(cue.source_cues) ? cue.source_cues.filter(a=>
+   a && typeof a.text==='string' && Number.isFinite(a.start) && Number.isFinite(a.end) &&
+   a.start>=cue.start && a.end<=cue.end && a.end>a.start) : [];
+  const anchors = sourceCues.length > 1 && sourceCues.map(a=>a.text).join(' ')===cue.text
+   ? sourceCues.map((a,i)=>{
+    const node=el('span',null,'clean-transcript-source-cue');
+    if (i) text.append(el('span',' '));
+    highlight(node,transcriptReadableText(a.text,vi));
+    text.append(node);
+    return {...a,node};
+   }) : [{start:cue.start,end:cue.end}];
+  if (anchors.length===1) highlight(text, transcriptReadableText(cue.text, vi));
   body.append(text);
+  if (cue.edge_partial) body.append(el('small',vi?'Phụ đề gốc giao với ranh giới đoạn đã chọn.':'Source caption crosses the selected clip boundary.','caption-edge-note'));
   const translated = translations.get(String(cue.id));
   if (translated) body.append(el('p', transcriptReadableText(translated, vi), 'translation'));
   const actions = el('div', null, 'clean-transcript-actions');
@@ -1531,7 +1533,7 @@ function youtubeTranscript(panel, data, highlight) {
   }
   row.append(stamp, body, actions);
   list.append(row);
-  rows.push({ cue, row, play, repeat, valid });
+  rows.push({ cue, row, play, repeat, valid, anchors });
  }
 
  if (!frame) {
@@ -1554,7 +1556,11 @@ function youtubeTranscript(panel, data, highlight) {
   if (!list.isConnected) return;
   controller = connected;
   controller.watch(sync);
-  notice.textContent = '';
+  notice.textContent = data.transcript_source==='mixed'
+   ? (vi?'Bài cũ dùng nhiều nguồn phụ đề. Tạo lại bài để cải thiện đồng bộ.':'Older lesson uses mixed caption sources. Recreate it to improve synchronisation.')
+   : data.transcript_timing_estimated || data.transcript_source==='gemini_audio'
+    ? (vi?'Mốc thời gian do AI ước lượng, có thể lệch so với lời nói.':'AI-estimated timestamps may differ from actual speech.')
+    : '';
   for (const { valid, play, repeat } of rows) play.disabled = repeat.disabled = !valid;
   if (typeof controller.position === 'function') sync(controller.position());
  }).catch(error => {

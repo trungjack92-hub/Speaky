@@ -12,7 +12,7 @@
    - Optional `SPEAKY_MEMBER_AI_DAILY=10`, `SPEAKY_GLOBAL_AI_DAILY=50`, `SPEAKY_MEMBER_TIMELINE_DAILY=20`, `SPEAKY_GLOBAL_TIMELINE_DAILY=200`. These are cautious pilot request budgets, not credit balances and not CP. AI actions in add-on tabs also consume a request; failed attempts can count. UTC daily rollover. Admin bypasses these Web quotas.
 4. After valid deployment and backups, set `SPEAKY_PUBLIC_ACCESS=1` on Railway and redeploy. When set explicitly to 0, the previous private gate/feed remain active. The public catalog retains pending/publication snapshots if you later disable public mode; it is not a database rollback.
 5. In an incognito window, check Home, search and public lesson titles without signing in; History, learning and chat must require a login. Register a test account and verify private History and existing account sign-in; check that its shared chat history and CP match the iOS backend. Sign in as admin via `/login`, not the community email form. The admin may separately sign in to community chat with their existing community account; do not create a second account just to display admin status. Existing private-mode publications enter the public catalog as **pending** (not public) for admin review. Approve only intended publications. Private History is never automatically published.
-6. Check admin publication review, member suspension/resume, admin long YouTube selection, and normal member 180-second selection. Verify logs, storage growth, provider usage/costs and recovery under your expected load before inviting users.
+6. Check admin publication review, member suspension/resume, 5-minute YouTube and Omny selections for both admin and ordinary members. Verify logs, storage growth, provider usage/costs and recovery under your expected load before inviting users.
 
 ## Access model
 
@@ -20,9 +20,9 @@ Guests can browse approved lesson metadata, including public title, author, topi
 
 Admin control on the Web lists registered Web members who have signed in, suspends or resumes their Web access, configures AI options, creates lessons without daily Web quotas, approves publication requests and unpublishes any catalog item. This is not server/root access, global backend/iOS moderation, or arbitrary editing of users' private histories. Suspension does not delete accounts, messages, or CP, and does not suspend their iOS sessions. Source/deployment controls remain in Git/Railway/Render. When signing in as a member, existing community session validity is checked against Render; the verified identity is cached for up to 30 seconds. Session expiry requires sign-in again.
 
-## Admin video ranges
+## Video and podcast ranges
 
-For YouTube, select any range inside the known video duration, or use Select full video. Long selections are processed sequentially in requests of at most 180 seconds, saved as individual lessons. A confirmation precedes the batch. Stop after current segment prevents new requests, not an in-flight request. If a request fails, completed segments remain in History and the range advances to the failed segment for a retry. In a network failure where the server saved a lesson but the response was lost, check History before retrying to avoid duplicates. Provider availability, source limitations, processing times and charges still apply. Omny podcasts and ordinary member ranges retain the existing 180-second limit.
+All signed-in members and administrators can select up to 300 seconds from supported YouTube and Omny.fm links, including later segments of a longer source. Select full video/podcast is available when the source is no longer than five minutes. The complete selection is requested once and saved as one lesson. Existing admin-only legacy batches remain supported for older clients; new requests do not split the selection. Guests still need to sign in before learning. Daily member usage quotas, provider limits, supported source domains and CP remain unchanged. If a server response is lost, check History before retrying to avoid duplicates. Longer clips may use more AI tokens and take more time.
 
 ## Technical checks and limitations
 

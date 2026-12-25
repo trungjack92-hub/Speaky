@@ -13,6 +13,10 @@ _AUDIO_HOSTS = {'traffic.omny.fm', 'www.omnycontent.com', 'omnycontent.com', 'me
 _UUID = r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 _AUDIO_PATH = re.compile(r'/d/clips/' + _UUID + '/' + _UUID + '/' + _UUID + r'/audio\.mp3', re.I)
 
+MAX_CLIP_SECONDS = 300
+# At 320 kbps a five-minute MP3 is about 12 MB. Keep a bounded margin.
+MAX_CLIP_BYTES = 14_000_000
+
 class OmnyError(ValueError):
     pass
 
@@ -224,8 +228,8 @@ def _mp3_frames(chunks):
 
 def extract_mp3(chunks,start,end,*,measure_only=False):
     """Copy only frames intersecting the interval, not the entire episode to AI."""
-    if not measure_only and (not isinstance(start,(int,float)) or not isinstance(end,(int,float)) or not (0<=start<end and end-start<=180.05)):
-        raise OmnyError('Choose a valid podcast segment of at most 180 seconds.')
+    if not measure_only and (not isinstance(start,(int,float)) or not isinstance(end,(int,float)) or not (0<=start<end and end-start<=MAX_CLIP_SECONDS)):
+        raise OmnyError(f'Choose a valid podcast segment of at most {MAX_CLIP_SECONDS} seconds.')
     clock=0.0
     out=bytearray()
     for frame,duration in _mp3_frames(chunks):
@@ -233,7 +237,7 @@ def extract_mp3(chunks,start,end,*,measure_only=False):
         if not measure_only and next_clock>start and clock<end:
             out.extend(frame)
         clock=next_clock
-        if len(out)>8_000_000:
+        if len(out)>MAX_CLIP_BYTES:
             raise OmnyError('Selected audio clip exceeds the upload limit.')
         if not measure_only and clock>=end:
             break
@@ -262,7 +266,7 @@ def fetch_duration(audio_url):
 
 # The browser and the AI clip use the same immutable server-fetched audio.
 # Omny/CDN responses may differ across requests (e.g. delivery variants).
-# Keep the cache bounded; only the selected 180s is sent to transcription.
+# Keep the cache bounded; only the selected 300s is sent to transcription.
 _ASSETS = OrderedDict()
 _ASSET_LOCK = threading.RLock()
 _ASSET_DOWNLOAD_LOCK = threading.Lock()

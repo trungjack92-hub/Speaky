@@ -43,6 +43,44 @@ class PublicAccessTests(unittest.TestCase):
         for c in self.clients:c.close()
         self.mock.stop();self.env.stop();self.tmp.cleanup()
 
+    def test_native_caption_alignment_and_fallback(self):
+        m=self.main
+        def cue(i,a,b,text,**kwargs):
+            return dict(id=str(i),start=a,end=b,text=text,speaker='',**kwargs)
+        raw=[
+            cue(1,8,11,'We are ready.'),
+            cue(2,11,13,'We need to check'),
+            cue(3,13.5,15,'the new equipment.'),
+            cue(4,19,20,'After that'),
+            cue(5,23,24,'we will review'),
+            cue(6,24,44,'the final results'),
+            cue(7,44,48,'and discuss them.'),
+        ]
+        with patch.dict(os.environ,{'SUPADATA_API_KEY':'test','GEMINI_API_KEY':'test'}), \
+             patch.object(m,'load_youtube_captions',return_value=(raw,False)), \
+             patch.object(m,'load_gemini_youtube_captions') as gemini:
+            selected,info=m.select_youtube_transcript('abcdefghijk',10,46)
+            gemini.assert_not_called()
+            self.assertEqual(info['transcript_source'],'supadata_native')
+            self.assertEqual((selected[0]['start'],selected[-1]['end']),(10,46))
+            self.assertTrue(selected[0]['edge_partial'] and selected[-1]['edge_partial'])
+            self.assertEqual(raw[0]['start'],8)
+            rows=m.merge_subtitle_sentences(selected)
+            self.assertEqual(' '.join(x['text'] for x in rows),' '.join(x['text'] for x in raw))
+            self.assertEqual(rows[1]['text'],'We need to check the new equipment.')
+            self.assertEqual([(x['start'],x['end']) for x in rows[1]['source_cues']],[(11,13),(13.5,15)])
+            self.assertEqual(len(rows),6,'no merging across long gap, long caption, or clip edge')
+        with patch.dict(os.environ,{'SUPADATA_API_KEY':'test','GEMINI_API_KEY':'test'}), \
+             patch.object(m,'load_youtube_captions',side_effect=ValueError('not available')), \
+             patch.object(m,'load_gemini_youtube_captions',return_value=(raw,False,'test')) as gemini:
+            _,info=m.select_youtube_transcript('abcdefghijk',10,46)
+            gemini.assert_called_once_with('abcdefghijk',10,46)
+            self.assertTrue(info['transcript_timing_estimated'])
+            self.assertEqual(info['transcript_fallback_reason'],'supadata_unavailable')
+        # No merge across explicit changes of speaker or overlapping native cues.
+        grouped=m.merge_subtitle_sentences([cue(1,1,3,'First'),cue(2,2,4,'Second'),cue(3,4,5,'Third',speaker_change=True)])
+        self.assertEqual(len(grouped),3)
+
     def test_guest_and_private_data(self):
         root=self.guest.get("/",follow_redirects=False)
         self.assertEqual(root.status_code,200)
@@ -145,6 +183,86 @@ class PublicAccessTests(unittest.TestCase):
             imported=self.alice.post("/api/community/open",json={"id":batch_id}).json()["data"]
             self.assertEqual(imported["clip_end"],211)
             self.assertEqual(len(imported["segments"]),2)
+
+    def test_single_pass_video_full_range_and_role_limits(self):
+        from types import SimpleNamespace
+        root={"url":"https://www.youtube.com/watch?v=abcdefghijk","start":0,"end":300}
+        def captions(vid,start,end):
+            return [{"id":"1","start":start+1.25,"end":start+4.5,"text":"The green bicycle is ready."},
+                    {"id":"2","start":end-4.5,"end":end-1.25,"text":"The blue bicycle is ready."}], {
+                    "transcript_source":"gemini_audio","native_cue_timing":False,"transcript_timing_estimated":True}
+        def response(**kwargs):
+            self.assertIn("green bicycle",kwargs["input"])
+            self.assertIn("blue bicycle",kwargs["input"])
+            return SimpleNamespace(status="completed",usage=SimpleNamespace(input_tokens=10,output_tokens=20,total_tokens=30),
+                output_text=json.dumps({"title":"AI topic","overview":{"summary":"Both bicycles"},"vocabulary":[],
+                    "segment_translations":[{"id":"1","translation":"First"},{"id":"2","translation":"Second"}]}))
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only","GEMINI_API_KEY":"test-only"}), \
+             patch.object(self.main,"select_youtube_transcript",side_effect=captions) as provider, \
+             patch.object(self.main,"OpenAI") as ai, \
+             patch.object(self.main.video_titles,"original_title",return_value="Original Video"):
+            ai.return_value.responses.create.side_effect=response
+            self.assertEqual(self.admin.post("/api/youtube",json={**root,"end":301}).status_code,422)
+            self.assertEqual(self.alice.post("/api/youtube",json={**root,"end":301}).status_code,422)
+            self.assertEqual(self.guest.post("/api/youtube",json=root).status_code,401)
+            with patch.object(self.main.omny_media,"episode_url",return_value="https://omny.fm/shows/demo/episode"):
+                self.assertEqual(self.admin.post("/api/youtube",json={**root,"end":301,"url":"https://omny.fm/shows/demo/episode"}).status_code,422)
+            provider.assert_not_called()
+            r=self.admin.post("/api/youtube",json=root)
+            self.assertEqual(r.status_code,200,r.text)
+            data=r.json()
+            provider.assert_called_once_with("abcdefghijk",0,300)
+            ai.return_value.responses.create.assert_called_once()
+            self.assertEqual((data["clip_start"],data["clip_end"]),(0,300))
+            self.assertEqual([x["start"] for x in data["segments"]],[1.25,295.5])
+            self.assertEqual(len(data["analysis"]["segment_translations"]),2)
+            self.assertEqual(len(self.admin.get("/api/history").json()),2)
+            self.assertEqual(self.admin.post("/api/community/publish",json={"id":data["history_id"],"topic":"General"}).status_code,200)
+            self.assertEqual(self.guest.get("/api/community/feed").json()["items"][0]["duration"],300)
+            for client in (self.alice,self.admin):
+                provider.reset_mock()
+                ai.return_value.responses.create.reset_mock()
+                r=client.post("/api/youtube",json={**root,"start":180,"end":480})
+                self.assertEqual(r.status_code,200,r.text)
+                provider.assert_called_once_with("abcdefghijk",180,480)
+                ai.return_value.responses.create.assert_called_once()
+                self.assertEqual((r.json()["clip_start"],r.json()["clip_end"]),(180,480))
+            podcast_url="https://omny.fm/shows/demo/episode"
+            asset={"audio":b"synthetic","duration":600,"media_source":"omny","media_url":podcast_url,"media_title":"Podcast"}
+            with patch.object(self.main.omny_media,"get_asset",return_value=asset), \
+                 patch.object(self.main.omny_media,"clip_saved_audio",return_value=b"selected clip") as clip, \
+                 patch.object(self.main,"select_omny_transcript",side_effect=lambda audio,start,end:captions(None,start,end)) as transcript:
+                for client in (self.alice,self.admin):
+                    request={"url":podcast_url,"omny_asset":"a"*32,"start":180,"end":480}
+                    self.assertEqual(client.post("/api/youtube",json={**request,"end":481}).status_code,422)
+                    clip.reset_mock();transcript.reset_mock();ai.return_value.responses.create.reset_mock()
+                    r=client.post("/api/youtube",json=request)
+                    self.assertEqual(r.status_code,200,r.text)
+                    clip.assert_called_once_with(b"synthetic",180,480)
+                    transcript.assert_called_once_with(b"selected clip",180,480)
+                    ai.return_value.responses.create.assert_called_once()
+                    self.assertEqual((r.json()["clip_start"],r.json()["clip_end"]),(180,480))
+                    preview="/api/omny/preview/"+("a"*32)
+                    self.assertEqual(client.get(preview+"?start=180&end=481").status_code,422)
+                    valid=client.get(preview+"?start=180&end=480")
+                    self.assertEqual(valid.status_code,200,valid.text)
+                    self.assertEqual(valid.content,b"selected clip")
+
+    def test_five_minute_podcast_extractor(self):
+        media=self.main.omny_media
+        # Synthetic frames exercise range/byte limits, without an audio source.
+        header=bytes.fromhex("ff fB e0 00")
+        length,duration,_=media._frame_header(header)
+        frame=header+bytes(length-4)
+        import math
+        frames=math.ceil(302/duration)
+        payload=frame*frames
+        selected=media.clip_saved_audio(payload,1,301)
+        self.assertGreater(len(selected),8_000_000)
+        self.assertLessEqual(len(selected),media.MAX_CLIP_BYTES)
+        self.assertAlmostEqual(len(selected)/length*duration,300,delta=2*duration)
+        with self.assertRaises(media.OmnyError):
+            media.clip_saved_audio(payload,0,301)
 
     def test_video_context_cited_cached_and_private(self):
         from types import SimpleNamespace
