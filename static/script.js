@@ -235,7 +235,8 @@ $('aiSettings').onclick=async()=>{if(window.SpeakyAuth.role()!=='admin')return;
 };
 
 function showYouTube(restored = null) {
- const maxClip=()=>300;
+ const admin=()=>window.SpeakyAuth?.role()==='admin';
+ const maxClip=()=>admin()&&video?.media_source!=='omny'?Infinity:300;
  const host = $('workspace');
  host.replaceChildren();
  const panel = el('section', null, 'everyday-panel');
@@ -297,12 +298,22 @@ function showYouTube(restored = null) {
  const full=el('button','Select full video');full.type='button';full.hidden=true;
  times.append(full);
  actions.append(preview,go,addCategory);
- picker.append(el('h3', 'Chọn đoạn video'), el('p', lang==='vi'?'Chọn tối đa 5 phút (300 giây). Toàn bộ đoạn được phân tích một lần và lưu thành một bài học.':'Select up to 5 minutes (300 seconds). The entire selection is analysed once and saved as one lesson.'),
-  timeline, scale, times, actions);
+ const rangeNotice=el('p');
+ picker.append(el('h3', 'Chọn đoạn video'),rangeNotice,timeline,scale,times,actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
  const media = el('div', null, 'youtube-clip-media');
- panel.append(loadRow, picker, status, media);
+ const geminiCheck=el('button',lang==='vi'?'Kiểm tra kết nối Gemini':'Check Gemini access');geminiCheck.type='button';geminiCheck.hidden=true;
+ geminiCheck.onclick=async()=>{
+  geminiCheck.disabled=true;
+  try{
+   const r=await speakyFetch('/api/admin/gemini-caption-check');
+   const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Could not check Gemini.');
+   if(panel.isConnected)status.textContent=d.model+' · '+d.detail;
+  }catch(e){if(panel.isConnected)status.textContent=e.message}
+  finally{geminiCheck.disabled=false}
+ };
+ panel.append(loadRow, picker, status, geminiCheck, media);
 
  let video = null;
  let start = 0;
@@ -312,6 +323,7 @@ function showYouTube(restored = null) {
  let savedLesson = null;
 
  function clearCategory(){
+  geminiCheck.hidden=true;
   savedLesson=null;
   addCategory.hidden=true;
   addCategory.disabled=true;
@@ -340,6 +352,9 @@ function showYouTube(restored = null) {
  function renderRange() {
   first.max = last.max = String(video.end);
   full.hidden=video.end>maxClip();
+  rangeNotice.textContent=maxClip()===Infinity
+   ?(lang==='vi'?'Admin: không giới hạn thời lượng trong Speaky. Phân tích đoạn đã chọn một lần, lưu thành một bài học (phụ thuộc giới hạn Gemini/AI).':'Admin: no Speaky duration limit. One selection, one lesson (subject to AI provider limits).')
+   :(lang==='vi'?'Chọn tối đa 5 phút (300 giây). Toàn bộ đoạn được phân tích một lần và lưu thành một bài học.':'Select up to 5 minutes (300 seconds). The entire selection is analysed once and saved as one lesson.');
   full.textContent=video.media_source==='omny'?'Select full podcast':'Select full video';
   first.value = String(start);
   last.value = String(end);
@@ -523,13 +538,29 @@ function showYouTube(restored = null) {
   window.SpeakyListeningLab?.dispose();
   $('results')?.remove();
   try {
-   const data=await post('/api/youtube',{url:selected.url,lang:selectedLang,level:selectedLevel,start:range.start,end:range.end,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
+   const body={url:selected.url,lang:selectedLang,level:selectedLevel,start:range.start,end:range.end,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})};
+   let data;
+   if(admin()&&selected.media_source!=='omny'&&range.end-range.start>300){
+    const job=await post('/api/admin/video-jobs',body);
+    if(!/^[a-f0-9]{32}$/.test(job.id||''))throw Error('Invalid response from video job.');
+    for(;;){
+     if(!panel.isConnected||video!==selected)return;
+     const r=await speakyFetch('/api/admin/video-jobs/'+job.id);
+     const state=await r.json();
+     if(!r.ok||state.status==='failed')throw Error(typeof state.detail==='string'?state.detail:'Video analysis failed. Check History before retrying.');
+     if(state.status==='complete'){data=state.lesson;break}
+     if(state.status!=='running')throw Error('Unexpected video job status. Check History before retrying.');
+     status.textContent=(selectedLang==='vi'?'Đang phân tích toàn bộ đoạn ':'Analysing full selection ')+format(range.start)+'–'+format(range.end)+(selectedLang==='vi'?' · đang xử lý trên server…':' · processing on server…');
+     await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+   }else data=await post('/api/youtube',body);
    if(panel.isConnected&&video===selected){
     if(!data.history_id||data.clip_start!==range.start||data.clip_end!==range.end)throw Error('Server did not return the complete selection.');
     display(data,Boolean(media.firstElementChild));
    }
   } catch (error) {
    status.textContent = error.message;
+   geminiCheck.hidden=!(admin()&&/Gemini HTTP (401|402|403|404)|Gemini.*configured/i.test(error.message));
    if(selected.media_source==='omny'&&/hết hạn|tải lại thời lượng/i.test(error.message)){
     video=null;picker.hidden=true;clearMedia();
    }
@@ -824,7 +855,7 @@ function lessonPlayback(host, data) {
  loop.setAttribute('aria-pressed', 'false');
  loop.onclick = () => {
   const [start, end] = inputs.map(input => parse(input.value));
-  if (!(start >= minimum && end <= maximum && end > start && end - start <= 300)) {
+  if (!(start >= minimum && end <= maximum && end > start)) {
    status.textContent = vi
     ? 'Nhập hai mốc hợp lệ trong đoạn bài học, ví dụ 00:59:15 và 00:59:18.'
     : 'Enter two valid times within the lesson, for example 00:59:15 and 00:59:18.';

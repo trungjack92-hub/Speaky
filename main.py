@@ -4,6 +4,7 @@ import base64
 import omny_media
 import video_titles
 import unified_video
+from admin_video_jobs import VideoJobs
 import video_context
 from types import SimpleNamespace
 import uuid
@@ -985,11 +986,72 @@ class GeminiTranscriptError(ValueError):
         self.retryable=retryable
 
 
-def gemini_http_error(status):
-    descriptions={400:'invalid video or request',401:'invalid API credentials',403:'access denied',
+def gemini_key():
+    return os.getenv('GEMINI_API_KEY','').strip()
+
+
+def youtube_caption_model():
+    value=os.getenv('SPEAKY_YOUTUBE_TRANSCRIPT_MODEL','gemini-3.5-flash-lite').strip()
+    if not re.fullmatch(r'gemini-[A-Za-z0-9._-]{1,100}',value):
+        raise HTTPException(503,'Invalid SPEAKY_YOUTUBE_TRANSCRIPT_MODEL. Use a Gemini model ID.')
+    return value
+
+
+def gemini_error_reason(response):
+    # Never return raw upstream messages, API keys, URLs, project IDs or headers.
+    allowed={'permission_denied','authentication','model_not_found','payment_required',
+             'PERMISSION_DENIED','API_KEY_INVALID','API_KEY_SERVICE_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED',
+             'API_KEY_HTTP_REFERRER_BLOCKED','SERVICE_DISABLED','BILLING_DISABLED','CONSUMER_INVALID',
+             'PROJECT_RESTRICTED','RESOURCE_EXHAUSTED','UNAUTHENTICATED','NOT_FOUND'}
+    try:
+        error=response.json().get('error',{})
+        if not isinstance(error,dict):return ''
+        details=error.get('details',[])
+        if isinstance(details,list):
+            for detail in details:
+                if isinstance(detail,dict) and isinstance(detail.get('reason'),str) and detail['reason'] in allowed:
+                    return detail['reason']
+        for key in ('code','status','type'):
+            value=error.get(key)
+            if isinstance(value,str) and value in allowed:return value
+    except (ValueError,TypeError,AttributeError):
+        pass
+    return ''
+
+
+def gemini_http_error(status,response=None):
+    descriptions={400:'invalid video or request',401:'invalid API credentials',402:'billing or credits required',
+                  403:'access denied. Check the Gemini key, project verification, billing and model/video access',
                   404:'model or media not found',429:'rate limit or quota exceeded'}
+    reason=gemini_error_reason(response) if response is not None else ''
     detail=descriptions.get(status,'temporary provider error' if status>=500 else 'provider rejected the request')
+    if reason:detail+=' ('+reason+')'
     return GeminiTranscriptError(f'Gemini HTTP {status}: {detail}',retryable=status in (408,500,502,503,504))
+
+
+def gemini_caption_budget(duration):
+    # Scale for longer selections, bounded by the default model output capacity.
+    return min(65536,max(12288,24576 if duration>180 else 12288,int(duration*75)))
+
+
+@app.get('/api/admin/gemini-caption-check')
+def gemini_caption_check(request: Request):
+    if request.state.actor.role!='admin':
+        raise HTTPException(403,'Administrator only')
+    model=youtube_caption_model()
+    if not gemini_key():
+        return {'ok':False,'model':model,'detail':'GEMINI_API_KEY is missing in Railway Variables.'}
+    try:
+        response=requests.get('https://generativelanguage.googleapis.com/v1beta/models/'+model,
+                              headers={'x-goog-api-key':gemini_key()},timeout=12,allow_redirects=False)
+        if not response.ok:
+            return {'ok':False,'model':model,'detail':str(gemini_http_error(response.status_code,response))}
+        body=response.json()
+        methods=body.get('supportedGenerationMethods',[]) if isinstance(body,dict) else []
+        return {'ok':True,'model':model,'detail':'Gemini model metadata is accessible. This does not prove permission to transcribe a specific YouTube video. Check project billing/verification and test a different public video if 403 continues.',
+                'generate_content_available':isinstance(methods,list) and 'generateContent' in methods}
+    except (requests.RequestException,ValueError,TypeError):
+        return {'ok':False,'model':model,'detail':'Could not reach or read Gemini model metadata. Check Railway network and Gemini status.'}
 
 
 def gemini_caption_attempt(request):
@@ -1011,7 +1073,7 @@ def gemini_caption_attempt(request):
         log.warning('Gemini caption attempt %s: %s',attempt+1,str(failure))
         # Don't double an already long provider timeout.
         if attempt or not failure.retryable or time.monotonic()-started>45:
-            raise HTTPException(502,f'{failure}. No lesson saved. Retry the whole selection.') from None
+            raise HTTPException(502,f'{failure}. No lesson saved. '+('Retry the whole selection.' if failure.retryable else 'Resolve the reported issue before retrying.')) from None
 
 
 
@@ -1088,7 +1150,7 @@ def validate_gemini_youtube_transcript(raw, start, end):
     if timebase not in ('clip_relative_seconds','video_absolute_seconds'):
         raise GeminiTranscriptError('Gemini did not identify the timestamp origin')
     rows=raw.get('segments')
-    if not isinstance(rows,list) or not 1<=len(rows)<=(350 if end-start>180 else 200):
+    if not isinstance(rows,list) or not 1<=len(rows)<=max(200,math.ceil((end-start)*350/300)):
         raise GeminiTranscriptError('Gemini returned no usable transcript segments or too many segments')
     duration=end-start
     offset=start if timebase=='video_absolute_seconds' else 0
@@ -1143,15 +1205,15 @@ def validate_gemini_youtube_transcript(raw, start, end):
             clear_words+=len(words)
     if not segments or clear_words<1:
         raise GeminiTranscriptError('Gemini returned no clear English speech')
-    if sum(len(listening_words(x['text'])) for x in segments)>(2500 if end-start>180 else 1600):
+    if sum(len(listening_words(x['text'])) for x in segments)>max(1600,math.ceil((end-start)*2500/300)):
         raise GeminiTranscriptError('Gemini transcript contains too many words for this clip')
     return segments
 
 
 def load_gemini_youtube_captions(vid,start,end):
-    if not os.getenv('GEMINI_API_KEY'):
-        raise ValueError('Gemini is not configured.')
-    model=os.getenv('SPEAKY_YOUTUBE_TRANSCRIPT_MODEL','gemini-3.5-flash-lite')
+    if not gemini_key():
+        raise HTTPException(503,'Gemini is not configured.')
+    model=youtube_caption_model()
     key=hashlib.sha256(f'gemini-audio-v4-audible-boundaries|{vid}|{start}|{end}|{model}'.encode()).hexdigest()
     with youtube_gemini_caption_lock:
         with db() as conn:
@@ -1163,7 +1225,7 @@ def load_gemini_youtube_captions(vid,start,end):
             except (ValueError,TypeError,KeyError,OverflowError):
                 with db() as conn:
                     conn.execute('DELETE FROM youtube_gemini_cue_cache WHERE key=?',(key,))
-        config={'max_output_tokens':24576 if end-start>180 else 12288}
+        config={'max_output_tokens':gemini_caption_budget(end-start)}
         if model=='gemini-3.5-flash-lite':
             config['thinking_level']='minimal'
         payload={
@@ -1177,9 +1239,9 @@ def load_gemini_youtube_captions(vid,start,end):
             'generation_config':config,
             'response_format':{'type':'text','mime_type':'application/json','schema':GEMINI_YOUTUBE_TRANSCRIPT_SCHEMA},
         }
-        response=requests.post('https://generativelanguage.googleapis.com/v1/interactions',headers={'x-goog-api-key':os.environ['GEMINI_API_KEY']},json=payload,timeout=90,allow_redirects=False)
+        response=requests.post('https://generativelanguage.googleapis.com/v1/interactions',headers={'x-goog-api-key':gemini_key()},json=payload,timeout=240 if end-start>300 else 90,allow_redirects=False)
         if not response.ok:
-            raise gemini_http_error(response.status_code)
+            raise gemini_http_error(response.status_code,response)
         try:
             result=response.json()
         except ValueError:
@@ -1241,7 +1303,7 @@ def clean_caption_speaker(cue):
 
 
 def select_youtube_transcript(vid,start,end):
-    if not os.getenv('GEMINI_API_KEY'):
+    if not gemini_key():
         raise HTTPException(503,'Gemini is not configured. Set GEMINI_API_KEY to create captions.')
     segments,cached,model=gemini_caption_attempt(lambda:load_gemini_youtube_captions(vid,start,end))
     return segments,{'transcript_source':'gemini_audio','transcript_model':model,'native_cue_timing':False,'transcript_timing_estimated':True,'caption_cache_hit':cached}
@@ -1261,9 +1323,9 @@ def omny_gemini_segments(audio,start,end,model):
         'generation_config':generation,
         'response_format':{'type':'text','mime_type':'application/json','schema':GEMINI_YOUTUBE_TRANSCRIPT_SCHEMA},
     }
-    r=requests.post('https://generativelanguage.googleapis.com/v1/interactions',headers={'x-goog-api-key':os.environ['GEMINI_API_KEY']},json=payload,timeout=100,allow_redirects=False)
+    r=requests.post('https://generativelanguage.googleapis.com/v1/interactions',headers={'x-goog-api-key':gemini_key()},json=payload,timeout=100,allow_redirects=False)
     if not r.ok:
-        raise gemini_http_error(r.status_code)
+        raise gemini_http_error(r.status_code,r)
     result=r.json()
     if not isinstance(result,dict):
         raise GeminiTranscriptError('Gemini returned an invalid response object')
@@ -1278,9 +1340,9 @@ def omny_gemini_segments(audio,start,end,model):
 
 
 def select_omny_transcript(audio,start,end):
-    if not os.getenv('GEMINI_API_KEY'):
+    if not gemini_key():
         raise HTTPException(503,'Gemini is not configured. Set GEMINI_API_KEY to create captions.')
-    model=os.getenv('SPEAKY_YOUTUBE_TRANSCRIPT_MODEL','gemini-3.5-flash-lite')
+    model=youtube_caption_model()
     key=hashlib.sha256(f'omny-audio-v4-audible-boundaries|{start}|{end}|{model}|'.encode()+hashlib.sha256(audio).digest()).hexdigest()
     try:
         with omny_transcript_lock:
@@ -1632,12 +1694,12 @@ def youtube_lesson(req: YouTubeRequest):
     # 180-second part validation only for an in-flight legacy batch.
     role=actor_context.get().role
     spec=unified_video.batch_spec(req,vid,role)
-    limit=unified_video.CHUNK if spec is not None else omny_media.MAX_CLIP_SECONDS
-    if not 1 <= req.end - req.start <= limit:
-        raise HTTPException(422, f'Choose a segment between 1 and {limit} seconds.')
+    limit=unified_video.CHUNK if spec is not None else (None if role=='admin' and vid else omny_media.MAX_CLIP_SECONDS)
+    if req.end<=req.start or (limit is not None and req.end-req.start>limit):
+        raise HTTPException(422, f'Choose a segment between 1 and {limit} seconds.' if limit is not None else 'Choose a positive video interval.')
     if req.lang not in ('vi','en') or req.accent not in ('Australian English','General English','British English','American English') or req.level not in ('Beginner','Intermediate','Advanced'):
         raise HTTPException(400,'Invalid settings')
-    if not os.getenv('OPENAI_API_KEY') or not os.getenv('GEMINI_API_KEY'):
+    if not os.getenv('OPENAI_API_KEY') or not gemini_key():
         raise HTTPException(503,'Gemini (captions) and OpenAI (lesson analysis) must be configured.')
     if spec:
         existing=unified_video.cached(db,req,spec)
@@ -1672,7 +1734,8 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         else:
             segs, transcript_info = select_youtube_transcript(vid,req.start,req.end)
         segs=merge_subtitle_sentences(segs)
-        result=OpenAI(timeout=150,max_retries=0).responses.create(model=model,instructions=prompt,input="Analyse these English captions and return a JSON object: " + json.dumps([{'id':x['id'],'text':x['text'],'uncertain':bool(x.get('uncertain'))} for x in segs],ensure_ascii=False),reasoning={'effort':'low'},max_output_tokens=21000,text={'format':{'type':'json_object'}})
+        long_video=bool(vid and req.end-req.start>300)
+        result=OpenAI(timeout=300 if long_video else 150,max_retries=0).responses.create(model=model,instructions=prompt,input="Analyse these English captions and return a JSON object: " + json.dumps([{'id':x['id'],'text':x['text'],'uncertain':bool(x.get('uncertain'))} for x in segs],ensure_ascii=False),reasoning={'effort':'low'},max_output_tokens=min(65536,max(21000,len(segs)*75)) if long_video else 21000,text={'format':{'type':'json_object'}})
         usage=getattr(result,'usage',None)
         counts=[getattr(usage,k,None) for k in ('input_tokens','output_tokens','total_tokens')]
         with db() as conn:
@@ -1699,6 +1762,8 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         ids={x['id'] for x in segs}
         a['segment_translations']=[x for x in a['segment_translations'] if isinstance(x,dict) and str(x.get('id')) in ids and isinstance(x.get('translation'),str)]
         for x in a['segment_translations']: x['id']=str(x['id'])
+        if long_video and (len(a['segment_translations'])!=len(ids) or {x['id'] for x in a['segment_translations'] if x['translation'].strip()}!=ids):
+            raise HTTPException(502,'Lesson analysis did not translate every caption. Captions are cached; no incomplete lesson was saved.')
         quick = a.get('quick_lesson')
         if isinstance(quick, dict):
             steps = quick.get('steps')
@@ -1737,6 +1802,28 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         raise HTTPException(502,f'OpenAI API error ({e.status_code}). Code: {e.code}; Parameter: {e.param}; Type: {e.type}') from None
     except (requests.RequestException,ValueError,KeyError,IndexError,TypeError,AttributeError):
         raise HTTPException(502,'Caption or analysis request failed or returned invalid data') from None
+
+# Long video jobs reuse exactly the same lesson operation and owner context.
+# No clip splitting; one running job per Railway process.
+_admin_video_jobs=VideoJobs()
+
+
+@app.post('/api/admin/video-jobs')
+def start_admin_video_job(req: YouTubeRequest,request: Request):
+    if request.state.actor.role!='admin':
+        raise HTTPException(403,'Administrator only')
+    if omny_media.episode_url(req.url) or req.end-req.start<=300 or any(x is not None for x in (req.batch_id,req.batch_start,req.batch_end)):
+        raise HTTPException(422,'Long jobs are only for a single YouTube interval over five minutes.')
+    youtube_video_id(req.url)
+    return _admin_video_jobs.start(lambda:youtube_lesson(req))
+
+
+@app.get('/api/admin/video-jobs/{key}')
+def admin_video_job(key: str,request: Request):
+    if request.state.actor.role!='admin':
+        raise HTTPException(403,'Administrator only')
+    return _admin_video_jobs.get(key)
+
 
 # An explicit vocabulary-only update for previously analysed clips. No automatic
 # model requests; serialize clicks and reuse the saved expansion on subsequent clicks.

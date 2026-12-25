@@ -313,7 +313,6 @@ class PublicAccessTests(unittest.TestCase):
              patch.object(self.main,"OpenAI") as ai, \
              patch.object(self.main.video_titles,"original_title",return_value="Original Video"):
             ai.return_value.responses.create.side_effect=response
-            self.assertEqual(self.admin.post("/api/youtube",json={**root,"end":301}).status_code,422)
             self.assertEqual(self.alice.post("/api/youtube",json={**root,"end":301}).status_code,422)
             self.assertEqual(self.guest.post("/api/youtube",json=root).status_code,401)
             with patch.object(self.main.omny_media,"episode_url",return_value="https://omny.fm/shows/demo/episode"):
@@ -359,6 +358,73 @@ class PublicAccessTests(unittest.TestCase):
                     valid=client.get(preview+"?start=180&end=480")
                     self.assertEqual(valid.status_code,200,valid.text)
                     self.assertEqual(valid.content,b"selected clip")
+
+    def test_admin_long_video_job_and_gemini_access_diagnostics(self):
+        from types import SimpleNamespace
+        from threading import Event
+        m=self.main
+        entered,release=Event(),Event()
+        root={"url":"https://www.youtube.com/watch?v=abcdefghijk&t=132s","start":74,"end":974}
+        def captions(vid,start,end):
+            self.assertEqual(m.actor_context.get().role,"admin")
+            entered.set()
+            if not release.wait(5):raise RuntimeError("test timed out")
+            return [{"id":"1","start":start+1,"end":start+4,"text":"The first bicycle is ready."},
+                    {"id":"2","start":end-4,"end":end-1,"text":"The last bicycle is ready."}],{
+                    "transcript_source":"gemini_audio","transcript_timing_estimated":True}
+        response=SimpleNamespace(status="completed",usage=SimpleNamespace(input_tokens=10,output_tokens=20,total_tokens=30),
+              output_text=json.dumps({"title":"AI title","overview":{"summary":"Both bicycles"},"vocabulary":[],
+                      "segment_translations":[{"id":"1","translation":"First"},{"id":"2","translation":"Last"}]}))
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only","GEMINI_API_KEY":"test-only"}), \
+             patch.object(m,"select_youtube_transcript",side_effect=captions) as provider, \
+             patch.object(m,"OpenAI") as ai, patch.object(m.video_titles,"original_title",return_value="Original Video"):
+            ai.return_value.responses.create.return_value=response
+            self.assertEqual(self.alice.post("/api/youtube",json=root).status_code,422)
+            self.assertEqual(self.alice.post("/api/admin/video-jobs",json=root).status_code,403)
+            res=self.admin.post("/api/admin/video-jobs",json=root);self.assertEqual(res.status_code,200,res.text)
+            job=res.json()["id"];path="/api/admin/video-jobs/"+job
+            try:
+                self.assertTrue(entered.wait(3))
+                self.assertEqual(self.admin.get(path).json()["status"],"running")
+                self.assertEqual(self.admin.post("/api/admin/video-jobs",json=root).status_code,409)
+                self.assertEqual(self.alice.get(path).status_code,403)
+            finally:release.set()
+            for _ in range(100):
+                done=self.admin.get(path).json()
+                if done["status"]!="running":break
+                time.sleep(.02)
+            self.assertEqual(done["status"],"complete",done)
+            data=done["lesson"]
+            self.assertEqual((data["clip_start"],data["clip_end"]),(74,974))
+            provider.assert_called_once_with("abcdefghijk",74,974)
+            ai.return_value.responses.create.assert_called_once()
+            self.assertEqual(self.admin.post("/api/community/publish",json={"id":data["history_id"]}).status_code,200)
+            self.assertEqual(self.guest.get("/api/community/feed").json()["items"][0]["duration"],900)
+            # Direct admin API is also exempt; ordinary members remain server-side limited.
+            provider.reset_mock();ai.return_value.responses.create.reset_mock()
+            res=self.admin.post("/api/youtube",json={**root,"end":674})
+            self.assertEqual(res.status_code,200,res.text)
+            provider.assert_called_once_with("abcdefghijk",74,674)
+            ai.return_value.responses.create.assert_called_once()
+
+        denied=SimpleNamespace(ok=False,status_code=403,json=lambda:{"error":{"message":"SECRET_DO_NOT_LEAK","details":[{"reason":"API_KEY_SERVICE_BLOCKED"}]}})
+        with patch.dict(os.environ,{"GEMINI_API_KEY":" test-key "}),patch.object(m.requests,"get",return_value=denied) as check:
+            self.assertEqual(self.alice.get("/api/admin/gemini-caption-check").status_code,403)
+            check.assert_not_called()
+            result=self.admin.get("/api/admin/gemini-caption-check").json()
+            self.assertFalse(result["ok"])
+            self.assertIn("API_KEY_SERVICE_BLOCKED",result["detail"])
+            self.assertNotIn("SECRET_DO_NOT_LEAK",result["detail"])
+            self.assertEqual(check.call_args.kwargs["headers"]["x-goog-api-key"],"test-key")
+            self.assertFalse(m.gemini_http_error(403,denied).retryable)
+            with patch.object(m,"load_gemini_youtube_captions",side_effect=m.gemini_http_error(403,denied)) as caption:
+                with self.assertRaises(m.HTTPException) as error:m.select_youtube_transcript("abcdefghijk",0,420)
+                caption.assert_called_once()
+                self.assertNotIn("Retry the whole selection",error.exception.detail)
+        raw={"language":"en","audio_available":True,"timebase":"clip_relative_seconds",
+             "segments":[{"start":i*2,"end":i*2+1,"text":"A bicycle is ready.","uncertain":False} for i in range(400)]}
+        self.assertEqual(len(m.validate_gemini_youtube_transcript(raw,100,1000)),400)
+        self.assertGreater(m.gemini_caption_budget(900),m.gemini_caption_budget(300))
 
     def test_five_minute_podcast_extractor(self):
         media=self.main.omny_media
