@@ -1344,88 +1344,143 @@ function youtubeMindmap(section, data) {
  return button;
 }
 
+// Render saved captions without fabricating new sentence timestamps.
+// Long captions can have visual line breaks, but remain one playback range.
+function transcriptReadableText(value, vi=false) {
+ const original = String(value ?? '');
+ let clean = original.replace(/[ \t]*[♪♫♬♩]+(?:[ \t]*[♪♫♬♩]+)*[ \t]*/g, original.length > 180 ? '\n' : ' ').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g,'\n').trim();
+ if (!clean && original.trim()) return vi ? '[Âm nhạc]' : '[Music]';
+ if (clean.length > 180) {
+  // Whitespace-only presentation: avoid common abbreviations and decimal points.
+  clean = clean.replace(/([.!?])([ \t]+)(?=[A-ZÀ-Ỹ“"‘'])/g, (match, punctuation, spaces, offset, whole) => {
+   const prefix = whole.slice(Math.max(0,offset-16),offset+1);
+   return punctuation==='.' && /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|No)\.|\b(?:[A-Za-z]\.){1,})$/i.test(prefix) ? match : punctuation+'\n';
+  });
+ }
+ return clean;
+}
+
 function youtubeTranscript(panel, data, highlight) {
- const list = el('div', null, 'dialogue youtube-transcript-list');
- const custom = el('div');
- panel.append(custom);
+ const vi = lang === 'vi';
+ const list = el('div', null, 'dialogue youtube-transcript-list clean-transcript');
+ const toolbar = el('div', null, 'youtube-transcript-toolbar');
+ const custom = el('div', null, 'youtube-transcript-custom');
+ toolbar.append(custom);
+ panel.append(toolbar);
  const playback = lessonPlayback(custom, data);
  const toggle = el('button', 'Hide translation');
+ toggle.type = 'button';
+ toggle.setAttribute('aria-pressed','false');
  toggle.onclick = () => {
-  toggle.textContent = list.classList.toggle('hide-translation') ? 'Show translation' : 'Hide translation';
+  const hidden = list.classList.toggle('hide-translation');
+  toggle.textContent = hidden ? 'Show translation' : 'Hide translation';
+  toggle.setAttribute('aria-pressed', String(hidden));
  };
- const notice = el('p', '', 'note');
+ const notice = el('p', '', 'note youtube-transcript-status');
  notice.setAttribute('role', 'status');
  const tools = el('div', null, 'youtube-transcript-tools');
  const map = el('section', null, 'youtube-transcript-map');
  map.id = 'youtube-caption-mindmap';
  tools.append(toggle, youtubeMindmap(map, data));
- panel.append(tools, map, notice, list);
+ toolbar.append(tools);
+ panel.append(map, notice, list);
 
  const frame = $('youtubePlayer');
  let controller;
  let activeRows = [];
  const rows = [];
- const translations = new Map((data.analysis?.segment_translations || []).map(item => [item.id, item.translation]));
+ const translations = new Map((Array.isArray(data.analysis?.segment_translations) ? data.analysis.segment_translations : [])
+   .filter(item => item && typeof item.translation === 'string').map(item => [String(item.id), item.translation]));
  function sync(time) {
   if (!list.isConnected) {
    controller?.watch(null);
    return;
   }
-  const current = rows.filter(({ cue }) => cue.start <= time && time < cue.end);
+  const current = Number.isFinite(time) ? rows.filter(({ cue, valid }) => valid && cue.start <= time && time < cue.end) : [];
   if (current.length === activeRows.length && current.every((row, index) => row === activeRows[index])) return;
-  for (const { row } of activeRows) row.classList.remove('is-playing');
-  for (const { row } of current) row.classList.add('is-playing');
+  for (const { row } of activeRows) {
+   row.classList.remove('is-playing');
+   row.removeAttribute('aria-current');
+  }
+  for (const { row } of current) {
+   row.classList.add('is-playing');
+   row.setAttribute('aria-current', 'true');
+  }
   activeRows = current;
   if (!current.length) return;
   const row = current[0].row;
   const item = row.getBoundingClientRect();
   const viewport = list.getBoundingClientRect();
-  if (item.top < viewport.top || item.bottom > viewport.bottom) {
-   list.scrollTo({ top: list.scrollTop + item.top - viewport.top - 12, behavior: 'smooth' });
+  // Scroll only within the transcript, including seeks and reverse jumps.
+  if (item.top < viewport.top || item.top >= viewport.bottom || (item.height <= viewport.height && item.bottom > viewport.bottom)) {
+   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+   list.scrollTo({ top: Math.max(0, list.scrollTop + item.top - viewport.top - 8), behavior: reduced ? 'auto' : 'smooth' });
   }
  }
  for (const cue of data.segments) {
-  const row = el('article', null, 'utterance timed');
-  const head = el('div', null, 'segment-head');
-  const seconds = Math.floor(cue.start);
-  const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-  const play = el('button', '▶ ' + time);
-  const repeat = el('button', '↻ Repeat', 'youtube-line-repeat');
-  play.setAttribute('aria-label', 'Phát phụ đề tại ' + time);
-  repeat.setAttribute('aria-label', 'Lặp phụ đề tại ' + time);
+  if (!cue || typeof cue.text !== 'string') continue;
+  const valid = Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.start >= 0 && cue.end > cue.start;
+  const row = el('article', null, 'utterance timed clean-transcript-row');
+  const seconds = valid ? Math.floor(cue.start) : 0;
+  const time = valid ? (seconds >= 3600 ? lessonTimestamp(seconds).replace(/^0(?=\d:)/, '') : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')) : '—';
+  const stamp = el('span', time, 'clean-transcript-time');
+  const body = el('div', null, 'clean-transcript-body');
+  if (cue.speaker) body.append(el('span', 'Speaker ' + cue.speaker, 'speaker'));
+  const text = el('p', null, 'youtube-readable-text');
+  highlight(text, transcriptReadableText(cue.text, vi));
+  body.append(text);
+  const translated = translations.get(String(cue.id));
+  if (translated) body.append(el('p', transcriptReadableText(translated, vi), 'translation'));
+  const actions = el('div', null, 'clean-transcript-actions');
+  const play = el('button', null, 'clean-transcript-play');
+  const repeat = el('button', null, 'youtube-line-repeat clean-transcript-repeat');
+  // Native Unicode controls keep the interface compact without icon dependencies.
+  play.textContent = '▶';
+  repeat.textContent = '↻';
+  play.type = repeat.type = 'button';
+  play.title = (vi ? 'Phát phụ đề tại ' : 'Play caption at ') + time;
+  repeat.title = (vi ? 'Lặp phụ đề tại ' : 'Repeat caption at ') + time;
+  play.setAttribute('aria-label', play.title);
+  repeat.setAttribute('aria-label', repeat.title);
   repeat.setAttribute('aria-pressed', 'false');
   play.disabled = repeat.disabled = true;
-  play.onclick = () => playback.run(cue.start, cue.end, false);
-  repeat.onclick = () => playback.repeat(cue, repeat);
-  if (cue.speaker) head.append(el('span', 'Speaker ' + cue.speaker, 'speaker'));
-  head.append(play, repeat);
-  const text = el('p', null, 'youtube-readable-text');
-  highlight(text, cue.text);
-  row.append(head, text);
-  const translated = translations.get(cue.id);
-  if (translated) row.append(el('p', translated, 'translation'));
+  play.onclick = () => { if (valid) playback.run(cue.start, cue.end, false); };
+  // Repeat the existing range at any valid length, with no manual input.
+  // A coarse caption's entire stored range is looped, never an invented sub-range.
+  repeat.onclick = () => { if (valid) playback.run(cue.start, cue.end, true, repeat); };
+  actions.append(play, repeat);
+  if (valid && cue.end - cue.start > 20) {
+   stamp.title = (vi ? 'Mốc của cả đoạn: ' : 'Whole-caption range: ') + lessonTimestamp(cue.start) + ' – ' + lessonTimestamp(cue.end);
+   repeat.title += vi ? ' (lặp cả đoạn)' : ' (entire caption range)';
+  }
+  row.append(stamp, body, actions);
   list.append(row);
-  rows.push({ cue, row, play, repeat });
+  rows.push({ cue, row, play, repeat, valid });
  }
 
  if (!frame) {
-  notice.textContent = 'Mở video để đồng bộ phụ đề.';
+  notice.textContent = vi ? 'Mở video để đồng bộ phụ đề.' : 'Open the video to synchronise captions.';
   return;
  }
- frame.addEventListener('spokey-player-error', () => {
+ const onError = () => {
   if (list.isConnected) {
-   notice.textContent = 'Video này không phát được trong trình phát nhúng.';
+   notice.textContent = vi ? 'Video này không phát được trong trình phát nhúng.' : 'The embedded player could not play this video.';
+   for (const { play, repeat } of rows) {
+    play.disabled = repeat.disabled = true;
+    repeat.setAttribute('aria-pressed','false');
+   }
+   sync(NaN);
   }
- }, { once: true });
- notice.textContent = 'Đang kết nối phụ đề với video…';
+ };
+ frame.addEventListener('spokey-player-error', onError, { once: true });
+ notice.textContent = vi ? 'Đang kết nối phụ đề với video…' : 'Connecting captions to the video…';
  youtubeController(frame).then(connected => {
   if (!list.isConnected) return;
   controller = connected;
   controller.watch(sync);
   notice.textContent = '';
-  for (const { cue, play, repeat } of rows) {
-   play.disabled = repeat.disabled = !(cue.end > cue.start);
-  }
+  for (const { valid, play, repeat } of rows) play.disabled = repeat.disabled = !valid;
+  if (typeof controller.position === 'function') sync(controller.position());
  }).catch(error => {
   if (list.isConnected) notice.textContent = error.message;
  });

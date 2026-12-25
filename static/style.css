@@ -618,3 +618,39 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .answer-coach-transfer p,.answer-coach-empty p{font-size:14px;line-height:1.6;margin:12px 0 0;color:#3c5363}
 .answer-coach-empty button{margin-top:14px}
 @media(max-width:780px){.answer-coach-grid{grid-template-columns:minmax(0,1fr);gap:12px}.answer-coach-question,.answer-coach-answer,.answer-coach-detail,.answer-coach-transfer,.answer-coach-empty{padding:13px 14px}.answer-coach-nav button{padding:7px 9px}.answer-coach-content .answer-coach-quote{font-size:15px}}
+
+/* Clean Transcript: a single readable, timed list. Scoped to YouTube/Omny subtitles. */
+.youtube-transcript-toolbar{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:12px 0 14px;background:#f0f6fa;border-radius:12px}
+.youtube-transcript-custom{flex:1 1 250px;min-width:0}
+.youtube-transcript-custom .quick-lesson-range{margin:0;padding:7px 0;background:transparent;border:0}
+.youtube-transcript-custom .quick-lesson-range summary{font-weight:700}
+.youtube-transcript-custom .note:empty,.youtube-transcript-status:empty,.youtube-transcript-map:empty{display:none}
+.youtube-transcript-toolbar .youtube-transcript-tools{flex:0 1 auto;margin:0;align-items:center;gap:8px}
+.youtube-transcript-toolbar .youtube-transcript-tools button{margin:0;white-space:nowrap}
+.youtube-transcript-list.clean-transcript{display:block;gap:0;border:1px solid #dce6ed;border-radius:12px;background:white;margin-top:0;max-height:min(64vh,40rem);padding:0;overflow-y:auto;scroll-padding:8px}
+.youtube-transcript-list.clean-transcript .clean-transcript-row{display:grid;grid-template-columns:clamp(58px,7vw,90px) minmax(0,1fr) auto;gap:16px;align-items:start;position:relative;background:white;margin:0;border:0;border-bottom:1px solid #e0e8ee;border-radius:0;box-shadow:none;padding:15px 18px;line-height:1.45}
+.youtube-transcript-list.clean-transcript .clean-transcript-row:last-child{border-bottom:0}
+.youtube-transcript-list.clean-transcript .clean-transcript-row.is-playing{background:#e9f5fb;box-shadow:inset 3px 0 #167ba0}
+.clean-transcript-time{font-variant-numeric:tabular-nums;font-size:14px;font-weight:650;color:#526575;line-height:1.55;border-right:1px solid #dce6ed;padding:2px 10px 2px 0;white-space:nowrap}
+.clean-transcript-row.is-playing .clean-transcript-time{color:#166e8a;font-weight:750}
+.clean-transcript-body{min-width:0;overflow-wrap:anywhere}
+.youtube-transcript-list.clean-transcript .youtube-readable-text{font-size:clamp(16px,1.15vw,18px);font-weight:400;color:#172535;line-height:1.48;margin:0;white-space:pre-line}
+.youtube-transcript-list.clean-transcript .youtube-readable-text mark{color:inherit;background:transparent;font-weight:750;padding:0;border-radius:0}
+.youtube-transcript-list.clean-transcript .translation{font-size:14px;color:#607184;font-weight:400;line-height:1.5;margin:4px 0 0;white-space:pre-line}
+.youtube-transcript-list.clean-transcript.hide-translation .translation{display:none}
+.clean-transcript-body .speaker{display:block;color:#667888;margin-bottom:4px;font-size:12px}
+.clean-transcript-actions{display:flex;align-items:center;gap:4px;flex:none}
+.clean-transcript-actions button{margin:0;width:36px;min-width:36px;min-height:36px;height:36px;padding:0;display:grid;place-items:center;border:1px solid transparent;box-shadow:none;border-radius:8px;background:transparent;color:#167ba0;font-size:18px;line-height:1;cursor:pointer}
+.clean-transcript-actions .clean-transcript-repeat{font-size:24px}
+.clean-transcript-actions button:hover:not(:disabled){background:#dcedf5}
+.clean-transcript-actions button:focus-visible{outline:2px solid #167ba0;outline-offset:1px}
+.clean-transcript-actions button:disabled{opacity:.35;cursor:default}
+.clean-transcript-actions .youtube-line-repeat[aria-pressed="true"]{background:#167ba0;color:white;border-color:#167ba0}
+@media(max-width:600px){
+ .youtube-transcript-toolbar{gap:8px;padding:10px}
+ .youtube-transcript-list.clean-transcript .clean-transcript-row{grid-template-columns:1fr auto;gap:6px 8px;padding:12px 10px}
+ .clean-transcript-time{grid-column:1;grid-row:1;border-right:0;padding:0;align-self:center}
+ .clean-transcript-actions{grid-column:2;grid-row:1}
+ .clean-transcript-body{grid-column:1/-1;grid-row:2}
+ .clean-transcript-actions button{min-width:40px;width:40px;min-height:40px;height:40px}
+}
