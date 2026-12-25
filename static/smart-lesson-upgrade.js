@@ -15,7 +15,10 @@ function renderLessonVersion(host,info,locale,compact=false){
  const labels={ready:t('Đạt kiểm tra','Validated'),runtime:t('Theo giao diện hiện tại','Current runtime'),update:t('Thiếu dữ liệu','Missing data'),review:t('Cần kiểm tra','Needs review')};
  for(const [key,part] of Object.entries(info.components||{})){
   const row=el('div',null,'lesson-version-component');
-  row.append(el('span',names[key]||key),el('span',part.version+' / '+part.target+' · '+(labels[part.status]||labels.review)));detail.append(row);
+  let label=labels[part.status]||labels.review;
+  if(part.note==='legacy_source')label+=t(' · Nguồn cũ được giữ nguyên',' · Original source retained');
+  if(part.optional_missing>0)label+=t(' · '+part.optional_missing+' phân tích sâu tùy chọn',' · '+part.optional_missing+' optional detailed insights');
+  row.append(el('span',names[key]||key),el('span',part.version+' / '+part.target+' · '+label));detail.append(row);
  }
  detail.append(el('small',t('Kiểm tra cấu trúc dữ liệu, không xác nhận độ chính xác tuyệt đối của phụ đề.','Structural checks do not guarantee caption accuracy.')));
  host.append(detail);
@@ -49,7 +52,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
    clearTimeout(timer);timer=setTimeout(refresh,2000);return;
   }
   const error=ownJob&&job?.id===ownJob?job.errors?.find(e=>e.id===id):null;
-  if(error){status.textContent=error.detail;ownJob=null;return;}
+  if(error&&result.lesson_version?.status!=='current'){status.textContent=error.detail;ownJob=null;return;}
   if(result.lesson_version?.status==='current'){
    status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
   }else if(!result.available){
@@ -71,7 +74,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   try{
    result=await read();
    if(!result||result.job?.status==='running'||!result.available)return;
-   if(!confirm(t('Chỉ nâng cấp bài học này. Có thể phát sinh lượt AI nếu thiếu dữ liệu. Tiếp tục?','Upgrade only this lesson. AI charges may apply if data is missing. Continue?')))return;
+   if(!confirm(result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
    const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
    result=await read();
   }catch(e){error=e.message;}

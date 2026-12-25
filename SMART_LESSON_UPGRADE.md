@@ -65,3 +65,17 @@
 - Other 400 failures are not retried blindly. Show known safe error-code and
   parameter identifiers in the admin message and Railway logs, never raw
   provider bodies or credential values. Data target remains 000000002.
+
+## V2.4 — minimum required data (release 000000006)
+- A grounded vocabulary phrase is ready when it has a distinct ordinary/simple
+  alternative and a non-empty difference. Detailed focus and word choices are
+  optional; retain and display them if available. Existing usable comparisons
+  are neither regenerated nor replaced. Missing comparisons alone are sent to
+  the existing text AI; partial pairs retain their existing wording and contrast.
+- Older caption sources can pass structural checks if timestamps, cue IDs and
+  translations are valid. Their source is retained and identified; no new
+  transcription, timing changes or guarantee of transcript accuracy. Invalid or
+  incomplete captions remain review items, not automatic migrations.
+- Data target remains 000000002. Admin can certify old ready lessons with zero
+  AI calls. Repeated upgrades of current lessons make no further AI requests.
+  Existing publication/import sync and backups remain additive.

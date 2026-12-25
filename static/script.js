@@ -938,15 +938,14 @@ function youtubeVocabulary(host, data, words) {
  let upgradePolling=false, upgradeTimer=null;
  const hasText=v=>typeof v==='string'&&!!v.trim();
  const normalizePhrase=v=>String(v||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
- const ordinary=t=>hasText(t?.ordinary)?t.ordinary:t?.simple;
- const validThinking=(t,phrase)=>t&&typeof t==='object'&&hasText(ordinary(t))&&hasText(t.difference)&&normalizePhrase(ordinary(t))!==normalizePhrase(phrase);
- const fullThinking=(t,phrase)=>validThinking(t,phrase)&&hasText(t.ordinary)&&hasText(t.ordinary_focus)&&hasText(t.source_focus)&&Array.isArray(t.word_choices)&&t.word_choices.some(c=>hasText(c?.term)&&hasText(c?.reason));
+ const ordinary=(t,phrase)=>[t?.ordinary,t?.simple].find(x=>hasText(x)&&normalizePhrase(x)&&normalizePhrase(x)!==normalizePhrase(phrase));
+ const validThinking=(t,phrase)=>t&&typeof t==='object'&&hasText(ordinary(t,phrase))&&hasText(t.difference);
  function thinkingPanel(word){
   const t=word.thinking;
   if(!validThinking(t,word.phrase))return null;
   const right=el('div',null,'youtube-vocab-thinking');
   const compare=el('section',null,'youtube-vocab-compare');
-  const detailed=fullThinking(t,word.phrase);
+
   function row(label,phrase,focus,source){
    const item=el('div',null,'youtube-vocab-compare-row'+(source?' is-source':''));
    item.append(el('small',label),el(source?'strong':'span',phrase));
@@ -954,18 +953,18 @@ function youtubeVocabulary(host, data, words) {
    return item;
   }
   const columns=el('div',null,'youtube-vocab-compare-columns');
-  columns.append(row(vi?'Cách suy nghĩ thông thường':'Common learner wording',ordinary(t),t.ordinary_focus||t.simple_focus||'',false),
+  columns.append(row(vi?'Cách suy nghĩ thông thường':'Common learner wording',ordinary(t,word.phrase),t.ordinary_focus||t.simple_focus||'',false),
    row(vi?'Cách nói trong video':'Source wording',word.phrase,t.source_focus||'',true));
   compare.append(columns);
   const contrast=el('div',null,'youtube-vocab-contrast');
   const difference=el('p',null,'youtube-vocab-difference');
   difference.append(el('strong',vi?'Khác biệt: ':'Difference: '),document.createTextNode(t.difference));
   contrast.append(difference);
-  if(detailed){
+  if(Array.isArray(t.word_choices)){
    const specific=el('p',null,'youtube-vocab-word-choices');
    let count=0;
    for(const choice of t.word_choices.slice(0,3)){
-    if(!choice||!hasText(choice.term)||!hasText(choice.reason))continue;
+    if(!choice||!hasText(choice.term)||!hasText(choice.reason)||!(' '+normalizePhrase(word.phrase)+' ').includes(' '+normalizePhrase(choice.term)+' '))continue;
     if(count++)specific.append(document.createTextNode(' · '));
     specific.append(el('strong',choice.term+': '),document.createTextNode(choice.reason));
    }
@@ -994,9 +993,9 @@ function youtubeVocabulary(host, data, words) {
    card.append(left);
    const thinking=thinkingPanel(word);
    if(thinking){card.className+=' has-thinking';card.append(thinking);}
-   if(!fullThinking(word.thinking,word.phrase)){
+   if(!thinking){
     const missing=el('div',null,'youtube-vocab-missing-thinking');
-    missing.append(el('small',thinking?(vi?'Chưa có đầy đủ phân tích lựa chọn từ.':'Word-choice analysis is incomplete.'):(vi?'Phần so sánh đang chờ bổ sung.':'Wording comparison pending.')));
+    missing.append(el('small',vi?'Phần so sánh đang chờ bổ sung.':'Wording comparison pending.'));
     card.append(missing);
    }
    const group=index<3?featured:more;
@@ -1004,7 +1003,7 @@ function youtubeVocabulary(host, data, words) {
    return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
   });
   expand.hidden=!data.history_id||data.vocabulary_expanded||words.length>=8;
-  enrich.hidden=!data.history_id||!words.some(w=>!fullThinking(w.thinking,w.phrase)&&youtubeVocabularyCue(w,cues));
+  enrich.hidden=!data.history_id||!words.some(w=>!validThinking(w.thinking,w.phrase)&&youtubeVocabularyCue(w,cues));
   filter();
  }
  function filter(){
@@ -1046,7 +1045,7 @@ function youtubeVocabulary(host, data, words) {
    let changed=0;
    for(const word of words){
     const savedWord=result.vocabulary?.find(x=>x?.phrase===word.phrase);
-    if(savedWord&&fullThinking(savedWord.thinking,word.phrase)&&!fullThinking(word.thinking,word.phrase)){
+    if(savedWord&&validThinking(savedWord.thinking,word.phrase)&&!validThinking(word.thinking,word.phrase)){
      word.thinking=savedWord.thinking;changed++;
      const original=data.analysis?.vocabulary?.find(x=>x?.phrase===word.phrase);
      if(original)original.thinking=savedWord.thinking;

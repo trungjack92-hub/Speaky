@@ -8,7 +8,7 @@ import hashlib
 import math
 import re
 
-RELEASE = '000000005'
+RELEASE = '000000006'
 DATA_TARGET = '000000002'
 LEGACY = '000000000'
 BASELINE = '000000001'
@@ -40,11 +40,11 @@ def _text(value):
     return isinstance(value,str) and bool(value.strip())
 
 
-def inspect_video(key,data,grounded,complete):
+def inspect_video(key,data,grounded,complete,detailed=None):
     """Report structural readiness, not semantic transcript accuracy.
 
     Current upgrade can fill source-grounded comparisons only. Other missing
-    fields or legacy caption provenance are review items, never silently stamped.
+    fields are review items. Legacy caption provenance is informational only.
     """
     data=data if isinstance(data,dict) else {}
     a=data.get('analysis') if isinstance(data.get('analysis'),dict) else {}
@@ -64,7 +64,7 @@ def inspect_video(key,data,grounded,complete):
             last=right;ids.add(str(ident))
     translations=a.get('segment_translations')
     translated={str(x.get('id')) for x in translations if isinstance(x,dict) and _text(x.get('translation'))} if isinstance(translations,list) else set()
-    captions_ready=timed and data.get('transcript_source')=='gemini_audio' and ids==translated and len(translations)==len(ids)
+    captions_ready=timed and isinstance(translations,list) and ids==translated and len(translations)==len(ids)
     overview=a.get('overview') if isinstance(a.get('overview'),dict) else {}
     overview_ready=_text(overview.get('summary')) and _text(overview.get('takeaway'))
     grammar=a.get('grammar');grammar_ready=isinstance(grammar,list) and all(isinstance(x,dict) for x in grammar)
@@ -78,8 +78,12 @@ def inspect_video(key,data,grounded,complete):
         components[name]={'version':target if ready else LEGACY,'target':target,'status':status or ('ready' if ready else 'review'),'reason':reason if not ready else ''}
     component('overview',overview_ready,reason='missing_overview')
     component('captions',captions_ready,reason='captions_need_review')
+    if captions_ready and data.get('transcript_source')!='gemini_audio':
+        components['captions']['note']='legacy_source'
     component('listening_lab',timed,RELEASE,reason='missing_valid_timing',status='runtime' if timed else 'review')
     component('vocabulary',vocab_ready,DATA_TARGET,reason='ungrounded_vocabulary' if blocked else 'missing_comparisons' if missing else 'missing_vocabulary',status='update' if missing and not blocked else None)
+    if detailed and vocab_valid:
+        components['vocabulary']['optional_missing']=len({w['phrase'] for w in words if w['phrase'] in known and complete(w.get('thinking'),w['phrase']) and not detailed(w.get('thinking'),w['phrase'])})
     component('grammar',grammar_ready,reason='missing_grammar')
     component('discussion',True,RELEASE,status='runtime')
     ready=all(x['status'] in ('ready','runtime') for x in components.values())

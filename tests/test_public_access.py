@@ -228,7 +228,7 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(after['data_version'],v.DATA_TARGET)
         self.assertEqual(after['status'],'current')
         self.assertFalse(self.admin.get(detail).json()['available'])
-        self.assertEqual(after['release_code'],'000000005')
+        self.assertEqual(after['release_code'],'000000006')
         self.assertEqual(after['target_version'],'000000002')
         self.assertEqual(after['release_code'],v.RELEASE)
         self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
@@ -246,10 +246,66 @@ class PublicAccessTests(unittest.TestCase):
             key=m.store_lesson('YouTube','New lesson',fresh)
             self.assertEqual(fresh['lesson_version']['data_version'],v.DATA_TARGET)
             self.assertEqual(fresh['lesson_version']['lesson_code'],v.lesson_code(key))
-            invalid={**data,'transcript_source':'legacy'}
+            invalid={**data,'analysis':{**data['analysis'],'segment_translations':[]}}
             m.store_lesson('YouTube','Older captions',invalid)
             self.assertEqual(invalid['lesson_version']['data_version'],v.LEGACY)
             self.assertEqual(invalid['lesson_version']['status'],'review')
+
+    def test_v24_only_missing_comparisons_and_legacy_source(self):
+        m=self.main
+        import lesson_versions as v
+        a,b='clear plan','get back to you'
+        base={'simple':'a plan that is clear','difference':'Compact adjective placement.','custom':'keep'}
+        partial={'ordinary':'answer you later','custom':'keep partial'}
+        data={'youtube_id':'abcdefghijk','clip_start':0,'clip_end':10,'transcript_source':'supadata_native',
+              'segments':[{'id':'1','start':0,'end':5,'text':'Make a clear plan.'},{'id':'2','start':5,'end':9,'text':'Let me get back to you.'}],
+              'analysis':{'overview':{'summary':'Plan','takeaway':'Follow up'},'grammar':[],
+                          'segment_translations':[{'id':'1','translation':'Lập kế hoạch.'},{'id':'2','translation':'Tôi sẽ trả lời sau.'}],
+                          'vocabulary':[{'phrase':a,'thinking':base},{'phrase':b,'thinking':partial}]}}
+        with m.db_for('admin') as conn:
+            conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(data),self.admin_key))
+        detail='/api/admin/lesson-upgrade/lesson/'+self.admin_key
+        path='/api/admin/lesson-upgrade'
+        before=self.admin.get(detail).json()
+        self.assertEqual(before['pending'],1)
+        self.assertEqual(before['lesson_version']['components']['captions']['note'],'legacy_source')
+        self.assertEqual(before['lesson_version']['components']['vocabulary']['optional_missing'],1)
+        update={'ordinary':'answer you later','difference':'Get back stresses returning to the conversation.'}
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',return_value=({b:update},[1,1,2])) as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            for _ in range(200):
+                after=self.admin.get(detail).json()
+                if after['job']['status']!='running':break
+                time.sleep(.01)
+            self.assertEqual(after['pending'],0)
+            self.assertEqual(after['lesson_version']['data_version'],v.DATA_TARGET)
+            self.assertEqual(after['vocabulary'][0]['thinking'],base)
+            self.assertEqual(after['vocabulary'][1]['thinking'],{**partial,**update})
+            self.assertEqual(ai.call_args.args[0],[b])
+            self.assertEqual(ai.call_args.kwargs['existing'],{b:partial})
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).json()['total'],0)
+            ai.assert_called_once()
+        with m.db_for('admin') as conn:
+            saved=json.loads(conn.execute('SELECT data FROM lessons WHERE id=?',(self.admin_key,)).fetchone()[0])
+            self.assertEqual(saved.pop(v.STAMP),v.DATA_TARGET)
+            self.assertEqual(saved['analysis']['vocabulary'][1].pop('thinking'),{**partial,**update})
+            saved['analysis']['vocabulary'][1]['thinking']=partial
+            self.assertEqual(saved,data)
+            # Ready legacy data requires certification only, even without API credentials.
+            data['analysis']['vocabulary'][1]['thinking']=update
+            conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(data),self.admin_key))
+        with patch.object(m,'request_youtube_thinking') as ai:
+            outcome=m._upgrade_one(self.admin_key,'vi')
+            self.assertTrue(outcome['changed']);self.assertFalse(outcome['review_required'])
+            ai.assert_not_called()
+        # Bad timing still blocks certification, but never triggers comparison AI.
+        data['segments'][1]['end']=11
+        with m.db_for('admin') as conn:
+            conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(data),self.admin_key))
+        self.assertFalse(self.admin.get(detail).json()['available'])
+        self.assertEqual(self.admin.get(detail).json()['lesson_version']['status'],'review')
+        self.assertFalse(m.youtube_thinking_ready({'simple':a,'difference':'Duplicate'},a))
+        self.assertIsNone(m.merge_youtube_thinking(partial,{'ordinary':'respond at another time','difference':'Different alternative'},b))
 
     def test_thinking_request_uses_focused_saved_context(self):
         from types import SimpleNamespace
@@ -458,10 +514,10 @@ class PublicAccessTests(unittest.TestCase):
             self.assertEqual(self.guest.post(route).status_code,401)
             self.assertEqual(self.alice.post(route).status_code,404)
             r=self.admin.post(route);self.assertEqual(r.status_code,200,r.text)
-            self.assertEqual(r.json()["updated"],1)
-            self.assertEqual(r.json()["vocabulary"][0]["thinking"],normal)
+            self.assertEqual(r.json()["updated"],0)
+            self.assertEqual(r.json()["vocabulary"][0]["thinking"],legacy)
             self.assertTrue(self.admin.post(route).json()["cached"])
-            ai.return_value.responses.create.assert_called_once()
+            ai.return_value.responses.create.assert_not_called()
         stored=self.admin.get("/api/history/"+self.admin_key).json()["data"]
         self.assertEqual(stored["segments"],segments)
         self.assertEqual(stored["analysis"]["vocabulary"][0]["phrase"],phrase)
