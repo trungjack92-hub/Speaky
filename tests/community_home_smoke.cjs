@@ -27,7 +27,7 @@ const storage=new Map();global.localStorage={getItem:k=>storage.get(k)??null,set
 let mounts=0,disposes=0,shared=[],opened=[],navigate=[],visibility=[];
 global.window={SpeakyChatRoom:{mount(){mounts++},dispose(){disposes++},setVisible(v){visibility.push(v)},prepareShare(t){shared.push(t);return true}}};
 const A='a'.repeat(32),B='b'.repeat(32);let items=[
- {id:A,title:'Coffee in Australia',kind:'YouTube',author:'Speaky Admin',topic:'Australian English',published:2,opens:1,youtube_id:'abcdefghijk',duration:90},
+ {id:A,title:'Coffee in Australia',kind:'YouTube',author:'Speaky Admin',topic:'Australian English',topics:['Australian English','Food & Drink'],published:2,opens:1,youtube_id:'abcdefghijk',duration:90},
  {id:B,title:'Office Talk',kind:'say',author:'Speaky Admin',topic:'Workplace',published:1,opens:9}
 ],calls=[];
 global.fetch=async (url,options)=>{calls.push({url,options});const json=url.endsWith('/feed')?{items}:url.endsWith('/open')?{kind:'say',title:'Office Talk',data:{answer:'existing'}}:{ok:true};return {ok:true,json:async()=>json}};
@@ -43,8 +43,10 @@ const wait=()=>new Promise(r=>setTimeout(r,0));
  const filter=name=>collect(host,'home-filter').find(b=>b.textContent===name).onclick();
  filter('Popular');assert.equal(collect(host,'home-card-title')[0].textContent,'Office Talk');
  filter('Workplace');assert.equal(collect(host,'home-lesson-card').length,1);
+ filter('Food & Drink');assert.equal(collect(host,'home-card-title')[0].textContent,'Coffee in Australia');
+ filter('Workplace');
  ids.homeSearch.value='coffee';ids.homeSearch.oninput();assert.equal(collect(host,'home-lesson-card').length,0);
- ids.homeSearch.value='';filter('For you');assert.equal(collect(host,'home-lesson-card').length,2);
+ ids.homeSearch.value='';filter('All');filter('For you');assert.equal(collect(host,'home-lesson-card').length,2);
  collect(host,'home-icon-btn').find(b=>b.attrs['aria-label']==='Save bookmark').onclick();filter('Saved');
  assert.equal(collect(host,'home-lesson-card').length,1);
  filter('For you');
@@ -63,7 +65,7 @@ const wait=()=>new Promise(r=>setTimeout(r,0));
  home.dispose();
  // Direct publication from the History panel: selected video only, explicit consent.
  host.replaceChildren();
- await home.publishFromHistory(host,{id:A,kind:'YouTube',title:'Original Video Title'});
+ await home.publishFromHistory(host,{id:A,kind:'YouTube',title:'Original Video Title',topics:['News','Technology']});
  const dialog=collect(host,'home-dialog')[0],form=collect(dialog,'home-publish-form')[0];
  const select=form.children[3].children[0],consent=collect(form,'home-publish-consent')[0].children[0];
  assert.equal(select.value,A);
@@ -71,6 +73,7 @@ const wait=()=>new Promise(r=>setTimeout(r,0));
  consent.checked=true;await form.onsubmit({preventDefault(){}});
  const posted=calls.filter(x=>x.url.endsWith('/publish'));assert.equal(posted.length,1);
  assert.equal(JSON.parse(posted[0].options.body).id,A);
+ assert.deepEqual(JSON.parse(posted[0].options.body).topics,['News','Technology']);
  assert.equal(collect(form,'home-dialog-status')[0].textContent,'Published to Home.');
  dialog.close();
  console.log('Home smoke: live feed, sort, filter/search, bookmarks, share draft, open stored lesson, persistent chat across Home/lesson changes and collapse, empty feed OK');

@@ -246,6 +246,55 @@ class PublicAccessTests(unittest.TestCase):
             self.assertEqual(imported["clip_end"],211)
             self.assertEqual(len(imported["segments"]),2)
 
+    def test_gemini_retry_whole_interval_and_diagnostics(self):
+        m=self.main
+        def result(rows):
+            return {"language":"en","audio_available":True,"timebase":"clip_relative_seconds","segments":rows}
+        def cue(a,b,text):
+            return {"start":a,"end":b,"text":text,"uncertain":False}
+        raw=result([cue(-1.5,7,"The first stage is ready."),cue(5.1,12,"The next stage is ready."),cue(295,301,"The final stage is ready.")])
+        valid=m.validate_gemini_youtube_transcript(raw,180,480)
+        self.assertEqual([x["text"] for x in valid],[x["text"] for x in raw["segments"]])
+        self.assertEqual(valid[0]["start"],180)
+        self.assertEqual(valid[-1]["end"],480)
+        self.assertEqual(valid[0]["end"],valid[1]["start"])
+        with self.assertRaises(m.GeminiTranscriptError):
+            m.validate_gemini_youtube_transcript(result([cue(0,10,"First."),cue(2,12,"Next.")]),0,300)
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"test-only"}),patch.object(m,"load_gemini_youtube_captions",side_effect=[m.GeminiTranscriptError("Gemini transcript is not valid JSON"),(valid,False,"gemini-test")]) as provider:
+            rows,info=m.select_youtube_transcript("abcdefghijk",180,480)
+            self.assertEqual(rows,valid)
+            self.assertEqual(info["transcript_source"],"gemini_audio")
+            self.assertEqual([c.args for c in provider.call_args_list],[("abcdefghijk",180,480)]*2)
+            provider.reset_mock();provider.side_effect=m.gemini_http_error(429)
+            with self.assertRaises(m.HTTPException) as err:
+                m.select_youtube_transcript("abcdefghijk",180,480)
+            self.assertIn("HTTP 429",err.exception.detail)
+            provider.assert_called_once()
+            provider.reset_mock();provider.side_effect=m.GeminiTranscriptError("Gemini segment 2: excessive timestamp overlap")
+            with self.assertRaises(m.HTTPException) as err:
+                m.select_youtube_transcript("abcdefghijk",180,480)
+            self.assertIn("excessive timestamp overlap",err.exception.detail)
+            self.assertEqual(provider.call_count,2)
+
+    def test_public_topics_suggestion_override_and_permissions(self):
+        m=self.main
+        with m.db_for("admin") as db:
+            db.execute("UPDATE lessons SET title=?,data=? WHERE id=?",("SpaceX rocket news",json.dumps({"analysis":{"community_topics":["News","Technology","Not allowed"]}}),self.admin_key))
+        history=self.admin.get("/api/history").json()
+        self.assertEqual(history[0]["topics"],["News","Technology"])
+        self.assertEqual(self.admin.post("/api/community/publish",json={"id":self.admin_key}).status_code,200)
+        item=self.guest.get("/api/community/feed").json()["items"][0]
+        self.assertEqual(item["topics"],["News","Technology"])
+        self.assertEqual(self.alice.post("/api/community/topics",json={"id":self.admin_key,"topics":["Travel"]}).status_code,404)
+        self.assertEqual(self.admin.post("/api/community/topics",json={"id":self.admin_key,"topics":["Travel","Sports"]}).status_code,200)
+        updated=self.guest.get("/api/community/feed").json()["items"][0]
+        self.assertEqual(updated["topics"],["Travel","Sports"])
+        self.assertEqual(updated["status"],"approved")
+        self.assertEqual(self.admin.post("/api/community/topics",json={"id":self.admin_key,"topics":["Invalid"]}).status_code,422)
+        self.assertEqual(self.admin.get("/api/history").json()[0]["topics"],["News","Technology"])
+        from lesson_topics import suggested_topics
+        self.assertIn("Food & Drink",suggested_topics("Cà phê và ẩm thực",{}))
+
     def test_single_pass_video_full_range_and_role_limits(self):
         from types import SimpleNamespace
         root={"url":"https://www.youtube.com/watch?v=abcdefghijk","start":0,"end":300}
@@ -257,7 +306,7 @@ class PublicAccessTests(unittest.TestCase):
             self.assertIn("green bicycle",kwargs["input"])
             self.assertIn("blue bicycle",kwargs["input"])
             return SimpleNamespace(status="completed",usage=SimpleNamespace(input_tokens=10,output_tokens=20,total_tokens=30),
-                output_text=json.dumps({"title":"AI topic","overview":{"summary":"Both bicycles"},"vocabulary":[],
+                output_text=json.dumps({"title":"AI topic","community_topics":["Sports","Daily Life"],"overview":{"summary":"Both bicycles"},"vocabulary":[],
                     "segment_translations":[{"id":"1","translation":"First"},{"id":"2","translation":"Second"}]}))
         with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only","GEMINI_API_KEY":"test-only"}), \
              patch.object(self.main,"select_youtube_transcript",side_effect=captions) as provider, \
@@ -278,6 +327,7 @@ class PublicAccessTests(unittest.TestCase):
             self.assertEqual((data["clip_start"],data["clip_end"]),(0,300))
             self.assertEqual([x["start"] for x in data["segments"]],[1.25,295.5])
             self.assertEqual(len(data["analysis"]["segment_translations"]),2)
+            self.assertEqual(data["analysis"]["community_topics"],["Sports","Daily Life"])
             self.assertEqual(len(self.admin.get("/api/history").json()),2)
             self.assertEqual(self.admin.post("/api/community/publish",json={"id":data["history_id"],"topic":"General"}).status_code,200)
             self.assertEqual(self.guest.get("/api/community/feed").json()["items"][0]["duration"],300)

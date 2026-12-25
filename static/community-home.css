@@ -151,3 +151,13 @@ body.speaky-app > header [hidden]{display:none!important}
 .video-context-card .note{margin:0;color:#566d7d;font-size:13px}
 .video-context-card button{justify-self:start}
 .video-context-card button[hidden]{display:none!important}
+
+/* Discovery sorting and subject selection are independent. */
+.home-feed .home-filters{margin-bottom:9px}
+.home-categories{flex-wrap:nowrap;overflow-x:auto;padding:0 0 7px;scrollbar-width:thin;margin-bottom:14px!important}
+.home-categories .home-filter{flex:0 0 auto}
+.home-topic-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;border:1px solid #dbe6ed;border-radius:10px;padding:10px;margin:0;min-width:0}
+.home-topic-picker legend{font-size:13px;font-weight:650;color:#284458}
+.home-publish-form .home-topic-option{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;min-width:0}
+.home-topic-option input{flex:none;width:16px;height:16px;accent-color:#176b9c}
+.home-topic-option span{overflow-wrap:anywhere}

@@ -5,6 +5,7 @@ import uuid
 from contextlib import closing
 from fastapi import APIRouter, HTTPException, Request
 from community_feed import PublishLesson, KINDS, _check_json, _metadata
+from lesson_topics import clean_topics, suggested_topics
 
 
 def init(conn):
@@ -66,6 +67,8 @@ def build_public_router(catalog_db, personal_db):
             if not isinstance(data,dict): raise ValueError
             for key in ("usage","estimated_openai_usd"):
                 data.pop(key,None)
+            topics=clean_topics(body.topics) or suggested_topics(source[1],data,body.topic)
+            data["community_topics"]=topics
             raw=json.dumps(data,ensure_ascii=False)
         except (ValueError,TypeError):
             raise HTTPException(422,"Invalid saved lesson") from None
@@ -85,8 +88,23 @@ def build_public_router(catalog_db, personal_db):
                 data=excluded.data,audio=excluded.audio,topic=excluded.topic,status=excluded.status,
                 revision=excluded.revision""",
                 (body.id,a.owner,"Speaky Admin" if a.role=="admin" else a.name,body.id,source[0],
-                 source[1] or "Untitled",raw,source[3],body.topic,time.time(),status,rev))
+                 source[1] or "Untitled",raw,source[3],topics[0],time.time(),status,rev))
         return {"ok":True,"status":status}
+
+    @router.post("/topics")
+    def update_topics(request: Request, body: PublishLesson):
+        a=actor(request,member=True);_check_json(request)
+        topics=clean_topics(body.topics)
+        if not topics: raise HTTPException(422,"Select one to three topics")
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            row=conn.execute("SELECT data FROM public_lessons WHERE id=? AND (owner=? OR ?='admin')",(body.id,a.owner,a.role)).fetchone()
+            if not row: raise HTTPException(404,"Publication not found")
+            data=json.loads(row[0])
+            data["community_topics"]=topics
+            conn.execute("UPDATE public_lessons SET data=?,topic=? WHERE id=?",
+                         (json.dumps(data,ensure_ascii=False),topics[0],body.id))
+        return {"ok":True,"topics":topics}
 
     @router.post("/approve")
     def approve(request: Request, body: PublishLesson):

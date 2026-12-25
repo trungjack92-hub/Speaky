@@ -3,11 +3,15 @@
  'use strict';
  const idPattern=/^[a-f0-9]{32}$/;
  const labels={YouTube:'YouTube / Listening',say:'Say It Right',reaction:'Reaction'};
- const topics=['General','Australian English','Workplace'];
+ const topics=['General','Food & Drink','Travel','News','Sports','Music','Technology','Workplace','Australian English','Daily Life','Entertainment','Business','Science'];
+ const viTopics={'General':'Khác','Food & Drink':'Ẩm thực','Travel':'Du lịch','News':'Tin tức','Sports':'Thể thao','Music':'Âm nhạc','Technology':'Công nghệ','Workplace':'Công sở','Australian English':'Tiếng Anh Úc','Daily Life':'Đời sống','Entertainment':'Giải trí','Business':'Kinh doanh','Science':'Khoa học'};
+ const cleanTopics=values=>{const unique=[...new Set(Array.isArray(values)?values.filter(x=>topics.includes(x)):[])];return (unique.some(x=>x!=='General')?unique.filter(x=>x!=='General'):unique).slice(0,3)};
+ const itemTopics=item=>cleanTopics(item.topics).length?cleanTopics(item.topics):cleanTopics([item.topic]);
+ const topicName=name=>t(name,viTopics[name]||name);
  let key='speaky.community.bookmarks.v1';
  const allowed=()=>window.SpeakyAuth?.require()??true;
  const guest=()=>window.SpeakyAuth?.role()==='guest';
- let bridge={}, current=null, pendingPublish=false, filter='For you', chatHidden=false, shellReady=false;
+ let bridge={}, current=null, pendingPublish=false, filter='For you', category='All', chatHidden=false, shellReady=false;
  const $=id=>document.getElementById(id);
  const n=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
  const btn=(text,cls,fn)=>{const b=n('button',cls,text);b.type='button';b.onclick=fn;return b};
@@ -37,9 +41,10 @@
    if(!live(v))return;
    v.grid.replaceChildren();
    for(const button of v.filters.children){button.classList.toggle('active',button.dataset.filter===filter);button.setAttribute('aria-pressed',String(button.dataset.filter===filter))}
+   for(const button of v.categories.children){button.classList.toggle('active',button.dataset.filter===category);button.setAttribute('aria-pressed',String(button.dataset.filter===category))}
    const q=($('homeSearch').value||'').trim().toLocaleLowerCase();
-   const items=v.items.filter(x=>(!q||[x.title,x.author,x.topic,labels[x.kind]].join(' ').toLocaleLowerCase().includes(q))&&
-     (filter==='Saved'?bookmarks.has(x.id):topics.includes(filter)?x.topic===filter:true));
+   const items=v.items.filter(x=>(!q||[x.title,x.author,...itemTopics(x),...itemTopics(x).map(topicName),labels[x.kind]].join(' ').toLocaleLowerCase().includes(q))&&
+     (filter==='Saved'?bookmarks.has(x.id):true)&&(category==='All'||itemTopics(x).includes(category)));
    items.sort((a,b)=>filter==='Popular'?b.opens-a.opens||b.published-a.published:b.published-a.published);
    if(!items.length){
      const empty=n('div','home-empty');
@@ -47,7 +52,7 @@
      else if(v.failed)empty.append(n('strong','','Could not load lessons'),btn('Retry','home-action',()=>load(v)));
      else if(!v.items.length&&guest())empty.append(n('strong','','No published lessons yet'),n('p','','New community lessons will appear here.'));
      else if(!v.items.length)empty.append(n('strong','',t('No published lessons yet','Chưa có bài học được đăng')),n('p','',t('Publish a saved lesson to start your community feed. Your learning history stays private until you choose to share.','Đăng một bài học đã lưu để bắt đầu. Lịch sử học không tự động được chia sẻ.')),btn(t('Publish a saved lesson','Đăng bài học đã lưu'),'home-primary',()=>publishDialog(v)));
-     else empty.append(n('strong','',t('No matching lessons','Không có bài học phù hợp')),btn('Clear filters','home-action',()=>{filter='For you';$('homeSearch').value='';draw(v)}));
+     else empty.append(n('strong','',t('No matching lessons','Không có bài học phù hợp')),btn('Clear filters','home-action',()=>{filter='For you';category='All';$('homeSearch').value='';draw(v)}));
      v.grid.append(empty);return;
    }
    const visible=items.slice(0,v.visible);
@@ -65,7 +70,7 @@
      const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
      const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
      title.title=item.title;
-     const meta=n('div','home-card-meta',(labels[item.kind]||item.kind)+(item.status==='pending'?' · Pending review':''));
+     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':''));
      const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
      const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
        if(!allowed())return;
@@ -85,7 +90,13 @@
        catch(e){if(live(v)){v.status.textContent=e.message;unpublish.disabled=false}}
      });unpublish.setAttribute('aria-label','Unpublish '+item.title);unpublish.title='Unpublish';
      actions.append(mark,share);
-     if(item.can_manage??!guest())actions.append(unpublish);
+     if(item.can_manage??!guest()){
+       if(window.SpeakyAuth?.public()) {
+         const edit=btn('⌑','home-icon-btn',()=>editTopics(v,item));
+         edit.setAttribute('aria-label',t('Edit topics','Sửa chủ đề'));edit.title=t('Edit topics','Sửa chủ đề');actions.append(edit);
+       }
+       actions.append(unpublish);
+     }
      if(item.can_approve)actions.append(btn('Approve','home-action',async()=>{
        if(!confirm('Approve this lesson for the public catalogue? Review its content first.'))return;
        try{await api('/api/community/approve',{id:item.id});await load(v);v.status.textContent='Lesson approved.'}catch(e){v.status.textContent=e.message}
@@ -109,6 +120,35 @@
    $('communityChatHost').hidden=chatHidden;
    window.SpeakyChatRoom.setVisible(!chatHidden);
  }
+ function topicPicker(initial=[]) {
+   const field=n('fieldset','home-topic-picker'), legend=n('legend','',t('Topics (up to 3)','Chủ đề (tối đa 3)'));
+   field.append(legend);
+   const inputs=[];
+   for(const name of topics){
+     const label=n('label','home-topic-option'),check=n('input');check.type='checkbox';check.value=name;
+     label.append(check,n('span','',topicName(name)));field.append(label);inputs.push(check);
+   }
+   const values=()=>cleanTopics(inputs.filter(x=>x.checked).map(x=>x.value));
+   function sync(){const selected=values();for(const check of inputs)check.disabled=!check.checked&&selected.length>=3;}
+   for(const check of inputs)check.onchange=()=>{
+     if(check.checked){
+       if(check.value==='General')inputs.forEach(x=>{if(x!==check)x.checked=false});
+       else inputs.find(x=>x.value==='General').checked=false;
+     }
+     sync();
+   };
+   function set(values){const selected=cleanTopics(values);for(const check of inputs)check.checked=selected.includes(check.value);sync();}
+   set(initial);return {field,values,set};
+ }
+ function editTopics(v,item){
+   if(!live(v)||v.dialog?.isConnected||!allowed())return;
+   const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
+   const picker=topicPicker(itemTopics(item)),status=n('p','home-dialog-status'),save=n('button','home-primary',t('Save topics','Lưu chủ đề'));
+   save.type='submit';form.append(n('h2','',t('Edit topics','Sửa chủ đề')),picker.field,status,save,btn(t('Cancel','Hủy'),'home-action',()=>dialog.close()));
+   dialog.append(form);v.root.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();v.dialog=null});dialog.showModal();
+   form.onsubmit=async e=>{e.preventDefault();const topics=picker.values();if(!topics.length){status.textContent=t('Choose at least one topic.','Chọn ít nhất một chủ đề.');return}
+     save.disabled=true;try{await api('/api/community/topics',{id:item.id,topics});dialog.close();await load(v)}catch(e){status.textContent=e.message;save.disabled=false}};
+ }
  async function publishDialog(v,preset=null){
    const fromHistory=!!preset;
    const active=()=>fromHistory?v.root.isConnected:live(v);
@@ -119,7 +159,7 @@
    const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson title and thumbnail will be public after approval. Signed-in learners can open and save the whole lesson. Do not publish private information or content you do not have permission to share.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
    const search=n('input');search.type='search';search.placeholder='Search saved lessons';search.setAttribute('aria-label','Search saved lessons');
    const lessonLabel=n('label','','Lesson'),select=n('select');select.required=true;lessonLabel.append(select);
-   const topicLabel=n('label','','Topic'),topic=n('select');for(const name of topics){const o=n('option','',name);o.value=name;topic.append(o)}topicLabel.append(topic);
+   const picker=topicPicker(preset?.topics||[]);const topicLabel=picker.field;
    const consentLabel=n('label','home-publish-consent'),consent=n('input');consent.type='checkbox';consent.required=true;
    consentLabel.append(consent,n('span','','I have reviewed this lesson and want to share it with the community.'));
    const status=n('p','home-dialog-status','Loading history…');status.setAttribute('role','status');
@@ -134,16 +174,17 @@
      if([...select.options].some(o=>o.value===choice))select.value=choice;
    }
    search.oninput=options;
+   select.onchange=()=>picker.set(rows.find(x=>x.id===select.value)?.topics||[]);
    try{const d=fromHistory?[preset]:await api('/api/history',undefined,v.controller.signal);if(!active()||!dialog.isConnected)return;
-     rows=d.filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));options();if(fromHistory)select.value=preset.id;status.textContent=rows.length?(preset?.titleUnavailable?t('Original title unavailable. The saved title will be used.','Chưa lấy được tên gốc. Bài sẽ dùng tên đã lưu.'):''):'No eligible saved lessons. Create one first.';submit.disabled=!rows.length
+     rows=d.filter(x=>x&&idPattern.test(x.id)&&Object.hasOwn(labels,x.kind));options();if(fromHistory){select.value=preset.id;picker.set(preset.topics||[])}status.textContent=rows.length?(preset?.titleUnavailable?t('Original title unavailable. The saved title will be used.','Chưa lấy được tên gốc. Bài sẽ dùng tên đã lưu.'):''):'No eligible saved lessons. Create one first.';submit.disabled=!rows.length
    }catch(e){status.textContent=e.message}
    form.onsubmit=async e=>{
      e.preventDefault();if(submit.disabled||!idPattern.test(select.value)||!consent.checked)return;
      submit.disabled=true;status.textContent='Publishing…';
      try{
-       const result=await api('/api/community/publish',{id:select.value,topic:topic.value});
+       const result=await api('/api/community/publish',{id:select.value,...(picker.values().length?{topics:picker.values()}: {})});
        if(active()){
-         filter='For you';$('homeSearch').value='';
+         filter='For you';category='All';$('homeSearch').value='';
          if(fromHistory){
            status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):t('Published to Home.','Đã đăng lên Home.');
            submit.hidden=true;
@@ -158,11 +199,12 @@
    const root=n('div','home-feed');
    const header=n('div','home-feed-heading'),title=n('h1','home-title','Community lessons'),publish=btn('Publish lesson','home-action',()=>publishDialog(v));
    header.append(title);if(!guest())header.append(publish);
-   const filters=n('div','home-filters'),status=n('p','home-status'),grid=n('div','home-grid');
+   const filters=n('div','home-filters'),categories=n('div','home-filters home-categories'),status=n('p','home-status'),grid=n('div','home-grid');
    status.setAttribute('role','status');
-   root.append(header,filters,status,grid);host.replaceChildren(root);
-   const v={root,grid,filters,status,locale,items:[],visible:24,loading:true,failed:false,controller:new AbortController()};current=v;
-   for(const name of ['For you','Latest','Popular','Australian English','Workplace','Saved']){const b=btn(name,'home-filter',()=>{filter=name;v.visible=24;draw(v)});b.dataset.filter=name;filters.append(b)}
+   root.append(header,filters,categories,status,grid);host.replaceChildren(root);
+   const v={root,grid,filters,categories,status,locale,items:[],visible:24,loading:true,failed:false,controller:new AbortController()};current=v;
+   for(const name of ['For you','Latest','Popular','Saved']){const b=btn(name,'home-filter',()=>{filter=name;v.visible=24;draw(v)});b.dataset.filter=name;filters.append(b)}
+   for(const name of ['All',...topics.filter(x=>x!=='General'),'General']){const b=btn(name==='All'?t('All','Tất cả'):topicName(name),'home-filter',()=>{category=name;v.visible=24;draw(v)});b.dataset.filter=name;categories.append(b)}
    $('homeSearch').oninput=()=>{v.visible=24;draw(v)};
    load(v);
    if(pendingPublish){pendingPublish=false;publishDialog(v)}

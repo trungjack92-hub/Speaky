@@ -1,0 +1,31 @@
+// Exercise the actual vocabulary renderer with a saved legacy lesson.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const script=fs.readFileSync('static/script.js','utf8');
+class E{
+ constructor(tag,text='',cls=''){this.tagName=tag;this.text=text||'';this.className=cls;this.children=[];this.hidden=false;this.value='';this.attrs={}}
+ append(...c){this.children.push(...c)}
+ replaceChildren(...c){this.children=[];this.append(...c)}
+ get textContent(){return this.text+this.children.map(x=>x.textContent).join('')}
+ set textContent(v){this.text=v;this.children=[]}
+ setAttribute(k,v){this.attrs[k]=v}
+}
+const walk=(r,p)=>[...(p(r)?[r]:[]),...r.children.flatMap(c=>walk(c,p))];
+let playback=[];
+const ctx={lang:'vi',saved:[],el:(a,b,c)=>new E(a,b,c),document:{createTextNode:t=>new E('#text',t)},$:()=>({tagName:'IFRAME'}),lessonTimestamp:t=>String(t),
+ lessonPlayback:()=>({run:(...args)=>playback.push(args),repeat:(cue)=>playback.push(cue)}),
+ window:{SpeakyListeningLab:{captionSentences:()=>[],findOriginalSentence:()=>({text:'Make a clear plan.',matchStart:7,matchEnd:17,complete:true})}}};
+vm.createContext(ctx);vm.runInContext(script.slice(script.indexOf('function youtubeVocabularyCue('),script.indexOf('// Cache each selected answer')),ctx);
+const host=new E('div'),data={segments:[{start:0,end:3,text:'Make a clear plan.'}]},words=[{phrase:'clear plan',category:'Collocation',meaning:'kế hoạch rõ ràng',thinking:{simple:'plan that is clear',simple_focus:'plan',source_focus:'clear',difference:'Concise phrasing.',why:'Clarifies the goal.',parts:[{term:'clear',meaning:'rõ'}],imagery:'Legacy decoding text',cue:'vision'},example:'Legacy example'}];
+ctx.youtubeVocabulary(host,data,words);
+assert.ok(host.textContent.includes('Cách tư duy khi dùng từ'));
+assert.ok(host.textContent.includes('Clarifies the goal.'));
+assert.ok(!host.textContent.includes('Giải mã'));
+assert.ok(!host.textContent.includes('Legacy decoding text'));
+assert.ok(!host.textContent.includes('Legacy example'));
+const buttons=walk(host,x=>x.tagName==='button');
+buttons.find(b=>b.textContent==='▶ Nghe').onclick();
+assert.deepEqual(playback[0],[0,3,false]);
+assert.ok(buttons.find(b=>b.textContent==='+ Lưu'));
+assert.ok(walk(host,x=>x.tagName==='strong'&&x.textContent==='clear plan').length);
+assert.equal(walk(host,x=>x.tagName==='mark').length,0);
+console.log('Vocabulary focus: readable source emphasis, simplified comparison, legacy fields hidden, playback and save controls retained');

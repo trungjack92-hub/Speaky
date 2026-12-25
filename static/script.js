@@ -9,10 +9,14 @@ function showResults(d){
  const timedLesson=Boolean(d.youtube_id||d.media_source==='omny');
  window.SpeakyListeningLab?.dispose();
  $('results')?.remove();const out=el('section',null,'everyday-panel');out.id='results';const a=d.analysis||{};const words=Array.isArray(a.vocabulary)?a.vocabulary.filter(w=>w&&typeof w.phrase==='string'):[];
- const title=el('div',null,'result-heading');title.append(el('small','LEARNING SESSION'),el('h2',d.media_source==='omny'?'Podcast Intelligence':timedLesson?'YouTube Intelligence':'Audio Intelligence'),el('p',d.title||historyAudio?.title||chosen?.name||''));out.append(title);const tabs=el('nav',null,'result-tabs'),panel=el('div',null,'result-panel');out.append(tabs,panel);
+ const title=el('div',null,'result-heading');title.append(el('small','LEARNING SESSION'),el('h2',d.media_source==='omny'?'Podcast Intelligence':timedLesson?'YouTube Intelligence':'Audio Intelligence'),el('p',d.title||historyAudio?.title||chosen?.name||''));if(timedLesson&&/^[a-f0-9]{32}$/.test(d.history_id||'')&&window.SpeakyCommunityHome?.publishFromHistory){
+ const publish=el('button','Publish to Home','home-primary result-publish');publish.type='button';
+ publish.onclick=()=>window.SpeakyCommunityHome.publishFromHistory(out,{id:d.history_id,kind:'YouTube',title:d.title||'Untitled',topics:a.community_topics});
+ title.append(publish);
+ }out.append(title);const tabs=el('nav',null,'result-tabs'),panel=el('div',null,'result-panel');out.append(tabs,panel);
  function block(label,value,cls){const x=el('div',null,cls||'lesson-block');x.append(el('small',label),el('p',typeof value==='string'?value:'—'));return x}
  function highlight(host,text){const phrases=words.map(w=>w.phrase).filter(Boolean).sort((a,b)=>b.length-a.length);let pos=0;const lower=text.toLowerCase();while(pos<text.length){let hit=-1,word='';for(const phrase of phrases){const i=lower.indexOf(phrase.toLowerCase(),pos);if(i>=0&&(hit<0||i<hit)){hit=i;word=phrase}}if(hit<0){host.append(document.createTextNode(text.slice(pos)));break}host.append(document.createTextNode(text.slice(pos,hit)),el('mark',text.slice(hit,hit+word.length)));pos=hit+word.length}}
- const entries=timedLesson?['Overview','Transcript','Listening Lab','Expression Coach','Vocabulary','Grammar']:['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];for(const name of entries){const b=el('button',timedLesson&&lang==='vi'?({Lesson:'Bài học','Expression Coach':'Học cách diễn đạt',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);window.SpeakyListeningLab?.dispose();panel.replaceChildren();if(name==='Listening Lab'){window.SpeakyListeningLab.mount(panel,d,lang,{frame:$('youtubePlayer'),connect:youtubeController});return}if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Expression Coach'){const coach=el('div');panel.append(coach);youtubeExpressionCoach(coach,d);return}if(name==='Vocabulary'){if(timedLesson){const vocab=el('div');panel.append(vocab);youtubeVocabulary(vocab,d,words)}else cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));if(timedLesson)youtubeOverviewContext(panel,d);return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);if(timedLesson)youtubeOverviewContext(panel,d);return}
+ const entries=timedLesson?['Overview','Transcript','Listening Lab','Vocabulary','Grammar']:['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];for(const name of entries){const b=el('button',timedLesson&&lang==='vi'?({Lesson:'Bài học',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);window.SpeakyListeningLab?.dispose();panel.replaceChildren();if(name==='Listening Lab'){window.SpeakyListeningLab.mount(panel,d,lang,{frame:$('youtubePlayer'),connect:youtubeController});return}if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Vocabulary'){if(timedLesson){const vocab=el('div');panel.append(vocab);youtubeVocabulary(vocab,d,words)}else cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));if(timedLesson)youtubeOverviewContext(panel,d);return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);if(timedLesson)youtubeOverviewContext(panel,d);return}
  if(name==='Transcript'&&Array.isArray(d.segments)&&d.segments.length){if(timedLesson)youtubeTranscript(panel,d,highlight);else interactiveTranscript(panel,d,words,highlight);return}if(name==='Transcript'){const toggle=el('button',lang==='vi'?'Ẩn bản dịch':'Hide translation');const list=el('div',null,'dialogue');let visible=true;toggle.onclick=()=>{visible=!visible;list.classList.toggle('hide-translation',!visible);toggle.textContent=visible?'Hide translation':'Show translation'};panel.append(toggle,list);const chunks=Array.isArray(a.dialogue)?a.dialogue.filter(x=>x&&typeof x.text==='string'):[];const norm=t=>String(t).replace(/\s+/g,' ').trim();if(norm(chunks.map(x=>x.text).join(' '))!==norm(d.transcript)){list.append(el('p',lang==='vi'?'Bản gốc đầy đủ (bản chia đoạn chưa khớp hoàn toàn).':'Full original (segmented version did not match exactly).'));for(const t of String(d.transcript||'').match(/[^.!?]+[.!?]*|[.!?]+/g)||[]){const p=el('p',null,'utterance');highlight(p,t.trim());list.append(p)}return}for(const [i,c] of chunks.entries()){const row=el('article',null,'utterance');row.append(el('small',String(i+1).padStart(2,'0')));const p=el('p');highlight(p,c.text);row.append(p,el('p',c.translation,'translation'));list.append(row)}return}
  const value=a[name.toLowerCase()];if(!Array.isArray(value)){panel.append(el('p',String(value||'—'),'result-text'));return}for(const [i,v] of value.entries()){if(!v||typeof v!=='object')continue;const card=el('article',null,'lesson');card.append(el('small',name.toUpperCase()+' / '+String(i+1).padStart(2,'0')));if(v.title)card.append(el('h3',v.title));if(v.pattern){const pat=el('div',null,'pattern');pat.append(el('small','PATTERN'));const parts=el('div',null,'pattern-parts');for(const [i,t] of v.pattern.split('+').entries()){if(i)parts.append(el('span','+'));parts.append(el('b',t.trim()))}pat.append(parts);card.append(pat)}card.append(block('ORIGINAL',v.original));if(v.alternative)card.append(block('ALTERNATIVE',v.alternative,'pattern'));card.append(el('p',v.explanation));if(typeof v.example==='string'&&v.example.trim())card.append(block('EXAMPLE',v.example,'pattern'));else if(Array.isArray(v.example))for(const e of v.example.filter(x=>typeof x==='string'))card.append(block('EXAMPLE',e,'pattern'));if(Array.isArray(v.examples))for(const e of v.examples.filter(x=>typeof x==='string'&&x.trim()!==String(v.original||'').trim()))card.append(block('PRACTICE',e));for(const [label,key] of [['CASUAL','casual'],['AUSTRALIAN CASUAL','australian'],['PROFESSIONAL','professional'],['DIRECT','direct'],['BALANCED','balanced'],['DIPLOMATIC','diplomatic'],['WHEN TO USE','usage']])if(v[key])card.append(block(label,v[key],'variant'));panel.append(card)}if(!value.length)panel.append(el('p','—'))};tabs.append(b)}$('workspace').append(out);tabs.firstChild.click();return out}
 
@@ -912,31 +916,17 @@ function youtubeVocabulary(host, data, words) {
   const right=el('div',null,'youtube-vocab-thinking');
   const compare=el('section',null,'youtube-vocab-compare');
   compare.append(el('h5',vi?'Cách tư duy khi dùng từ':'How the expression works'));
-  function row(label,phrase,focus,source){
+  function row(label,phrase,source){
    const item=el('div',null,'youtube-vocab-compare-row'+(source?' is-source':''));
-   item.append(el('small',label),el(source?'strong':'span',phrase),el('span',focus,'youtube-vocab-focus'));
+   item.append(el('small',label),el(source?'strong':'span',phrase));
    return item;
   }
-  compare.append(row(vi?'Cách nói đơn giản':'Simpler wording',t.simple,t.simple_focus,false),
-   row(vi?'Cách nói trong video':'Source wording',word.phrase,t.source_focus,true),
-   el('p',t.difference,'youtube-vocab-difference'));
-  const decode=el('section',null,'youtube-vocab-decode');
-  const hasImage=typeof t.imagery==='string'&&t.imagery.trim();
-  decode.append(el('h5',hasImage?(vi?'Giải mã hình ảnh':'Decode the imagery'):(vi?'Giải mã cách dùng từ':'Decode the wording')));
-  const body=el('div',null,'youtube-vocab-decode-body');
-  const icons={container:'📦',reflex:'🦵',mind:'💭',movement:'👣',force:'💪',vision:'👁️'};
-  if(hasImage&&Object.prototype.hasOwnProperty.call(icons,t.cue)){
-   const icon=el('span',icons[t.cue],'youtube-vocab-imagery-icon');
-   icon.setAttribute('aria-hidden','true');body.append(icon);
-  }
-  const points=el('ul',null,'youtube-vocab-points');
-  for(const part of Array.isArray(t.parts)?t.parts.slice(0,3):[]){
-   if(!part||typeof part.term!=='string'||typeof part.meaning!=='string')continue;
-   const li=el('li');li.append(el('strong',part.term),document.createTextNode(' = '+part.meaning));points.append(li);
-  }
-  if(hasImage)points.append(el('li',t.imagery));
-  const why=el('li');why.append(el('strong',vi?'Vì sao dùng ở đây? ':'Why here? '),document.createTextNode(t.why));points.append(why);
-  body.append(points);decode.append(body);right.append(compare,decode);return right;
+  const columns=el('div',null,'youtube-vocab-compare-columns');
+  columns.append(row(vi?'Cách nói đơn giản':'Simpler wording',t.simple,false),
+   row(vi?'Cách nói trong video':'Source wording',word.phrase,true));
+  compare.append(columns,el('p',t.difference,'youtube-vocab-difference'));
+  if(t.why.trim()!==t.difference.trim())compare.append(el('p',t.why,'youtube-vocab-difference'));
+  right.append(compare);return right;
  }
  function draw(){
   featured.replaceChildren(el('h3',vi?'Cụm nên học trước':'Learn these chunks first'));
@@ -945,25 +935,24 @@ function youtubeVocabulary(host, data, words) {
    const cue = youtubeVocabularyCue(word, cues);
    const card = el('article', null, 'youtube-vocab-card');
    const left=el('div',null,'youtube-vocab-main');
-   left.append(el('h4', word.phrase));
-   if(word.category)left.append(el('small',word.category,'youtube-vocab-category'));
+   const top=el('div',null,'youtube-vocab-top');
+   if(word.category)top.append(el('small',word.category,'youtube-vocab-category'));
+   top.append(youtubeVocabularyActions(word,cue,playback,false));
+   left.append(top,el('h4', word.phrase));
    if (word.meaning) left.append(el('p', word.meaning));
    if(typeof word.study_form==='string'&&word.study_form.trim()&&word.study_form.trim().toLowerCase()!==word.phrase.trim().toLowerCase()){
     const form=el('p',null,'youtube-vocab-study-form');
     form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(word.study_form));
     left.append(form);
    }
-   const footer=el('div',null,'youtube-vocab-footer');
-   footer.append(youtubeVocabularyActions(word,cue,playback,true));
-   left.append(footer);
    const original=window.SpeakyListeningLab?.findOriginalSentence?.(word.phrase,originalSentences);
    const details=el('details',null,'youtube-vocab-original');
-   details.append(el('summary',vi?'Câu gốc trong video':'Original sentence in video'));
+   details.append(el('summary',(vi?'Câu gốc trong video':'Original sentence in video')+(cue?' · '+lessonTimestamp(cue.start):'')));
    if(original){
     const quote=el('p',null,'youtube-vocab-original-text');
     quote.append(
      document.createTextNode(original.text.slice(0,original.matchStart)),
-     el('mark',original.text.slice(original.matchStart,original.matchEnd)),
+     el('strong',original.text.slice(original.matchStart,original.matchEnd)),
      document.createTextNode(original.text.slice(original.matchEnd))
     );
     details.append(quote);
@@ -1014,7 +1003,7 @@ function youtubeVocabulary(host, data, words) {
  enrich.onclick=async()=>{
   if(updating||enrich.disabled||enrich.hidden||!data.history_id)return;
   updating=true;expand.disabled=enrich.disabled=true;
-  updateStatus.textContent=vi?'Đang giải mã cách dùng từ…':'Explaining word choices…';
+  updateStatus.textContent=vi?'Đang bổ sung cách tư duy…':'Explaining word choices…';
   try{
    const res=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/youtube-vocabulary-thinking?lang='+(vi?'vi':'en'),{method:'POST'});
    const result=await res.json();
