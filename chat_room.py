@@ -29,7 +29,7 @@ UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 REACTIONS = ("heart", "thanks", "laugh", "wow", "sad", "clap")
 # Only the documented iOS endpoints are reachable through the proxy.
 ROUTES = {
-    ("POST", "register"), ("POST", "login"), ("POST", "logout"), ("POST", "web-admin-session"),
+    ("POST", "register"), ("POST", "login"), ("POST", "logout"), ("POST", "web-admin-session"), ("POST", "web-lesson-discussion"),
     ("GET", "session"), ("GET", "public-messages"), ("GET", "messages?reactions=2"), ("POST", "messages"), ("POST", "helpful"),
     ("POST", "reactions"), ("POST", "reports"), ("POST", "blocks"),
 }

@@ -142,6 +142,7 @@
       try{localStorage.setItem(MOTION_KEY,this.motionPaused?'1':'0')}catch{}
       button.setAttribute('aria-pressed',String(this.motionPaused));
       button.textContent=this.motionPaused?this.t('Resume','Bật lại'):this.t('Pause','Tạm dừng');
+      for(const plate of document.querySelectorAll?.('.lesson-discussion .cr-np')||[])plate.classList.toggle('cr-np-offscreen',this.motionPaused);
       this.syncMotion();
     }
     async checkSession(){
@@ -611,6 +612,13 @@
   }
   window.SpeakyChatRoom={
     mount(host,locale){if(active?.live()&&active.host===host){active.setLocale(locale);return}this.dispose();active=new View(host,locale)},
+    discussionNameplate(points,name,admin){
+      const plate=nameplate(rankFor(points),name,{admin:!!admin});
+      const rank=rankFor(points);
+      plate.title=(admin?"Admin":name)+(rank?" · "+rank[0]:"")+(Number.isInteger(points)?" · "+format(points)+" CP":"");
+      if(readMotionPreference())plate.classList.add("cr-np-offscreen");
+      return plate;
+    },
     setVisible(visible){active?.setVisible(visible)},
     setLocale(locale){active?.setLocale(locale)},
     requestLogin(){active?.requestLogin()},

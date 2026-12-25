@@ -90,6 +90,10 @@
        catch(e){if(live(v)){v.status.textContent=e.message;unpublish.disabled=false}}
      });unpublish.setAttribute('aria-label','Unpublish '+item.title);unpublish.title='Unpublish';
      actions.append(mark,share);
+     if(window.SpeakyAuth?.public()&&item.kind==="YouTube"&&item.status==="approved"){
+       const discussion=btn("💬","home-icon-btn",()=>window.SpeakyDiscussion?.preview(v.root,item));
+       discussion.title=t("Read discussion","Đọc bình luận");discussion.setAttribute("aria-label",discussion.title);actions.append(discussion);
+     }
      if(item.can_manage??!guest()){
        if(window.SpeakyAuth?.public()) {
          const edit=btn('⌑','home-icon-btn',()=>editTopics(v,item));
@@ -184,6 +188,7 @@
      try{
        const result=await api('/api/community/publish',{id:select.value,...(picker.values().length?{topics:picker.values()}: {})});
        if(active()){
+         window.SpeakyDiscussion?.refresh(select.value);
          filter='For you';category='All';$('homeSearch').value='';
          if(fromHistory){
            status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):t('Published to Home.','Đã đăng lên Home.');

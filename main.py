@@ -21,6 +21,7 @@ from openai import OpenAI, APIStatusError
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / '.env')
 import hashlib
+import re
 import hmac
 import secrets
 import threading
@@ -71,6 +72,7 @@ async def protect(request: Request, call_next):
         if request.headers.get('sec-fetch-site') in ('cross-site','same-site') or (origin and origin not in ('https://'+request.headers.get('host',''), 'http://'+request.headers.get('host',''))):
             return JSONResponse({'detail':'Invalid origin'}, status_code=403)
     actor = Actor("admin", "admin", USER) if not AUTH or valid_session(request.cookies.get(COOKIE,'')) else GUEST
+    public_discussion_read = method in ('GET','HEAD') and re.fullmatch(r'/api/discussion/thread/[a-f0-9]{32}', path) is not None
     # Public browsing is the Railway default; all non-allowlisted operations still fail closed.
     if PUBLIC_ACCESS and actor.role != "admin" and path.startswith('/api/') and path not in ("/api/chat/public-messages","/api/auth/admin-login"):
         try:
@@ -82,7 +84,7 @@ async def protect(request: Request, call_next):
                 else:
                     request.state.suspended = True
         except HTTPException as exc:
-            if path not in ('/api/community/feed','/api/chat/login','/api/chat/register','/api/chat/logout'):
+            if not public_discussion_read and path not in ('/api/community/feed','/api/chat/login','/api/chat/register','/api/chat/logout'):
                 return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
     request.state.actor = actor
     if actor.role != "admin":
@@ -93,7 +95,7 @@ async def protect(request: Request, call_next):
                 return RedirectResponse('/login', status_code=303)
         else:
             guest_get = method in ('GET','HEAD') and (
-                not path.startswith('/api/') or path in ('/api/community/feed','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
+                not path.startswith('/api/') or public_discussion_read or path in ('/api/community/feed','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
             guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
@@ -2473,6 +2475,8 @@ app.include_router(chat_router)
 if PUBLIC_ACCESS:
     from public_feed import build_public_router
     app.include_router(build_public_router(lambda: db_for("admin"), db_for))
+    from lesson_discussion import build_router as discussion_router
+    app.include_router(discussion_router(lambda: db_for("admin"), db_for))
 else:
     from community_feed import build_router as build_community_router
     app.include_router(build_community_router(db, lambda request: not AUTH or (READY and valid_session(request.cookies.get(COOKIE, "")))))
