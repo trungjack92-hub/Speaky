@@ -76,6 +76,15 @@ class ChatRoomTests(unittest.TestCase):
         self.assertEqual(data["text"], MESSAGE["text"])
         self.assertNotIn("email",data)
 
+    def test_ai_companion_contract(self):
+        bot={**MESSAGE,"name":"Alex [AI]","points":0,"isAI":True,"markedHelpful":False}
+        self.messages=[bot]
+        self.login()
+        result=self.client.get("/api/chat/messages").json()[0]
+        self.assertTrue(result["isAI"])
+        self.assertIsNone(result["markedHelpful"])
+        self.assertEqual(result["points"],0)
+
     def test_write_contract_preserves_id_and_reply(self):
         self.login()
         body={"id":ID,"text":"Hello!","replyTo":"Mia"}

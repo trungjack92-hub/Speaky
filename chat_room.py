@@ -336,9 +336,9 @@ def _safe_messages(data, *, public=False):
         counts = m.get("reactionCounts")
         messages.append({
             "id": m["id"], "name": m["name"], "points": m["points"], "text": m["text"],
-            "isAdmin": m.get("isAdmin") is True, "replyToAdmin": m.get("replyToAdmin") is True,
+            "isAI": m.get("isAI") is True, "isAdmin": m.get("isAdmin") is True, "replyToAdmin": m.get("replyToAdmin") is True,
             "replyTo": m.get("replyTo") if _valid_name(m.get("replyTo")) else None,
-            "markedHelpful": None if public else m.get("markedHelpful") if type(m.get("markedHelpful")) is bool else None,
+            "markedHelpful": None if public or m.get("isAI") is True else m.get("markedHelpful") if type(m.get("markedHelpful")) is bool else None,
             "myReaction": None if public else m.get("myReaction") if m.get("myReaction") in REACTIONS else None,
             "reactionCounts": {k: counts[k] for k in REACTIONS if type(counts.get(k)) is int and counts[k] > 0} if isinstance(counts, dict) else None,
         })

@@ -369,6 +369,12 @@
       this.account.replaceChildren(plate,menu);this.syncMotion();
     }
     memberNameplate(m){
+      if(m.isAI===true){
+        const plate=node('span','cr-ai-nameplate',m.name.replace(/\s*\[AI\]$/,''));
+        plate.append(node('span','cr-ai-label','AI'));
+        plate.title=this.t('AI companion · no contribution rank','Bot AI · không tính điểm CP');
+        return plate;
+      }
       if(this.guest)return nameplate(rankFor(m.points),m.name,{admin:m.isAdmin===true});
       return nameplate(rankFor(m.points),m.name,{
         admin:m.isAdmin===true,action:()=>this.openRanks({name:m.name,id:m.id,own:m.name===this.name}),
@@ -429,7 +435,7 @@
       }
       if(!own){
         const replyButton=makeButton(this.t('Reply','Trả lời'),'cr-action',()=>this.replyTo(m));replyButton.prepend(icon('reply'));actions.append(replyButton);
-        if(m.markedHelpful!==null){
+        if(m.isAI!==true&&m.markedHelpful!==null){
           const marked=m.markedHelpful||this.confirmed.has(m.id);
           const helpful=makeButton((marked?this.t('Marked helpful','Đã hữu ích'):this.t('Helpful','Hữu ích')),'cr-action cr-helpful'+(marked?' cr-marked':''),()=>this.mutate(m,'helpful'));
           helpful.prepend(icon('like'));helpful.disabled=marked;helpful.title=this.t('One helpful vote per message','Mỗi tin nhắn chỉ đánh dấu hữu ích một lần');
@@ -441,11 +447,11 @@
     }
     replyTo(m){
       if(this.guest){this.requestLogin();return}
-      draft.reply={id:m.id,name:m.name,admin:m.isAdmin===true};this.renderReply();this.field.focus();this.updateSend();
+      draft.reply={id:m.id,name:m.name,admin:m.isAdmin===true,ai:m.isAI===true};this.renderReply();this.field.focus();this.updateSend();
     }
     renderReply(){
       this.replyRow.replaceChildren();this.replyRow.hidden=!draft.reply;
-      if(draft.reply)this.replyRow.append(node('span','','↪ '+this.t('Replying to ','Trả lời ')+ (draft.reply.admin?'Admin':draft.reply.name)),makeButton('×','cr-close',()=>{draft.reply=null;this.renderReply();this.updateSend()}));
+      if(draft.reply)this.replyRow.append(node('span','','↪ '+this.t('Replying to ','Trả lời ')+ (draft.reply.admin?'Admin':draft.reply.name)+(draft.reply.ai?this.t(' · sent to AI',' · gửi nội dung cho AI'):'')),makeButton('×','cr-close',()=>{draft.reply=null;this.renderReply();this.updateSend()}));
     }
     resizeField(){
       if(!this.field)return;this.field.style.height='auto';this.field.style.height=Math.min(108,this.field.scrollHeight)+'px';
@@ -487,7 +493,7 @@
     }
     async mutate(m,path,extra={}){
       if(this.guest){this.requestLogin();return}
-      if(!this.name||!this.connected||this.pending.has(m.id)||(path==='helpful'&&(m.markedHelpful||this.confirmed.has(m.id)||m.name===this.name)))return;
+      if(!this.name||!this.connected||this.pending.has(m.id)||(path==='helpful'&&(m.isAI===true||m.markedHelpful||this.confirmed.has(m.id)||m.name===this.name)))return;
       if((path==='blocks'||path==='reports')&&m.name===this.name)return;
       if(path==='blocks'&&!window.confirm(this.t('Block ','Chặn ')+(m.isAdmin===true?'Admin':m.name)+'?'))return;
       if(path==='reports'&&!window.confirm(this.t('Report this message?','Báo cáo tin nhắn này?')))return;
@@ -542,7 +548,7 @@
         ['✦ Ask AI',()=>this.askAI(m)],
         [this.t('Share / copy','Chia sẻ / sao chép'),()=>this.share(m)],
       ];
-      if(!own&&m.markedHelpful!==null)items.push([this.t('Report message','Báo cáo tin nhắn'),()=>this.mutate(m,'reports'),true],[this.t('Block user','Chặn người dùng'),()=>this.mutate(m,'blocks'),true]);
+      if(!own&&(m.isAI===true||m.markedHelpful!==null))items.push([this.t('Report message','Báo cáo tin nhắn'),()=>this.mutate(m,'reports'),true],[this.t('Block user','Chặn người dùng'),()=>this.mutate(m,'blocks'),true]);
       const emojis=m.reactionCounts===null?[]:Object.entries(reactions).map(([key,[emoji,label]])=>[emoji,label,()=>this.mutate(m,'reactions',{reaction:m.myReaction===key?'':key}),m.myReaction===key]);
       this.openMenu(anchor,items,emojis);
     }

@@ -139,9 +139,12 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     window.SpeakyAuth={public:()=>true,role:()=> 'admin',adminChatLinked:()=>true};
     feed.push({...base,id:crypto.randomUUID(),name:'Jack',points:10,isAdmin:true,text:'Verified admin message'});
     feed.push({...base,id:crypto.randomUUID(),name:'Admin',points:0,isAdmin:false,text:'Ordinary member'});
+    feed.push({...base,id:crypto.randomUUID(),name:'Alex [AI]',points:0,isAI:true,text:'AI greeting',markedHelpful:null});
     const connectStart=calls.length;
     window.SpeakyChatRoom.mount(host,'en');await wait();
     assert.ok(calls.slice(connectStart).some(c=>c.path==='admin-session'));assert.ok(find('cr-input'));
+    const aiRow=collect(host,c=>c.className.split(' ').includes('cr-message')).find(r=>r.textContent.includes('AI greeting'));
+    assert.ok(aiRow.querySelector('.cr-ai-nameplate'));assert.equal(aiRow.querySelector('.cr-np'),null);assert.equal(aiRow.querySelector('.cr-helpful'),null);
     assert.equal(find('cr-auth-form'),null);
     const adminPlate=collect(find('cr-feed'),e=>classes(e).includes('cr-np-admin'));
     assert.equal(adminPlate.length,1);assert.equal(adminPlate[0].textContent,'Admin');
