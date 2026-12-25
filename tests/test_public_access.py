@@ -74,6 +74,62 @@ class PublicAccessTests(unittest.TestCase):
         self.assertNotIn("private full transcript",r.text)
         self.assertNotIn("Pending lesson",r.text)
 
+    def test_new_lesson_repairs_missing_comparisons_before_saving(self):
+        from types import SimpleNamespace
+        m=self.main
+        phrase="get back to you"
+        caption={"id":"1","start":0,"end":4,"text":"Let me get back to you."}
+        comparison={"ordinary":"answer you later","ordinary_focus":"Direct answer later.",
+                    "source_focus":"Return to the conversation.","difference":"Both are natural; get back suggests recontact.",
+                    "word_choices":[{"term":"get back","reason":"Signals returning."}]}
+        base={"title":"Video","overview":{"summary":"A reply"},"vocabulary":[{"phrase":phrase,"meaning":"reply later"}],
+              "segment_translations":[{"id":"1","translation":"Trả lời sau."}]}
+        def response(obj):
+            return SimpleNamespace(status="completed",usage=SimpleNamespace(input_tokens=5,output_tokens=10,total_tokens=15),output_text=json.dumps(obj))
+        path="/api/youtube"
+        req={"url":"https://www.youtube.com/watch?v=abcdefghijk","start":0,"end":30}
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only","GEMINI_API_KEY":"test-only"}), \
+             patch.object(m,"select_youtube_transcript",return_value=([caption],{"transcript_source":"gemini_audio"})) as provider, \
+             patch.object(m,"OpenAI") as ai, patch.object(m.video_titles,"original_title",return_value="Video"):
+            calls=ai.return_value.responses.create
+            calls.side_effect=[response(base),response({"items":[{"phrase":phrase,"thinking":comparison}]})]
+            r=self.admin.post(path,json=req)
+            self.assertEqual(r.status_code,200,r.text)
+            provider.assert_called_once()
+            self.assertEqual(calls.call_count,2)
+            self.assertIn("REQUIRED thinking object",calls.call_args_list[0].kwargs["instructions"])
+            self.assertEqual(json.loads(calls.call_args_list[1].kwargs["input"])["phrases"],[phrase])
+            lesson=r.json();self.assertTrue(lesson["vocabulary_thinking_auto_attempted"])
+            self.assertEqual(lesson["usage"]["total"],30)
+            stored=self.admin.get("/api/history/"+lesson["history_id"]).json()["data"]
+            self.assertEqual(stored["analysis"]["vocabulary"][0]["thinking"]["ordinary"],"answer you later")
+            self.assertEqual(stored["segments"][0]["text"],caption["text"])
+            calls.reset_mock();provider.reset_mock()
+            calls.side_effect=[response({**base,"vocabulary":[{"phrase":phrase,"thinking":comparison}]})]
+            r=self.admin.post(path,json=req)
+            self.assertEqual(r.status_code,200,r.text)
+            calls.assert_called_once();provider.assert_called_once()
+            self.assertEqual(r.json()["analysis"]["vocabulary"][0]["thinking"]["ordinary"],"answer you later")
+
+    def test_old_admin_lesson_auto_repair_persists_attempt(self):
+        from types import SimpleNamespace
+        m=self.main
+        phrase="get back to you"
+        data={"segments":[{"id":"1","start":0,"end":4,"text":"Let me get back to you."}],
+              "analysis":{"vocabulary":[{"phrase":phrase,"meaning":"reply later"}]}}
+        with m.db_for("admin") as db:
+            db.execute("UPDATE lessons SET data=? WHERE id=?",(json.dumps(data),self.admin_key))
+        path="/api/history/"+self.admin_key+"/youtube-vocabulary-thinking?auto=true"
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only"}),patch.object(m,"OpenAI") as ai:
+            calls=ai.return_value.responses.create
+            calls.return_value=SimpleNamespace(status="completed",usage=None,output_text=json.dumps({"items":[]}))
+            self.assertEqual(self.admin.post(path).status_code,502)
+            calls.assert_called_once()
+            self.assertEqual(self.admin.post(path).status_code,200)
+            calls.assert_called_once()
+            stored=self.admin.get("/api/history/"+self.admin_key).json()["data"]
+            self.assertTrue(stored["vocabulary_thinking_auto_attempted"])
+
     def test_vocabulary_thinking_without_optional_why(self):
         m=self.main
         phrase="get back to you"
