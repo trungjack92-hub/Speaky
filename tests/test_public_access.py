@@ -276,6 +276,44 @@ class PublicAccessTests(unittest.TestCase):
             self.assertIn("excessive timestamp overlap",err.exception.detail)
             self.assertEqual(provider.call_count,2)
 
+    def test_gemini_long_clip_edge_recovery(self):
+        m=self.main
+        def cue(a,b,text="A bicycle is ready."):
+            return {"start":a,"end":b,"text":text,"uncertain":False}
+        def validate(cues,start=0,end=442,origin="clip_relative_seconds"):
+            return m.validate_gemini_youtube_transcript({"language":"en","audio_available":True,
+                "timebase":origin,"segments":cues},start,end)
+        # 142 earlier cues and a final estimated cue extending past 7:22.
+        prefix=[cue(i*3,i*3+2) for i in range(142)]
+        final=cue(438,448,"The final bicycle is ready.")
+        rows=validate(prefix+[final])
+        self.assertEqual(len(rows),143)
+        self.assertEqual((rows[-1]["start"],rows[-1]["end"]),(438,442))
+        self.assertEqual(rows[-1]["text"],final["text"])
+        self.assertEqual(m.gemini_edge_info(rows),{"caption_edge_clipped":1,"caption_edge_excluded":0})
+        # Entirely outside speech must not be shifted into the selected video.
+        rows=validate(prefix+[cue(435,441),cue(444,448,"Not confirmed inside the clip.")])
+        self.assertEqual(len(rows),143)
+        self.assertEqual(rows[-1]["end"],441)
+        self.assertEqual(m.gemini_edge_info(rows)["caption_edge_excluded"],1)
+        rows=validate([cue(98,99),cue(101,106),cue(535,546)],100,542,"video_absolute_seconds")
+        self.assertEqual([(x["start"],x["end"]) for x in rows],[(101,106),(535,542)])
+        self.assertEqual(m.gemini_edge_info(rows),{"caption_edge_clipped":1,"caption_edge_excluded":1})
+        for invalid in (
+            prefix+[cue(438,480)],  # severe drift
+            prefix+[cue(444,447),cue(438,441)],  # returns inside after tail
+            prefix+[cue(440,438)],  # reversed
+            [cue(0,4),cue(10,14),cue(444,448)],  # disconnected tail
+            prefix+[cue(435,441),cue(443,444),cue(445,446),cue(447,448)],
+        ):
+            with self.assertRaises(m.GeminiTranscriptError):validate(invalid)
+        from unittest.mock import patch
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"test-only"}),patch.object(m,"load_gemini_youtube_captions",return_value=(rows,False,"gemini-test")) as provider:
+            returned,info=m.select_youtube_transcript("abcdefghijk",100,542)
+            self.assertEqual(returned,rows)
+            self.assertEqual(info["caption_edge_excluded"],1)
+            provider.assert_called_once_with("abcdefghijk",100,542)
+
     def test_public_topics_suggestion_override_and_permissions(self):
         m=self.main
         with m.db_for("admin") as db:

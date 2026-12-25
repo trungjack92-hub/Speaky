@@ -1156,6 +1156,11 @@ def validate_gemini_youtube_transcript(raw, start, end):
     offset=start if timebase=='video_absolute_seconds' else 0
     segments=[]
     clear_words=0
+    # Repair only modest errors at the clip edges, not drift inside the clip.
+    edge_slack=min(12.0,max(2.0,duration*0.025))
+    excluded_before=excluded_after=0
+    latest_excluded_before=None
+    previous_raw_end=None
     for i,row in enumerate(rows,1):
         if not isinstance(row,dict) or not isinstance(row.get('text'),str) or type(row.get('uncertain')) is not bool:
             raise GeminiTranscriptError(f'Gemini segment {i}: missing text or uncertainty flag')
@@ -1174,10 +1179,28 @@ def validate_gemini_youtube_transcript(raw, start, end):
             b=gemini_timestamp(row.get('end'))-offset
         except (ValueError,OverflowError):
             raise GeminiTranscriptError(f'Gemini segment {i}: invalid timestamp') from None
-        # Model-estimated times can miss a clip boundary by a small amount.
-        # Clamp small deviations; never accept large out-of-range or reversed intervals.
-        if b<=a or a < -2.0 or b > duration+2.0 or b<=0 or a>=duration:
+        # A modest boundary overrun is not a reason to discard the entire
+        # lesson. Keep intersecting cues with their original text, never
+        # squeeze entirely outside speech into fabricated in-range timings.
+        if b<=a or a < -edge_slack or b > duration+edge_slack:
             raise GeminiTranscriptError(f'Gemini segment {i}: timestamps outside selected {duration:g}s clip')
+        if b<=0:
+            if segments or excluded_after or excluded_before>=2 or (previous_raw_end is not None and a<previous_raw_end):
+                raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent leading timestamps')
+            excluded_before+=1
+            latest_excluded_before=b
+            previous_raw_end=b
+            continue
+        if a>=duration:
+            if not segments or excluded_after>=2 or (previous_raw_end is not None and a<previous_raw_end) or segments[-1]['end']-start<duration-edge_slack:
+                raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent trailing timestamps')
+            excluded_after+=1
+            previous_raw_end=b
+            continue
+        if excluded_after or (not segments and excluded_before and (a>edge_slack or a<latest_excluded_before)):
+            raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent edge timestamps')
+        previous_raw_end=b
+        clipped=a<0 or b>duration
         a=max(0.0,a)
         b=min(duration,b)
         if segments:
@@ -1196,6 +1219,7 @@ def validate_gemini_youtube_transcript(raw, start, end):
                 if previous['end']<=previous['start']:
                     raise GeminiTranscriptError(f'Gemini segment {i}: invalid overlap boundary')
         seg={'id':str(len(segments)+1),'speaker':'','start':round(start+a,3),'end':round(start+b,3),'text':text,'uncertain':uncertain,'timing_estimated':True}
+        if clipped:seg['edge_partial']=True
         if row.get('speaker_change') is True:
             seg['speaker_change']=True
         if seg['end']<=seg['start']:
@@ -1205,6 +1229,11 @@ def validate_gemini_youtube_transcript(raw, start, end):
             clear_words+=len(words)
     if not segments or clear_words<1:
         raise GeminiTranscriptError('Gemini returned no clear English speech')
+    if excluded_before or excluded_after:
+        if len(segments)<2:
+            raise GeminiTranscriptError('Gemini returned too few timed captions after edge validation')
+        # Preserve the warning through the cache and lesson metadata.
+        segments[0]['excluded_edge_cues']=excluded_before+excluded_after
     if sum(len(listening_words(x['text'])) for x in segments)>max(1600,math.ceil((end-start)*2500/300)):
         raise GeminiTranscriptError('Gemini transcript contains too many words for this clip')
     return segments
@@ -1214,7 +1243,7 @@ def load_gemini_youtube_captions(vid,start,end):
     if not gemini_key():
         raise HTTPException(503,'Gemini is not configured.')
     model=youtube_caption_model()
-    key=hashlib.sha256(f'gemini-audio-v4-audible-boundaries|{vid}|{start}|{end}|{model}'.encode()).hexdigest()
+    key=hashlib.sha256(f'gemini-audio-v5-bounded-edges|{vid}|{start}|{end}|{model}'.encode()).hexdigest()
     with youtube_gemini_caption_lock:
         with db() as conn:
             conn.execute('CREATE TABLE IF NOT EXISTS youtube_gemini_cue_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL)')
@@ -1234,7 +1263,7 @@ def load_gemini_youtube_captions(vid,start,end):
             'input':[
                 {'type':'video','uri':'https://www.youtube.com/watch?v='+vid,
                  'processing':{'type':'static','start_offset':f'{start}s','end_offset':f'{end}s','content_layers':['audio']}},
-                {'type':'text','text':f'Transcribe all audible English speech in the provided {end-start}-second clip, from the first spoken word to the last. Preferred timestamps are clip-relative seconds 0 to {end-start}. If source timestamps are absolute, use {start} to {end} and label timebase video_absolute_seconds. Complete the JSON, do not guess unclear words.'}
+                {'type':'text','text':f'Transcribe all audible English speech in the provided {end-start}-second clip, from the first spoken word to the last. Preferred timestamps are clip-relative seconds 0 to {end-start}. If source timestamps are absolute, use {start} to {end} and label timebase video_absolute_seconds. Check every timestamp against the declared timebase and maximum before returning. End the final cue at the clip boundary if speech is cut off; never invent speech or extend into the next clip. Complete the JSON, do not guess unclear words.'}
             ],
             'generation_config':config,
             'response_format':{'type':'text','mime_type':'application/json','schema':GEMINI_YOUTUBE_TRANSCRIPT_SCHEMA},
@@ -1302,11 +1331,16 @@ def clean_caption_speaker(cue):
     return row
 
 
+def gemini_edge_info(segments):
+    return {'caption_edge_clipped':sum(bool(x.get('edge_partial')) for x in segments),
+            'caption_edge_excluded':sum(x.get('excluded_edge_cues',0) for x in segments)}
+
+
 def select_youtube_transcript(vid,start,end):
     if not gemini_key():
         raise HTTPException(503,'Gemini is not configured. Set GEMINI_API_KEY to create captions.')
     segments,cached,model=gemini_caption_attempt(lambda:load_gemini_youtube_captions(vid,start,end))
-    return segments,{'transcript_source':'gemini_audio','transcript_model':model,'native_cue_timing':False,'transcript_timing_estimated':True,'caption_cache_hit':cached}
+    return segments,{'transcript_source':'gemini_audio','transcript_model':model,'native_cue_timing':False,'transcript_timing_estimated':True,'caption_cache_hit':cached,**gemini_edge_info(segments)}
 
 
 # Podcast clips have a separate provider chain. Never send their URL to Supadata.
@@ -1343,7 +1377,7 @@ def select_omny_transcript(audio,start,end):
     if not gemini_key():
         raise HTTPException(503,'Gemini is not configured. Set GEMINI_API_KEY to create captions.')
     model=youtube_caption_model()
-    key=hashlib.sha256(f'omny-audio-v4-audible-boundaries|{start}|{end}|{model}|'.encode()+hashlib.sha256(audio).digest()).hexdigest()
+    key=hashlib.sha256(f'omny-audio-v5-bounded-edges|{start}|{end}|{model}|'.encode()+hashlib.sha256(audio).digest()).hexdigest()
     try:
         with omny_transcript_lock:
             with db() as conn:
@@ -1355,7 +1389,7 @@ def select_omny_transcript(audio,start,end):
                 rows=gemini_caption_attempt(lambda:omny_gemini_segments(audio,start,end,model))
                 with db() as conn:
                     conn.execute('INSERT OR REPLACE INTO omny_transcript_cache VALUES (?,?)',(key,json.dumps(rows,ensure_ascii=False)))
-        return rows,{'transcript_source':'gemini_audio','transcript_model':model,'native_cue_timing':False,'transcript_timing_estimated':True,'caption_cache_hit':bool(cached)}
+        return rows,{'transcript_source':'gemini_audio','transcript_model':model,'native_cue_timing':False,'transcript_timing_estimated':True,'caption_cache_hit':bool(cached),**gemini_edge_info(rows)}
     except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError):
         raise HTTPException(502,'Gemini podcast caption cache or response could not be processed. Retry the whole selection.') from None
 

@@ -442,7 +442,8 @@ function showYouTube(restored = null) {
   const range = Number.isInteger(data.clip_start) ? ' · ' + format(data.clip_start) + '–' + format(data.clip_end) : '';
   const source=data.transcript_source==='gemini_audio'?'Gemini (mốc ước lượng)':data.transcript_source==='supadata_native'?'Supadata'+(data.transcript_fallback_reason?' (dự phòng)':''):data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':data.transcript_source==='mixed'?'Gemini / Supadata (nhiều nguồn)':'Phụ đề đã lưu';
   const reason=data.transcript_fallback_reason==='supadata_not_configured'?' · Chưa có SUPADATA_API_KEY':data.transcript_fallback_reason==='supadata_unavailable'?' · Không có phụ đề gốc phù hợp':data.transcript_fallback_reason==='gemini_not_configured'?' · Chưa có GEMINI_API_KEY':data.transcript_fallback_detail?' · '+data.transcript_fallback_detail:'';
-  status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề · Nguồn: '+source+reason;
+  const edgeWarning = data.caption_edge_excluded ? ' · Bỏ '+data.caption_edge_excluded+' dòng ngoài đoạn; cần kiểm tra đầu/cuối' : data.caption_edge_clipped ? ' · Đã điều chỉnh mốc phụ đề ở ranh giới' : '';
+  status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề · Nguồn: '+source+reason+edgeWarning;
   showResults(data);
   setCategory(data);
  }
@@ -1638,7 +1639,7 @@ function youtubeTranscript(panel, data, highlight) {
    }) : [{start:cue.start,end:cue.end}];
   if (anchors.length===1) highlight(text, transcriptReadableText(cue.text, vi));
   body.append(text);
-  if (cue.edge_partial) body.append(el('small',vi?'Phụ đề gốc giao với ranh giới đoạn đã chọn.':'Source caption crosses the selected clip boundary.','caption-edge-note'));
+  if (cue.edge_partial) body.append(el('small',vi?'Mốc phụ đề giao với ranh giới đoạn đã chọn.':'Caption timing crosses the selected clip boundary.','caption-edge-note'));
   const translated = translations.get(String(cue.id));
   if (translated) body.append(el('p', transcriptReadableText(translated, vi), 'translation'));
   const actions = el('div', null, 'clean-transcript-actions');
@@ -1694,6 +1695,8 @@ function youtubeTranscript(panel, data, highlight) {
    : data.transcript_timing_estimated || data.transcript_source==='gemini_audio'
     ? (vi?'Mốc thời gian do AI ước lượng, có thể lệch so với lời nói.':'AI-estimated timestamps may differ from actual speech.')
     : '';
+  if (data.caption_edge_excluded) notice.textContent += ' ' + (vi ? 'Có '+data.caption_edge_excluded+' dòng nằm hoàn toàn ngoài đoạn đã chọn, không đưa vào phụ đề. Kiểm tra lời nói ở đầu/cuối.' : data.caption_edge_excluded+' cues were entirely outside the selected clip and excluded. Check speech at the clip edges.');
+  else if (data.caption_edge_clipped) notice.textContent += ' ' + (vi ? 'Đã giới hạn mốc đầu/cuối theo đoạn video.' : 'Clip-edge timestamps were clamped to the selected interval.');
   for (const { valid, play, repeat } of rows) play.disabled = repeat.disabled = !valid;
   if (typeof controller.position === 'function') sync(controller.position());
  }).catch(error => {
