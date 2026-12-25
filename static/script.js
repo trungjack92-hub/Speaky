@@ -966,7 +966,6 @@ function youtubeVocabulary(host, data, words) {
  host.append(tools, featured, more, empty);
  const playback = lessonPlayback(host, data);
  const cues = data.segments || [];
- const originalSentences=window.SpeakyListeningLab?.captionSentences?.(data)||[];
  let items=[], updating=false;
  const hasText=v=>typeof v==='string'&&!!v.trim();
  const normalizePhrase=v=>String(v||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -1023,23 +1022,6 @@ function youtubeVocabulary(host, data, words) {
     form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(word.study_form));
     left.append(form);
    }
-   const original=window.SpeakyListeningLab?.findOriginalSentence?.(word.phrase,originalSentences);
-   const details=el('details',null,'youtube-vocab-original');
-   details.append(el('summary',(vi?'Câu gốc trong video':'Original sentence in video')+(cue?' · '+lessonTimestamp(cue.start):'')));
-   if(original){
-    const quote=el('p',null,'youtube-vocab-original-text');
-    quote.append(
-     document.createTextNode(original.text.slice(0,original.matchStart)),
-     el('strong',original.text.slice(original.matchStart,original.matchEnd)),
-     document.createTextNode(original.text.slice(original.matchEnd))
-    );
-    details.append(quote);
-    if(!original.complete)details.append(el('small',vi?'Đây là đoạn phụ đề gốc có sẵn; chưa xác định được dấu kết câu.':'Available original captions; sentence ending is not known.','note'));
-   }else{
-    details.append(el('p',vi?'Không tìm thấy cụm từ này trong một câu của phụ đề gốc.':'This phrase was not found within an original caption sentence.','note'));
-   }
-   details.open=Boolean(original);
-   left.append(details);
    card.append(left);
    const thinking=thinkingPanel(word);
    if(thinking){card.className+=' has-thinking';card.append(thinking);}
