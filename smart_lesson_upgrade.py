@@ -55,7 +55,7 @@ class UpgradeJobs:
             if self.job and self.job['status'] == 'running':
                 raise HTTPException(409, 'A lesson upgrade is already running.')
             job = {'id': uuid.uuid4().hex, 'status': 'running', 'total': len(ids),
-                   'done': 0, 'upgraded': 0, 'skipped': 0, 'failed': 0,
+                   'done': 0, 'upgraded': 0, 'partial': 0, 'skipped': 0, 'failed': 0,
                    'current': None, 'stop_requested': False, 'errors': []}
             self.job = job
         context = contextvars.copy_context()
@@ -68,9 +68,15 @@ class UpgradeJobs:
                             break
                         job['current'] = key
                     try:
-                        changed = context.run(worker, key)
+                        outcome = context.run(worker, key)
                         with self.lock:
-                            job['upgraded' if changed else 'skipped'] += 1
+                            if isinstance(outcome,dict) and outcome['remaining']:
+                                job['partial'] += 1
+                                if len(job['errors']) < 100:
+                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending."})
+                            else:
+                                changed=outcome.get('changed') if isinstance(outcome,dict) else outcome
+                                job['upgraded' if changed else 'skipped'] += 1
                     except Exception as exc:
                         with self.lock:
                             job['failed'] += 1

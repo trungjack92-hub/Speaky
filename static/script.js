@@ -968,6 +968,8 @@ function youtubeVocabulary(host, data, words) {
  const playback = lessonPlayback(host, data);
  const cues = data.segments || [];
  let items=[], updating=false;
+ const adminUpgrade=window.SpeakyAuth?.role?.()==='admin'&&/^[a-f0-9]{32}$/.test(data.history_id||'');
+ let upgradePolling=false, upgradeTimer=null;
  const hasText=v=>typeof v==='string'&&!!v.trim();
  const normalizePhrase=v=>String(v||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const ordinary=t=>hasText(t?.ordinary)?t.ordinary:t?.simple;
@@ -1066,8 +1068,51 @@ function youtubeVocabulary(host, data, words) {
    updateStatus.textContent=vi?'Chưa bổ sung được. '+(e.message||'Hãy thử lại.'):'Could not expand vocabulary. '+(e.message||'Try again.');
   }finally{updating=false;expand.disabled=enrich.disabled=false;}
  };
+ async function refreshUpgrade(){
+  if(!adminUpgrade||!host.isConnected||upgradePolling)return;
+  upgradePolling=true;upgradeTimer=null;
+  try{
+   const res=await speakyFetch('/api/admin/lesson-upgrade/lesson/'+encodeURIComponent(data.history_id));
+   const result=await res.json();
+   if(!res.ok)throw Error(result.detail||'Upgrade status unavailable.');
+   if(!host.isConnected)return;
+   let changed=0;
+   for(const word of words){
+    const savedWord=result.vocabulary?.find(x=>x?.phrase===word.phrase);
+    if(savedWord&&fullThinking(savedWord.thinking,word.phrase)&&!fullThinking(word.thinking,word.phrase)){
+     word.thinking=savedWord.thinking;changed++;
+     const original=data.analysis?.vocabulary?.find(x=>x?.phrase===word.phrase);
+     if(original)original.thinking=savedWord.thinking;
+    }
+   }
+   if(changed)draw();
+   const running=result.job?.status==='running';
+   enrich.disabled=expand.disabled=running||updating;
+   if(running){
+    updateStatus.textContent=vi?'Đang có tiến trình nâng cấp · '+result.pending+' cụm chờ bổ sung…':'Upgrade running · '+result.pending+' comparisons pending…';
+    upgradeTimer=setTimeout(refreshUpgrade,2000);
+   }else{
+    const error=result.job?.errors?.find(x=>x.id===data.history_id);
+    updateStatus.textContent=result.pending?(error?error.detail:(vi?'Còn '+result.pending+' cụm cần bổ sung.':' '+result.pending+' comparisons still pending.')):(result.blocked?(vi?'Có '+result.blocked+' cụm chưa đối chiếu được với phụ đề đã lưu.':' '+result.blocked+' chunks could not be matched to saved captions.'):(changed||updating?(vi?'Đã cập nhật so sánh từ vựng.':'Vocabulary comparisons updated.') : ''));
+   }
+  }catch(e){if(host.isConnected)updateStatus.textContent=(vi?'Chưa kiểm tra được nâng cấp. ':'Could not check upgrade. ')+e.message;}
+  finally{upgradePolling=false;if(!upgradeTimer&&!updating){enrich.disabled=expand.disabled=false;}}
+ }
+ async function startVocabularyUpgrade(){
+  if(updating||enrich.disabled)return;
+  clearTimeout(upgradeTimer);
+  updating=true;enrich.disabled=expand.disabled=true;
+  updateStatus.textContent=vi?'Đang bắt đầu nâng cấp…':'Starting upgrade…';
+  try{
+   const response=await speakyFetch('/api/admin/lesson-upgrade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[data.history_id],lang:vi?'vi':'en'})});
+   const result=await response.json();
+   if(!response.ok&&response.status!==409)throw Error(result.detail||'Upgrade failed.');
+  }catch(e){updateStatus.textContent=e.message;}
+  finally{updating=false;enrich.disabled=expand.disabled=false;await refreshUpgrade();}
+ }
  async function fillThinking(auto=false){
   if(updating||enrich.disabled||enrich.hidden||!data.history_id)return;
+  if(adminUpgrade&&!auto){await startVocabularyUpgrade();return;}
   if(auto)data.vocabulary_thinking_auto_attempted=true;
   updating=true;expand.disabled=enrich.disabled=true;
   updateStatus.textContent=vi?'Đang hoàn thiện so sánh từ phụ đề đã lưu…':'Completing comparisons from saved captions…';
@@ -1089,7 +1134,8 @@ function youtubeVocabulary(host, data, words) {
  enrich.onclick=()=>fillThinking(false);
  search.oninput=filter;
  draw();
- // Saved lessons now require an explicit update action; opening a tab never calls AI.
+ // Read persisted comparisons and watch an already-running job, without AI.
+ if(adminUpgrade){enrich.disabled=true;refreshUpgrade();}
 }
 
 // Cache each selected answer independently; switching questions never reuses another answer's image.

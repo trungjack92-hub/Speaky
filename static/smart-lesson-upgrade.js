@@ -14,7 +14,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  function paint(){
   const running=job?.status==='running';all.disabled=starting||running||![...entries.values()].some(x=>x.available);stop.hidden=!running;stop.disabled=!!job?.stop_requested;
   const remaining=[...entries.values()].filter(x=>x.available).length;
-  status.textContent=lastError|| (job?.total ? t('Nâng cấp: ','Upgrade: ')+job.done+'/'+job.total+' · '+t('Thành công ','Updated ')+job.upgraded+' · '+t('Lỗi ','Failed ')+job.failed+(running?'':job.status==='stopped'?t(' · Đã dừng',' · Stopped'):t(' · Hoàn tất',' · Finished')) : t('Bài cần nâng cấp: ','Lessons with updates: ')+remaining);
+  status.textContent=lastError|| (job?.total ? t('Nâng cấp: ','Upgrade: ')+job.done+'/'+job.total+' · '+t('Thành công ','Updated ')+job.upgraded+' · '+t('Một phần ','Partial ')+(job.partial||0)+' · '+t('Lỗi ','Failed ')+job.failed+(running?'':job.status==='stopped'?t(' · Đã dừng',' · Stopped'):t(' · Hoàn tất',' · Finished')) : t('Bài cần nâng cấp: ','Lessons with updates: ')+remaining);
   if(job?.errors?.length){status.textContent+=' · '+job.errors[0].detail;}
   redraw();
  }
@@ -35,7 +35,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  all.onclick=()=>start(null);stop.onclick=async()=>{stop.disabled=true;try{const r=await request('/stop',{});job=r.job;await refresh()}catch(e){status.textContent=e.message;stop.disabled=false}};
  refresh();
  return {decorate(info,row,x){const item=entries.get(x.id);if(!item?.eligible)return;
-   if(item.available){const hint=el('small',t('Có bản nâng cấp','Update available'));info.append(hint);const button=el('button',t('Nâng cấp','Upgrade'));button.disabled=starting||job?.status==='running';button.onclick=()=>start([x.id]);row.append(button);}
+   if(item.available){const hint=el('small',item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):t('Có bản nâng cấp','Update available'));info.append(hint);const button=el('button',t('Nâng cấp','Upgrade'));button.disabled=starting||job?.status==='running';button.onclick=()=>start([x.id]);row.append(button);}
    else info.append(el('small',t('Đã cập nhật · V','Up to date · V')+item.version));
  }};
 }

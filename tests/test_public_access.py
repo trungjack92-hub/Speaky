@@ -99,6 +99,53 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(reopened['data']['history_id'],imported)
         self.assertEqual(len(self.alice.get('/api/history').json()),2)
 
+    def test_smart_upgrade_keeps_partial_and_retries_only_missing(self):
+        m=self.main
+        a,b='feel it in your chest','set in stone'
+        data={'youtube_id':'abcdefghijk','segments':[{'id':'1','start':0,'end':5,'text':'You can feel it in your chest.'},{'id':'2','start':5,'end':10,'text':'Nothing is set in stone.'}],
+              'analysis':{'vocabulary':[{'phrase':a,'meaning':'feel vibrations'},{'phrase':b,'meaning':'fixed'}]}}
+        first={'ordinary':'feel the vibration physically','ordinary_focus':'Literal sensation.','source_focus':'Specific bodily location.','difference':'The source is concrete; both can be natural.','word_choices':[{'term':'chest','reason':'Specifies where.'}]}
+        second={'ordinary':'definitely fixed','ordinary_focus':'Direct description.','source_focus':'Metaphor of stone.','difference':'Stone evokes difficulty changing it.','word_choices':[{'term':'stone','reason':'Suggests permanence.'}]}
+        with m.db_for('admin') as conn:
+            conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(data),self.admin_key))
+        self.assertEqual(self.admin.post('/api/community/publish',json={'id':self.admin_key}).status_code,200)
+        path='/api/admin/lesson-upgrade';detail=path+'/lesson/'+self.admin_key
+        self.assertEqual(self.alice.get(detail).status_code,403)
+        def finish():
+            for _ in range(200):
+                state=self.admin.get(detail).json()
+                if state['job']['status']!='running':return state
+                time.sleep(.01)
+            self.fail('job timed out')
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',side_effect=[({a:first},[1,1,2]),RuntimeError('retry failed'),({b:second},[1,1,2])]) as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            state=finish();self.assertEqual(state['job']['partial'],1);self.assertEqual(state['pending'],1)
+            self.assertEqual(state['vocabulary'][0]['thinking'],first);self.assertNotIn('thinking',state['vocabulary'][1])
+            self.assertEqual(ai.call_args_list[1].args[0],[b])
+            published=self.alice.post('/api/community/open',json={'id':self.admin_key}).json()['data']
+            self.assertEqual(published['analysis']['vocabulary'][0]['thinking'],first)
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            state=finish();self.assertEqual(state['job']['upgraded'],1);self.assertEqual(state['pending'],0)
+            self.assertEqual(ai.call_args_list[2].args[0],[b]);self.assertEqual(state['vocabulary'][1]['thinking'],second)
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).json()['total'],0)
+            self.assertEqual(ai.call_count,3)
+        self.assertEqual(self.admin.get('/api/history/'+self.admin_key).json()['data']['segments'],data['segments'])
+
+    def test_thinking_request_uses_focused_saved_context(self):
+        from types import SimpleNamespace
+        m=self.main
+        cues=[{'text':'Unrelated material '+str(i)} for i in range(500)]
+        cues[250]={'text':'Nothing is set in stone.'}
+        with patch.object(m,'OpenAI') as ai:
+            ai.return_value.responses.create.return_value=SimpleNamespace(status='completed',usage=None,output_text='{"items":[]}')
+            token=m.actor_context.set(m.Actor('admin','admin','Admin'))
+            try:m.request_youtube_thinking(['set in stone'],cues,'English','test-model')
+            finally:m.actor_context.reset(token)
+            task=json.loads(ai.return_value.responses.create.call_args.kwargs['input'])
+            self.assertIn('Nothing is set in stone.',task['caption_contexts'][0]['context'])
+            self.assertNotIn('Unrelated material 0 ',task['caption_contexts'][0]['context'])
+            self.assertLess(len(json.dumps(task)),500)
+
     def test_smart_upgrade_stop_after_current(self):
         from smart_lesson_upgrade import UpgradeJobs
         import threading
