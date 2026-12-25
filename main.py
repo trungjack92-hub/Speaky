@@ -1163,11 +1163,7 @@ def validate_gemini_youtube_transcript(raw, start, end):
     edge_slack=min(12.0,max(2.0,duration*0.025))
     excluded_before=excluded_after=0
     latest_excluded_before=None
-    previous_raw_start=None
     previous_raw_end=None
-    # A short silence before the final boundary is legitimate. The outside
-    # suffix itself must still stay within edge_slack and pass order checks.
-    trailing_gap_slack=max(edge_slack,min(15.0,duration*0.08))
     for i,row in enumerate(rows,1):
         if not isinstance(row,dict) or not isinstance(row.get('text'),str) or type(row.get('uncertain')) is not bool:
             raise GeminiTranscriptError(f'Gemini segment {i}: missing text or uncertainty flag')
@@ -1186,38 +1182,29 @@ def validate_gemini_youtube_transcript(raw, start, end):
             b=gemini_timestamp(row.get('end'))-offset
         except (ValueError,OverflowError):
             raise GeminiTranscriptError(f'Gemini segment {i}: invalid timestamp') from None
-        # A modest boundary overrun is not a reason to discard the entire
-        # lesson. Keep intersecting cues with their original text, never
-        # squeeze entirely outside speech into fabricated in-range timings.
-        if b<=a or a < -edge_slack or b > duration+edge_slack:
+        # Validate the interval itself first. A completely outside suffix is
+        # not used for playback or analysis, so its count, internal order and
+        # distance from the last in-range cue cannot invalidate good captions.
+        # We cannot distinguish silence from missing speech using timestamps
+        # alone; report the excluded suffix through existing lesson metadata.
+        if b<=a:
+            raise GeminiTranscriptError(f'Gemini segment {i}: invalid timestamp interval')
+        if a>=duration:
+            excluded_after+=1
+            continue
+        # An intersecting cue can affect playback; retain strict edge bounds.
+        if a < -edge_slack or b > duration+edge_slack:
             raise GeminiTranscriptError(f'Gemini segment {i}: timestamps outside selected {duration:g}s clip')
         if b<=0:
             if segments or excluded_after or excluded_before>=2 or (previous_raw_end is not None and a<previous_raw_end):
                 raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent leading timestamps')
             excluded_before+=1
             latest_excluded_before=b
-            previous_raw_start,previous_raw_end=a,b
-            continue
-        if a>=duration:
-            # Outside-only cues cannot shift any spoken word into the clip.
-            # Permit several short, ordered cues in the bounded suffix instead
-            # of the old arbitrary two-row cutoff. A tiny raw overlap is safe
-            # here because none of this cue's text enters the lesson.
-            if (not segments or excluded_after>=8 or
-                    segments[-1]['end']-start<duration-trailing_gap_slack):
-                raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent trailing timestamps')
-            if previous_raw_end is not None:
-                if a<previous_raw_start or b<=previous_raw_end:
-                    raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent trailing timestamps')
-                overlap=previous_raw_end-a
-                if overlap>0 and (overlap>1.0 or overlap>min(previous_raw_end-previous_raw_start,b-a)*0.6):
-                    raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent trailing timestamps')
-            excluded_after+=1
-            previous_raw_start,previous_raw_end=a,b
+            previous_raw_end=b
             continue
         if excluded_after or (not segments and excluded_before and (a>edge_slack or a<latest_excluded_before)):
             raise GeminiTranscriptError(f'Gemini segment {i}: inconsistent edge timestamps')
-        previous_raw_start,previous_raw_end=a,b
+        previous_raw_end=b
         clipped=a<0 or b>duration
         a=max(0.0,a)
         b=min(duration,b)

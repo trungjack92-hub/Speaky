@@ -461,14 +461,32 @@ class PublicAccessTests(unittest.TestCase):
         rows=validate([cue(0,3),cue(139,143),cue(142.5,144)],0,142)
         self.assertEqual(rows[-1]["end"],142)
         self.assertEqual(m.gemini_edge_info(rows),{"caption_edge_clipped":1,"caption_edge_excluded":1})
+        # Segment 36: a valid prefix followed by outside-only cues after a
+        # long gap, with overlaps, repeated endpoints, and out-of-order times.
+        # None of those cues can be allowed back into the learning content.
+        prefix36=[cue(i*3,i*3+2,f"Bicycle number {i} is ready.") for i in range(35)]
+        outside=[cue(142,145,"Outside A."),cue(142,145,"Outside duplicate."),
+                 cue(143,144,"Outside B."),cue(142,143,"Outside C.")]
+        outside += [cue(180+i*3,182+i*3,"Outside later.") for i in range(12)]
+        rows=validate(prefix36+outside,0,142)
+        self.assertEqual(rows, [dict(r,excluded_edge_cues=len(outside)) if i==0 else r
+                               for i,r in enumerate(validate(prefix36,0,142))])
+        self.assertEqual(m.gemini_edge_info(rows)["caption_edge_excluded"],len(outside))
+        # Non-zero selected range with absolute timestamps, not re-based twice.
+        absolute=[cue(100,104,"First."),cue(145,150,"Last."),cue(242,270,"Outside.")]
+        rows=validate(absolute,100,242,"video_absolute_seconds")
+        self.assertEqual([(r["start"],r["end"]) for r in rows],[(100,104),(145,150)])
+        self.assertEqual(m.gemini_edge_info(rows)["caption_edge_excluded"],1)
         # Keep the absolute-timestamp example for the API metadata assertion.
         rows=validate([cue(98,99),cue(101,106),cue(535,546)],100,542,"video_absolute_seconds")
         for invalid in (
             prefix+[cue(438,480)],  # severe drift
             prefix+[cue(444,447),cue(438,441)],  # returns inside after tail
             prefix+[cue(440,438)],  # reversed
-            [cue(0,4),cue(10,14),cue(444,448)],  # disconnected tail
-            prefix+[cue(435,441),cue(443,444),cue(445,446),cue(443,448)], # backwards outside suffix
+            [cue(444,448),cue(445,449)],  # no usable in-range speech
+            [cue(0,4),cue(444,448),cue(10,14)],  # returns inside after suffix
+            prefix+[cue(443,441)],  # invalid interval, even at edge
+            prefix+[cue(438,480),cue(444,448)],  # crossing cue drifts too far
         ):
             with self.assertRaises(m.GeminiTranscriptError):validate(invalid)
         from unittest.mock import patch
