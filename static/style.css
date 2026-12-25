@@ -706,3 +706,13 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-vocab-contrast .youtube-vocab-difference{margin:8px 0 0!important;font-size:14px;line-height:1.55}
 .youtube-vocab-difference strong,.youtube-vocab-word-choices strong{color:#176b82}
 .youtube-vocab-word-choices{margin:4px 0 0!important;font-size:13px;line-height:1.5;color:#485c68}
+
+/* Lesson version metadata: quiet, readable, not an additional learning tab. */
+.lesson-version-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:#536875;line-height:1.45;font-variant-numeric:tabular-nums;margin:6px 0}
+.lesson-version-state{padding:2px 8px;border-radius:12px;background:#f1f3f5;color:#50606b;font-weight:600}
+.lesson-version-state.current{background:#e6f4ee;color:#236b4d}
+.lesson-version-state.update{background:#fff2da;color:#825a13}
+.lesson-version-state.review{background:#fbece7;color:#9b4737}
+.lesson-version-details{flex-basis:100%;max-width:100%;overflow-wrap:anywhere}
+.lesson-version-details summary{cursor:pointer;font-weight:600;color:#246d8a}
+.lesson-version-component{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #e5edf0}

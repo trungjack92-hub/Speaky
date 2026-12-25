@@ -10,3 +10,26 @@
 
 - A valid comparison is committed as soon as it is available, including matching Home snapshots. An incomplete text response no longer invalidates other valid comparisons; status distinguishes partial upgrades. Explicit retries request only missing phrases (at most one additional text request per lesson in each run). Long sources send focused saved caption windows instead of the complete video transcript. No video reanalysis.
 - Administrator Vocabulary tab reads saved progress automatically without AI and its upgrade button uses the same background job as History. If a phrase cannot be matched to saved captions, no explanation is invented.
+
+## V2 — version control
+- Release code `000000002` and data target `000000002` are separate nine-digit
+  strings in `lesson_versions.py`. A future UI-only patch increments RELEASE
+  without invalidating lesson data; a data migration explicitly changes its target
+  and validators. Never blindly stamp a lesson on deployment.
+- Every saved video/podcast has a deterministic nine-character display code
+  derived from its existing ID. It is not a unique database key or authentication
+  token. A local community import has its own stable display code.
+- Old unstamped records display `000000000` (unverified legacy), even if some
+  components already pass. New records receive the target only after successful
+  structural validation. History and lesson detail report live component checks.
+- Admin can certify structurally complete old records without an AI call. V2
+  upgrades missing, grounded vocabulary comparisons only; if other components
+  fail checks, the old data version stays unchanged and the job reports partial
+  or requires review. Gemini caption timestamps are still estimates.
+- Existing captions, translations, saved words, learning history, publication
+  IDs/revisions, audio, comments and CP are not regenerated or deleted.
+  Admin's matching public snapshots receive additive updates in the same
+  transaction; existing imported copies sync when opened in History.
+- Backups retain pre-migration JSON. No database ID change or destructive schema
+  migration. No auto AI jobs on read. The existing explicit comparison and
+  other learning functions remain unchanged. No external service configuration.

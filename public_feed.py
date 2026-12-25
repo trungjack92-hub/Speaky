@@ -31,7 +31,7 @@ def init(conn):
         conn.execute("INSERT OR IGNORE INTO public_feed_migrations VALUES('private-v1')")
 
 
-def build_public_router(catalog_db, personal_db, grounded_vocabulary):
+def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_version_info=None):
     router = APIRouter(prefix="/api/community")
 
     def actor(request, *, member=False, admin=False):
@@ -196,6 +196,9 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary):
                     db.execute("INSERT OR REPLACE INTO community_imports VALUES(?,?,?)",(body.id,revision,key))
         with closing(catalog_db()) as conn, conn:
             conn.execute("UPDATE public_lessons SET opens=opens+1 WHERE id=? AND revision=?",(body.id,revision))
+        if kind=="YouTube" and video_version_info:
+            from lesson_versions import summary
+            data["lesson_version"]=summary(video_version_info(key,data))
         return {"kind":kind,"title":title,"data":{**data,"history_id":key}}
 
     return router

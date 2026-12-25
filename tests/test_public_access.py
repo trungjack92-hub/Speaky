@@ -80,7 +80,9 @@ class PublicAccessTests(unittest.TestCase):
             self.assertEqual(conn.execute('SELECT * FROM public_lessons WHERE id=?',(self.admin_key,)).fetchone(),original_pub)
         with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',return_value=({phrase:comparison},[1,1,2])) as ai:
             self.assertEqual(self.admin.post(path,json={}).status_code,200)
-            state=finish();self.assertEqual(state['job']['upgraded'],1)
+            state=finish();self.assertEqual(state['job']['partial'],1)
+            self.assertEqual(state['lessons'][0]['data_version'],'000000000')
+            self.assertEqual(state['lessons'][0]['status'],'review')
             self.assertFalse(state['lessons'][0]['available'])
             self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
             ai.assert_called_once()
@@ -125,11 +127,68 @@ class PublicAccessTests(unittest.TestCase):
             published=self.alice.post('/api/community/open',json={'id':self.admin_key}).json()['data']
             self.assertEqual(published['analysis']['vocabulary'][0]['thinking'],first)
             self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
-            state=finish();self.assertEqual(state['job']['upgraded'],1);self.assertEqual(state['pending'],0)
+            state=finish();self.assertEqual(state['job']['partial'],1);self.assertEqual(state['pending'],0)
+            self.assertEqual(state['lesson_version']['data_version'],'000000000')
             self.assertEqual(ai.call_args_list[2].args[0],[b]);self.assertEqual(state['vocabulary'][1]['thinking'],second)
             self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).json()['total'],0)
             self.assertEqual(ai.call_count,3)
         self.assertEqual(self.admin.get('/api/history/'+self.admin_key).json()['data']['segments'],data['segments'])
+
+    def test_version_control_legacy_certification_and_public_sync(self):
+        m=self.main
+        import lesson_versions as v
+        data={'youtube_id':'abcdefghijk','clip_start':0,'clip_end':10,
+              'transcript_source':'gemini_audio',
+              'segments':[{'id':'1','start':1,'end':9,'text':'We can build it together.'}],
+              'analysis':{'overview':{'summary':'Teamwork','takeaway':'Cooperate'},
+                          'vocabulary':[],'grammar':[],
+                          'segment_translations':[{'id':'1','translation':'Chúng ta có thể cùng xây dựng.'}]}}
+        with m.db_for('admin') as conn:
+            conn.execute('UPDATE lessons SET data=?,audio=? WHERE id=?',(json.dumps(data),b'audio',self.admin_key))
+        route='/api/history/'+self.admin_key
+        before=self.admin.get(route).json()['data']['lesson_version']
+        self.assertRegex(before['lesson_code'],r'^[A-Z0-9]{9}$')
+        self.assertEqual(before['data_version'],v.LEGACY)
+        self.assertEqual(before['status'],'update')
+        self.assertEqual(self.admin.get('/api/history').json()[0]['lesson_version'],before)
+        with m.db_for('admin') as conn:
+            self.assertEqual(json.loads(conn.execute('SELECT data FROM lessons WHERE id=?',(self.admin_key,)).fetchone()[0]),data)
+        self.assertEqual(self.admin.post('/api/community/publish',json={'id':self.admin_key}).status_code,200)
+        imported=self.alice.post('/api/community/open',json={'id':self.admin_key}).json()['data']['history_id']
+        before_import=self.alice.get('/api/history/'+imported).json()['data']['lesson_version']
+        path='/api/admin/lesson-upgrade'
+        with patch.object(m,'request_youtube_thinking') as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            for _ in range(200):
+                result=self.admin.get(path).json()
+                if result['job']['status']=='complete':break
+                time.sleep(.01)
+            self.assertEqual(result['job']['upgraded'],1)
+            ai.assert_not_called()
+        after=self.admin.get(route).json()['data']['lesson_version']
+        self.assertEqual(after['lesson_code'],before['lesson_code'])
+        self.assertEqual(after['data_version'],v.DATA_TARGET)
+        self.assertEqual(after['status'],'current')
+        self.assertEqual(after['release_code'],v.RELEASE)
+        self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
+        imported_data=self.alice.get('/api/history/'+imported).json()['data']
+        self.assertEqual(imported_data['lesson_version']['lesson_code'],before_import['lesson_code'])
+        self.assertEqual(imported_data['lesson_version']['data_version'],v.DATA_TARGET)
+        self.assertEqual(imported_data['segments'],data['segments'])
+        with m.db_for('admin') as conn:
+            raw,audio=conn.execute('SELECT data,audio FROM lessons WHERE id=?',(self.admin_key,)).fetchone()
+            stored=json.loads(raw);self.assertEqual(stored.pop(v.STAMP),v.DATA_TARGET)
+            self.assertEqual(stored,data);self.assertEqual(audio,b'audio')
+        # New lessons receive current metadata only when all checks pass.
+        with patch.object(m,'db',lambda:m.db_for('admin')):
+            fresh=dict(data)
+            key=m.store_lesson('YouTube','New lesson',fresh)
+            self.assertEqual(fresh['lesson_version']['data_version'],v.DATA_TARGET)
+            self.assertEqual(fresh['lesson_version']['lesson_code'],v.lesson_code(key))
+            invalid={**data,'transcript_source':'legacy'}
+            m.store_lesson('YouTube','Older captions',invalid)
+            self.assertEqual(invalid['lesson_version']['data_version'],v.LEGACY)
+            self.assertEqual(invalid['lesson_version']['status'],'review')
 
     def test_thinking_request_uses_focused_saved_context(self):
         from types import SimpleNamespace

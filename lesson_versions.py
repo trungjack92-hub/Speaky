@@ -1,0 +1,100 @@
+"""Server-owned release manifest. Display codes never replace database IDs.
+
+Every release gets a nine-digit code. A data-affecting release updates the
+required component manifest; a UI-only release can advance RELEASE without
+raising DATA_TARGET. Never infer new data generation from a UI deployment.
+"""
+import hashlib
+import math
+import re
+
+RELEASE = '000000002'
+DATA_TARGET = '000000002'
+LEGACY = '000000000'
+BASELINE = '000000001'
+STAMP = '_speaky_verified_data_version'
+ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+
+
+def lesson_code(key):
+    # 9-character deterministic display reference; not a security token or key.
+    number = int.from_bytes(hashlib.sha256(str(key).encode()).digest(), 'big') % (36 ** 9)
+    digits = []
+    for _ in range(9):
+        number, rem = divmod(number, 36)
+        digits.append(ALPHABET[rem])
+    return ''.join(reversed(digits))
+
+
+def stored_version(data):
+    value=data.get(STAMP) if isinstance(data,dict) else None
+    return value if isinstance(value,str) and re.fullmatch(r'[0-9]{9}',value) and LEGACY<=value<=DATA_TARGET else LEGACY
+
+
+def _finite(value):
+    try: return type(value) in (int,float) and math.isfinite(value)
+    except OverflowError: return False
+
+
+def _text(value):
+    return isinstance(value,str) and bool(value.strip())
+
+
+def inspect_video(key,data,grounded,complete):
+    """Report structural readiness, not semantic transcript accuracy.
+
+    Current upgrade can fill source-grounded comparisons only. Other missing
+    fields or legacy caption provenance are review items, never silently stamped.
+    """
+    data=data if isinstance(data,dict) else {}
+    a=data.get('analysis') if isinstance(data.get('analysis'),dict) else {}
+    cues=data.get('segments') if isinstance(data.get('segments'),list) else []
+    words=a.get('vocabulary')
+    start,end=data.get('clip_start'),data.get('clip_end')
+    timed=bool(cues and _finite(start) and _finite(end) and 0<=start<end)
+    last=start if timed else 0
+    ids=set()
+    if timed:
+        for cue in cues:
+            if not isinstance(cue,dict):timed=False;break
+            left,right=cue.get('start'),cue.get('end')
+            ident=cue.get('id')
+            if not (_finite(left) and _finite(right) and start<=left<right<=end and left>=last-0.001 and _text(cue.get('text')) and isinstance(ident,(str,int)) and str(ident) not in ids):
+                timed=False;break
+            last=right;ids.add(str(ident))
+    translations=a.get('segment_translations')
+    translated={str(x.get('id')) for x in translations if isinstance(x,dict) and _text(x.get('translation'))} if isinstance(translations,list) else set()
+    captions_ready=timed and data.get('transcript_source')=='gemini_audio' and ids==translated and len(translations)==len(ids)
+    overview=a.get('overview') if isinstance(a.get('overview'),dict) else {}
+    overview_ready=_text(overview.get('summary')) and _text(overview.get('takeaway'))
+    grammar=a.get('grammar');grammar_ready=isinstance(grammar,list) and all(isinstance(x,dict) for x in grammar)
+    vocab_valid=isinstance(words,list) and all(isinstance(w,dict) and _text(w.get('phrase')) for w in words)
+    known={w['phrase'] for w in grounded(words,cues,limit=None)} if vocab_valid and cues else set()
+    missing=[w['phrase'] for w in words if w['phrase'] in known and not complete(w.get('thinking'),w['phrase'])] if vocab_valid else []
+    blocked=[w['phrase'] for w in words if w['phrase'] not in known] if vocab_valid else []
+    vocab_ready=vocab_valid and bool(cues) and not missing and not blocked
+    components={}
+    def component(name,ready,target=BASELINE,reason='',status=None):
+        components[name]={'version':target if ready else LEGACY,'target':target,'status':status or ('ready' if ready else 'review'),'reason':reason if not ready else ''}
+    component('overview',overview_ready,reason='missing_overview')
+    component('captions',captions_ready,reason='captions_need_review')
+    component('listening_lab',timed,RELEASE,reason='missing_valid_timing',status='runtime' if timed else 'review')
+    component('vocabulary',vocab_ready,DATA_TARGET,reason='ungrounded_vocabulary' if blocked else 'missing_comparisons' if missing else 'missing_vocabulary',status='update' if missing and not blocked else None)
+    component('grammar',grammar_ready,reason='missing_grammar')
+    component('discussion',True,RELEASE,status='runtime')
+    ready=all(x['status'] in ('ready','runtime') for x in components.values())
+    version=stored_version(data)
+    return {'lesson_code':lesson_code(key),'data_version':version,'release_code':RELEASE,'target_version':DATA_TARGET,
+            'components':components,'ready':ready,'pending':len(set(missing)),'blocked':len(set(blocked)),
+            'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing else 'review'}
+
+
+def stamp_if_ready(data,info):
+    if info['ready'] and stored_version(data)!=DATA_TARGET:
+        data[STAMP]=DATA_TARGET
+        return True
+    return False
+
+
+def summary(info):
+    return {k:info[k] for k in ('lesson_code','data_version','release_code','target_version','status','components')}

@@ -5,6 +5,7 @@ import omny_media
 import video_titles
 import unified_video
 import smart_lesson_upgrade as smart_upgrade
+import lesson_versions
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -527,10 +528,18 @@ def everyday(request: Request, req: EverydayRequest):
     except Exception:
         raise HTTPException(502,'Could not generate lesson. Please try again.') from None
 
+def video_version_info(key,data):
+    return lesson_versions.inspect_video(key,data,youtube_vocabulary_chunks,youtube_thinking_complete)
+
+
 def store_lesson(kind, title, data, audio=None):
     key = uuid.uuid4().hex
+    if kind=='YouTube':
+        lesson_versions.stamp_if_ready(data,video_version_info(key,data))
     with db() as conn:
         conn.execute('INSERT INTO lessons VALUES (?,?,?,?,?,?)', (key,kind,title,time.time(),json.dumps(data,ensure_ascii=False),audio))
+    if kind=='YouTube':
+        data['lesson_version']=lesson_versions.summary(video_version_info(key,data))
     return key
 
 @app.get('/api/history')
@@ -542,7 +551,9 @@ def history():
     for key,kind,title,created,raw in rows:
         try: data=json.loads(raw)
         except (ValueError,TypeError): data={}
-        result.append(dict(id=key,kind=kind,title=title,created=created,topics=suggested_topics(title,data)))
+        item=dict(id=key,kind=kind,title=title,created=created,topics=suggested_topics(title,data))
+        if kind=='YouTube':item['lesson_version']=lesson_versions.summary(video_version_info(key,data))
+        result.append(item)
     return result
 
 @app.post('/api/history/{key}/restore-video-title')
@@ -656,6 +667,8 @@ def get_lesson(key: str):
         except (sqlite3.Error, ValueError, TypeError, KeyError):
             # A failed optional migration must not block normal lesson playback.
             pass
+    if r[0]=='YouTube':
+        data={**data,'lesson_version':lesson_versions.summary(video_version_info(key,data))}
     return {'kind':r[0],'title':r[1],'data':{**data,'history_id':key}}
 
 class VideoMapBranch(BaseModel):
@@ -1860,6 +1873,7 @@ def youtube_lesson(req: YouTubeRequest):
     if spec:
         existing=unified_video.cached(db,req,spec)
         if existing is not None:
+            if existing.get('history_id'): existing['lesson_version']=lesson_versions.summary(video_version_info(existing['history_id'],existing))
             return existing
     canonical=omny_url or 'https://www.youtube.com/watch?v='+vid
     language='Vietnamese' if req.lang=='vi' else 'English'
@@ -1962,7 +1976,9 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
             payload['lesson_topic']=a.get('title')
             a['title']=title
         if spec:
-            return unified_video.save(db,req,spec,payload)
+            result=unified_video.save(db,req,spec,payload,lambda key,data:lesson_versions.stamp_if_ready(data,video_version_info(key,data)))
+            if result.get('history_id'): result['lesson_version']=lesson_versions.summary(video_version_info(result['history_id'],result))
+            return result
         payload['history_id']=store_lesson('YouTube',title,payload,clip_audio)
         return payload
     except HTTPException: raise
@@ -2123,18 +2139,18 @@ _upgrade_jobs = smart_upgrade.UpgradeJobs()
 
 
 def _upgrade_plan(conn, key, data):
-    words, cues = smart_upgrade.parts(data)
-    eligible=bool(youtube_vocabulary_chunks(words,cues)) if words and cues else False
-    pending = missing_youtube_thinking(words, cues, limit=None) if eligible else []
+    info=video_version_info(key,data)
+    pending=info['pending']
+    certify=info['ready'] and info['data_version']!=lesson_versions.DATA_TARGET
     sync = False
     if PUBLIC_ACCESS:
         row = conn.execute("SELECT data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchone()
         if row:
             target = json.loads(row[0])
             sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_complete,apply_youtube_thinking))
-    return {'id':key,'version':(0 if pending or sync else smart_upgrade.VERSION) if eligible else None,
-            'pending':len(pending),'publication_sync':sync,'eligible':eligible or sync,
-            'available':bool(pending or sync)}
+            sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
+    return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,
+            'available':bool(pending or sync or certify)}
 
 
 def _upgrade_catalog():
@@ -2195,7 +2211,7 @@ def _upgrade_one(key, lang):
                     if more:
                         extra=_save_upgrade_updates(key,cues,more)
                         outcome={'changed':outcome['changed'] or extra['changed'],
-                                 'updated':outcome['updated']+extra['updated'],'remaining':extra['remaining']}
+                                 'updated':outcome['updated']+extra['updated'],'remaining':extra['remaining'],'review_required':extra['review_required']}
                 except Exception:
                     pass
             return outcome
@@ -2214,7 +2230,8 @@ def _save_upgrade_updates(key,cues,updates):
         if latest_cues!=cues:
             raise HTTPException(409,'Captions changed during upgrade; retry.')
         changed=apply_youtube_thinking(latest_words,updates)
-        if changed:
+        certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest))
+        if changed or certified:
             smart_upgrade.backup(conn,'lesson',key,row[0])
             conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
         public_changed=0
@@ -2222,15 +2239,17 @@ def _save_upgrade_updates(key,cues,updates):
             for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
                 public=json.loads(raw)
                 count=smart_upgrade.propagate(latest,public,youtube_thinking_complete,apply_youtube_thinking)
-                if count:
+                public_certified=(video_version_info(key,latest)['ready'] and latest_cues==smart_upgrade.parts(public)[1] and lesson_versions.stored_version(latest)==lesson_versions.DATA_TARGET and
+                    lesson_versions.stamp_if_ready(public,video_version_info(pub_id,public)))
+                if count or public_certified:
                     encoded=json.dumps(public,ensure_ascii=False)
                     if len(encoded.encode())>8*1024*1024: raise HTTPException(413,'Updated publication too large; original retained.')
                     # Stable revision for additive migration: existing imports retain their IDs.
                     smart_upgrade.backup(conn,'publication',pub_id,raw)
                     conn.execute('UPDATE public_lessons SET data=? WHERE id=?',(encoded,pub_id))
-                    public_changed+=count
+                    public_changed+=count or int(public_certified)
         remaining=len(missing_youtube_thinking(latest_words,latest_cues,limit=None))
-        return {'changed':bool(changed or public_changed),'updated':changed,'remaining':remaining}
+        return {'changed':bool(changed or certified or public_changed),'updated':changed,'remaining':remaining,'review_required':not video_version_info(key,latest)['ready']}
 
 
 def sync_imported_upgrade(key,data):
@@ -2247,10 +2266,14 @@ def sync_imported_upgrade(key,data):
         conn.execute('BEGIN IMMEDIATE')
         row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
         if not row: return data
-        latest=json.loads(row[0]);changed=0
+        latest=json.loads(row[0]);changed=0;certified=False
         for source in sources:
-            if source: changed+=smart_upgrade.propagate(json.loads(source[0]),latest,youtube_thinking_complete,apply_youtube_thinking)
-        if changed:
+            if source:
+                public=json.loads(source[0])
+                changed+=smart_upgrade.propagate(public,latest,youtube_thinking_complete,apply_youtube_thinking)
+                if lesson_versions.stored_version(public)==lesson_versions.DATA_TARGET and video_version_info(key,public)['ready'] and smart_upgrade.parts(public)[1]==smart_upgrade.parts(latest)[1]:
+                    certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest)) or certified
+        if changed or certified:
             smart_upgrade.backup(conn,'import',key,row[0])
             conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
         return latest
@@ -2268,7 +2291,7 @@ def _require_upgrade_admin(request):
 @app.get('/api/admin/lesson-upgrade')
 def lesson_upgrade_status(request: Request):
     _require_upgrade_admin(request)
-    return {'version':smart_upgrade.VERSION,'migration':smart_upgrade.MIGRATION,'lessons':_upgrade_catalog(),'job':_upgrade_jobs.snapshot()}
+    return {'version':smart_upgrade.VERSION,'release_code':lesson_versions.RELEASE,'target_version':lesson_versions.DATA_TARGET,'migration':smart_upgrade.MIGRATION,'lessons':_upgrade_catalog(),'job':_upgrade_jobs.snapshot()}
 
 
 @app.post('/api/admin/lesson-upgrade')
@@ -2291,7 +2314,7 @@ def lesson_upgrade_detail(key: str,request: Request):
     words,cues=smart_upgrade.parts(lesson['data'])
     pending=missing_youtube_thinking(words,cues,limit=None) if words and cues else []
     blocked={w['phrase'] for w in words if isinstance(w,dict) and isinstance(w.get('phrase'),str) and not youtube_thinking_complete(w.get('thinking'),w['phrase'])}-set(pending)
-    return {'vocabulary':words,'pending':len(pending),'blocked':len(blocked),'job':_upgrade_jobs.snapshot()}
+    return {'vocabulary':words,'pending':len(pending),'blocked':len(blocked),'lesson_version':lesson_versions.summary(video_version_info(key,lesson['data'])),'job':_upgrade_jobs.snapshot()}
 
 
 @app.post('/api/admin/lesson-upgrade/stop')
@@ -2899,7 +2922,7 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
 app.include_router(chat_router)
 if PUBLIC_ACCESS:
     from public_feed import build_public_router
-    app.include_router(build_public_router(lambda: db_for("admin"), db_for, youtube_vocabulary_chunks))
+    app.include_router(build_public_router(lambda: db_for("admin"), db_for, youtube_vocabulary_chunks, video_version_info))
     from lesson_discussion import build_router as discussion_router
     app.include_router(discussion_router(lambda: db_for("admin"), db_for))
 else:

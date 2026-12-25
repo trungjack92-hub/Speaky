@@ -9,7 +9,7 @@ import uuid
 from copy import deepcopy
 from fastapi import HTTPException
 
-VERSION = 1
+VERSION = 2
 MIGRATION = 'vocabulary-thinking-v1'
 
 
@@ -70,10 +70,10 @@ class UpgradeJobs:
                     try:
                         outcome = context.run(worker, key)
                         with self.lock:
-                            if isinstance(outcome,dict) and outcome['remaining']:
+                            if isinstance(outcome,dict) and (outcome['remaining'] or outcome.get('review_required')):
                                 job['partial'] += 1
                                 if len(job['errors']) < 100:
-                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending."})
+                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending." + (" Other components need review; version retained." if outcome.get('review_required') else "")})
                             else:
                                 changed=outcome.get('changed') if isinstance(outcome,dict) else outcome
                                 job['upgraded' if changed else 'skipped'] += 1

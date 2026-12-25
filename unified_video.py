@@ -148,7 +148,7 @@ def cached(db, req, spec):
         return value
 
 
-def save(db, req, spec, payload):
+def save(db, req, spec, payload, prepare=None):
     with closing(db()) as conn, conn:
         conn.execute('BEGIN IMMEDIATE')
         _init(conn)
@@ -161,6 +161,7 @@ def save(db, req, spec, payload):
             return {'batch_pending': True}
         complete = merge_parts(first,payload,spec)
         complete['history_id'] = req.batch_id
+        if prepare: prepare(req.batch_id,complete)
         conn.execute('INSERT INTO lessons VALUES (?,?,?,?,?,?)',
                      (req.batch_id,'YouTube',complete['title'],time.time(),json.dumps(complete,ensure_ascii=False),None))
         conn.execute('DELETE FROM unified_video_drafts WHERE id=?',(req.batch_id,))
