@@ -75,7 +75,49 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(m.quota_kind(route),"ai")
         self.assertEqual(self.admin.get("/api/history/"+self.admin_key).json()["data"]["analysis"]["expression_coaching"],checked)
 
-    def test_native_caption_alignment_and_fallback(self):
+    def test_gemini_only_and_hidden_speaker_labels(self):
+        m=self.main
+        raw=[{"id":"1","start":2,"end":5,"text":"[SPEAKER_00] We need a plan"},
+             {"id":"2","start":5.1,"end":7,"text":"[SPEAKER_00] before the meeting."},
+             {"id":"3","start":8,"end":10,"text":"[SPEAKER_01] Then we can start."}]
+        audio=[{"id":"1","start":1,"end":6,"text":"We need a plan before the meeting."},
+               {"id":"2","start":7,"end":9,"text":"Then we can start."}]
+        grouped=m.merge_subtitle_sentences(raw)
+        self.assertEqual([x["text"] for x in grouped],["We need a plan before the meeting.","Then we can start."])
+        self.assertEqual([x["speaker"] for x in grouped],["00","01"])
+        self.assertEqual(m.listening_caption_text("[SPEAKER_00] Hello [SPEAKER_01] there"),"Hello there")
+        with patch.dict(os.environ,{"SUPADATA_API_KEY":"unused","GEMINI_API_KEY":"test"}), \
+             patch.object(m,"load_gemini_youtube_captions",return_value=(audio,False,"test")) as gemini:
+            selected,info=m.select_youtube_transcript("abcdefghijk",0,12)
+            gemini.assert_called_once_with("abcdefghijk",0,12)
+            self.assertEqual(selected,audio)
+            self.assertEqual(info["transcript_source"],"gemini_audio")
+            self.assertTrue(info["transcript_timing_estimated"])
+            gemini.side_effect=ValueError("unavailable")
+            with self.assertRaises(m.HTTPException) as err:
+                m.select_youtube_transcript("abcdefghijk",0,12)
+            self.assertEqual(err.exception.status_code,502)
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"test"}), \
+             patch.object(m,"omny_gemini_segments",return_value=audio) as gemini, \
+             patch.object(m,"OpenAI") as openai:
+            selected,info=m.select_omny_transcript(b"synthetic",0,12)
+            self.assertEqual(selected,audio)
+            self.assertEqual(info["transcript_source"],"gemini_audio")
+            gemini.assert_called_once()
+            gemini.side_effect=ValueError("unavailable")
+            with self.assertRaises(m.HTTPException) as err:
+                m.select_omny_transcript(b"other synthetic audio",0,12)
+            self.assertEqual(err.exception.status_code,502)
+            openai.assert_not_called()
+        with patch.dict(os.environ,{"GEMINI_API_KEY":"","SUPADATA_API_KEY":"unused"}):
+            for f,args in ((m.select_youtube_transcript,("abcdefghijk",0,12)),(m.select_omny_transcript,(b"test",0,12))):
+                with self.assertRaises(m.HTTPException) as err:
+                    f(*args)
+                self.assertEqual(err.exception.status_code,503)
+        self.assertFalse(hasattr(m,"load_youtube_captions"))
+        self.assertEqual(self.admin.post("/api/youtube/timeline?prefer_player=true",json={"url":"https://www.youtube.com/watch?v=abcdefghijk"}).json()["timeline_source"],"youtube_player")
+
+    def test_caption_grouping_preserves_source_words(self):
         m=self.main
         def cue(i,a,b,text,**kwargs):
             return dict(id=str(i),start=a,end=b,text=text,speaker='',**kwargs)
@@ -88,27 +130,15 @@ class PublicAccessTests(unittest.TestCase):
             cue(6,24,44,'the final results'),
             cue(7,44,48,'and discuss them.'),
         ]
-        with patch.dict(os.environ,{'SUPADATA_API_KEY':'test','GEMINI_API_KEY':'test'}), \
-             patch.object(m,'load_youtube_captions',return_value=(raw,False)), \
-             patch.object(m,'load_gemini_youtube_captions') as gemini:
-            selected,info=m.select_youtube_transcript('abcdefghijk',10,46)
-            gemini.assert_not_called()
-            self.assertEqual(info['transcript_source'],'supadata_native')
-            self.assertEqual((selected[0]['start'],selected[-1]['end']),(10,46))
-            self.assertTrue(selected[0]['edge_partial'] and selected[-1]['edge_partial'])
-            self.assertEqual(raw[0]['start'],8)
-            rows=m.merge_subtitle_sentences(selected)
-            self.assertEqual(' '.join(x['text'] for x in rows),' '.join(x['text'] for x in raw))
-            self.assertEqual(rows[1]['text'],'We need to check the new equipment.')
-            self.assertEqual([(x['start'],x['end']) for x in rows[1]['source_cues']],[(11,13),(13.5,15)])
-            self.assertEqual(len(rows),6,'no merging across long gap, long caption, or clip edge')
-        with patch.dict(os.environ,{'SUPADATA_API_KEY':'test','GEMINI_API_KEY':'test'}), \
-             patch.object(m,'load_youtube_captions',side_effect=ValueError('not available')), \
-             patch.object(m,'load_gemini_youtube_captions',return_value=(raw,False,'test')) as gemini:
-            _,info=m.select_youtube_transcript('abcdefghijk',10,46)
-            gemini.assert_called_once_with('abcdefghijk',10,46)
-            self.assertTrue(info['transcript_timing_estimated'])
-            self.assertEqual(info['transcript_fallback_reason'],'supadata_unavailable')
+        selected=m.select_native_caption_range(raw,10,46)
+        self.assertEqual((selected[0]['start'],selected[-1]['end']),(10,46))
+        self.assertTrue(selected[0]['edge_partial'] and selected[-1]['edge_partial'])
+        self.assertEqual(raw[0]['start'],8)
+        rows=m.merge_subtitle_sentences(selected)
+        self.assertEqual(' '.join(x['text'] for x in rows),' '.join(x['text'] for x in raw))
+        self.assertEqual(rows[1]['text'],'We need to check the new equipment.')
+        self.assertEqual([(x['start'],x['end']) for x in rows[1]['source_cues']],[(11,13),(13.5,15)])
+        self.assertEqual(len(rows),6,'no merging across long gap, long caption, or clip edge')
         # No merge across explicit changes of speaker or overlapping native cues.
         grouped=m.merge_subtitle_sentences([cue(1,1,3,'First'),cue(2,2,4,'Second'),cue(3,4,5,'Third',speaker_change=True)])
         self.assertEqual(len(grouped),3)

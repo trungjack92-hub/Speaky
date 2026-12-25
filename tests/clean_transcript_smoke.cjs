@@ -22,7 +22,7 @@ vm.createContext(context);
 const src=fs.readFileSync('static/script.js','utf8');
 const get=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 vm.runInContext(get('function lessonTimestamp(', 'function youtubeVocabularyCue(')+get('function transcriptReadableText(', '\nasync function showNews('),context);
-const cues=[{id:1,start:86.25,end:89.5,text:'We can learn together.'},
+const cues=[{id:1,start:86.25,end:89.5,speaker:'00',text:'[SPEAKER_00] We can learn together.'},
  {id:2,start:90,end:95.75,text:'Keep moving forward.',source_cues:[{start:90,end:91.5,text:'Keep moving'},{start:92,end:95.75,text:'forward.'}]},
  {id:3,start:100.5,end:160.25,text:'We should focus on a practical plan. '+('This is an example of a complete sentence in a long caption. '.repeat(4))},
  {id:4,start:170,end:170,text:'Invalid zero-length range.'}];
@@ -34,6 +34,8 @@ context.youtubeTranscript(panel,data,(node,text)=>{node.textContent=text});
 (async()=>{
  await Promise.resolve();await Promise.resolve();
  const list=find(panel,'clean-transcript'),rows=rowsOf(panel);
+ assert.equal(find(rows[0],'youtube-readable-text').textContent,'We can learn together.');
+ assert.equal(find(rows[0],'speaker'),undefined,'speaker badge is internal only');
  assert.equal(rows.length,4,'one row per actual saved cue, no fake sentence timings');
  assert.equal(find(rows[0],'clean-transcript-time').textContent,'1:26');
  assert.equal(find(rows[1],'translation').textContent,'Hãy tiếp tục tiến về phía trước.');
@@ -66,5 +68,22 @@ context.youtubeTranscript(panel,data,(node,text)=>{node.textContent=text});
  click(fields.children[2]);assert.deepEqual(calls.at(-1),['play',90,95,true]);
  frame.events['spokey-player-error']();assert.equal(repeat.disabled,true);
  list.isConnected=false;watcher(90);assert.equal(watcher,null,'detached transcript releases playhead watcher');
+ // Exercise the real iframe controller with a deterministic clock/player.
+ let tick,clock=0,pos=0,state=1;const ops=[];
+ const YT={PlayerState:{PLAYING:1,ENDED:0},Player:function(frame,opts){
+  this.seekTo=(n)=>{ops.push(['seek',n]);pos=n};
+  this.playVideo=()=>{ops.push(['play']);state=1};
+  this.pauseVideo=()=>{ops.push(['pause']);state=2};
+  this.getCurrentTime=()=>pos;this.getPlayerState=()=>state;
+  this.destroy=()=>{};this.loadVideoById=()=>ops.push(['reload']);
+  Promise.resolve().then(opts.events.onReady);
+ }};
+ const playerContext={youtubeControllers:new WeakMap(),loadYouTubeAPI:()=>Promise.resolve(YT),setTimeout:()=>1,clearTimeout(){},setInterval:fn=>{tick=fn;return 1},clearInterval(){},performance:{now:()=>clock}};
+ vm.createContext(playerContext);vm.runInContext(get('function youtubeController(', 'function lessonTimestamp('),playerContext);
+ const c=await playerContext.youtubeController({isConnected:true,tagName:'IFRAME',dataset:{videoId:'abcdefghijk'}});
+ c.play(12.24,16.519,false);assert.deepEqual(ops,[['seek',12.24],['play']]);
+ pos=16.53;tick();assert.deepEqual(ops.at(-1),['pause'],'stop at fractional end');
+ c.play(18.222,21.649,true);pos=19;tick();pos=21.66;clock=600;tick();
+ assert.deepEqual(ops.at(-1),['seek',18.222],'repeat seeks without reloading the clip');
  console.log('Clean Transcript smoke: layout, translations, seek, exact stored boundaries, auto-repeat (including 59.75s caption), manual loop and tab cleanup OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

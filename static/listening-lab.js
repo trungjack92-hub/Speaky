@@ -12,6 +12,7 @@ function stripNonSpeech(value){
   .replace(/&(?:#0*91|#x0*5b|lbrack|lsqb);/gi,'[').replace(/&(?:#0*93|#x0*5d|rbrack|rsqb);/gi,']')
   .replace(/&(?:#0*40|#x0*28|lpar);/gi,'(').replace(/&(?:#0*41|#x0*29|rpar);/gi,')')
   .replace(/<\/?(?:i|b|u|c|font)(?:\s+[^>]*?)?>/gi,' ')
+  .replace(/(?:\[|\(|【)\s*SPEAKER[ _-]*\d+\s*(?:\]|\)|】)|^\s*SPEAKER[ _-]*\d+\s*:\s*/gim,' ')
   .replace(markerPattern,' ').replace(/[♪♫♬♩]+/g,' ')
   .replace(/(?:&gt;){2,}|>{2,}/gi,' ')
   .split(/\r?\n/).filter(line=>!standaloneMarker.test(line)).join(' ')

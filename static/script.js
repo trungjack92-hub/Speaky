@@ -450,10 +450,10 @@ function showYouTube(restored = null) {
      }
      await new Promise(resolve=>setTimeout(resolve,250));
     }
-   }catch{/* The caption timeline is a secondary duration source. */}
+   }catch{/* No transcript provider is used to estimate the video duration. */}
    finally{if(metadataFrame&&media.firstElementChild===metadataFrame)media.replaceChildren()}
    if(!panel.isConnected||input.value.trim()!==url)return;
-   if(!data)data=await post('/api/youtube/timeline',{url});
+   if(!data)throw Error(lang==='vi'?'Không đọc được thời lượng từ trình phát YouTube. Hãy tải lại hoặc thử link khác.':'Could not read the YouTube player duration. Reload or try another link.');
    }
    if (!panel.isConnected || input.value.trim() !== url) return;
    if (!Number.isInteger(data.end) || data.end < 1) throw Error('Nguồn phát chưa có thời lượng hợp lệ.');
@@ -633,7 +633,7 @@ function youtubeController(frame) {
     videoId: frame.dataset.videoId,
     startSeconds: selection.start,
     // Repeat uses the live playhead so rewinding does not reload the video.
-    ...(selection.repeat ? {} : { endSeconds: selection.end }),
+    ...(selection.repeat || selection.liveBoundary ? {} : { endSeconds: selection.end }),
    });
   }
   player = new YT.Player(frame, {
@@ -666,9 +666,11 @@ function youtubeController(frame) {
        else playSelection();
       },
       play(start, end, repeat, strict = false) {
-       selection = { start, end, repeat, strict };
+       selection = { start, end, repeat, strict, liveBoundary:true };
        nextRewind = performance.now() + 500;
-       playSelection();
+       // Seek the loaded video instead of reloading the whole clip for each cue.
+       player.seekTo(start, true);
+       player.playVideo();
       },
       stopRepeat() { if (selection) selection.repeat = false; },
      });
@@ -683,7 +685,7 @@ function youtubeController(frame) {
       if (selection?.repeat && position >= selection.start && position < selection.end) {
        nextRewind = 0;
       }
-      if (selection?.strict && player.getPlayerState() === YT.PlayerState.PLAYING &&
+      if ((selection?.strict || selection?.liveBoundary) && player.getPlayerState() === YT.PlayerState.PLAYING &&
           Number.isFinite(position) && position < selection.start - .2 && performance.now() >= nextRewind) {
        nextRewind = performance.now() + 500;
        player.seekTo(selection.start, true);
@@ -1181,7 +1183,7 @@ function youtubeExpressionCoach(host,data){
     const original=el('article',null,'answer-coach-answer');
     const head=el('div',null,'answer-coach-section-head');
     head.append(el('h3',p.title));const play=playButton(p.range);if(play)head.append(play);
-    original.append(head,el('small',t('Lời gốc','Original wording'),'answer-coach-timing'),el('p',p.quote,'answer-coach-quote'));
+    original.append(head,el('small',t('Lời gốc','Original wording'),'answer-coach-timing'),el('p',transcriptReadableText(p.quote,vi),'answer-coach-quote'));
     area.append(original);
     const detail=el('section',null,'answer-coach-detail');
     detail.append(el('h3',t('Cách phát triển và liên kết ý','How the ideas develop')));
@@ -1191,7 +1193,7 @@ function youtubeExpressionCoach(host,data){
     for(const step of p.steps){
      const li=el('li',null,'answer-coach-step'),head=el('div',null,'answer-coach-section-head');
      head.append(el('h4',step.role));const listen=playButton(step.range);if(listen)head.append(listen);
-     li.append(head,el('blockquote',step.quote,'answer-coach-step-quote'),el('p',step.explanation,'answer-coach-explanation'));
+     li.append(head,el('blockquote',transcriptReadableText(step.quote,vi),'answer-coach-step-quote'),el('p',step.explanation,'answer-coach-explanation'));
      if(Array.isArray(step.phrases)&&step.phrases.length){
       const list=el('div',null,'expression-phrases');
       for(const phrase of step.phrases){
@@ -1482,7 +1484,7 @@ function youtubeMindmap(section, data) {
 // Render saved captions without fabricating new sentence timestamps.
 // Long captions can have visual line breaks, but remain one playback range.
 function transcriptReadableText(value, vi=false) {
- const original = String(value ?? '');
+ const original = String(value ?? '').replace(/(?:\[|\(|【)\s*SPEAKER[ _-]*\d+\s*(?:\]|\)|】)|^\s*SPEAKER[ _-]*\d+\s*:\s*/gim,' ').trim();
  let clean = original.replace(/[ \t]*[♪♫♬♩]+(?:[ \t]*[♪♫♬♩]+)*[ \t]*/g, original.length > 180 ? '\n' : ' ').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g,'\n').trim();
  if (!clean && original.trim()) return vi ? '[Âm nhạc]' : '[Music]';
  if (clean.length > 180) {
@@ -1575,7 +1577,6 @@ function youtubeTranscript(panel, data, highlight) {
   const time = valid ? (seconds >= 3600 ? lessonTimestamp(seconds).replace(/^0(?=\d:)/, '') : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')) : '—';
   const stamp = el('span', time, 'clean-transcript-time');
   const body = el('div', null, 'clean-transcript-body');
-  if (cue.speaker) body.append(el('span', 'Speaker ' + cue.speaker, 'speaker'));
   const text = el('p', null, 'youtube-readable-text');
   const sourceCues = Array.isArray(cue.source_cues) ? cue.source_cues.filter(a=>
    a && typeof a.text==='string' && Number.isFinite(a.start) && Number.isFinite(a.end) &&
@@ -1640,8 +1641,9 @@ function youtubeTranscript(panel, data, highlight) {
   if (!list.isConnected) return;
   controller = connected;
   controller.watch(sync);
-  notice.textContent = data.transcript_source==='mixed'
-   ? (vi?'Bài cũ dùng nhiều nguồn phụ đề. Tạo lại bài để cải thiện đồng bộ.':'Older lesson uses mixed caption sources. Recreate it to improve synchronisation.')
+  const legacySource=['supadata_native','mixed','openai_transcribe'].includes(data.transcript_source);
+  notice.textContent = legacySource
+   ? (vi?'Bài cũ dùng nguồn phụ đề khác. Tạo lại bài để dùng Gemini.':'Older lesson uses another caption source. Recreate the lesson to use Gemini.')
    : data.transcript_timing_estimated || data.transcript_source==='gemini_audio'
     ? (vi?'Mốc thời gian do AI ước lượng, có thể lệch so với lời nói.':'AI-estimated timestamps may differ from actual speech.')
     : '';

@@ -20,7 +20,7 @@ const ctx={URL,lang:'en',window:{SpeakyListeningLab:{dispose(){}}},$:id=>id==='w
  document:{createTextNode:text=>new E('#text',text)},localAPI:async(path)=>{calls.push(path);return research}};
 ctx.answerInfographicControl=()=>new E('button','Infographic');
 ctx.speakyFetch=async path=>{calls.push(path);return {ok:true,json:async()=>({expression_coaching:[{title:'Plan clearly',quote:'We need a roadmap.',transfer:'Lead with an aim.',steps:[{role:'Aim',quote:'We need a roadmap.',explanation:'Show the goal.',phrases:[{phrase:'roadmap',effect:'Clear direction',example:'Make a roadmap for the project.'}],imagery:'A map represents direction.',frame:'We need a plan for ...'}]}]})}};
-vm.createContext(ctx);vm.runInContext(script.slice(start,end)+script.slice(script.indexOf('function youtubeExpressionCoach('),script.indexOf('function youtubeAnswerCoach(')),ctx);
+vm.createContext(ctx);vm.runInContext(script.slice(start,end)+script.slice(script.indexOf('function transcriptReadableText('),script.indexOf('function youtubeTranscript('))+script.slice(script.indexOf('function youtubeExpressionCoach('),script.indexOf('function youtubeAnswerCoach(')),ctx);
 (async()=>{
  const d={title:'Original video',youtube_id:'abcdefghijk',history_id:'a'.repeat(32),analysis:{overview:{summary:'Original summary',takeaway:'Takeaway',topics:[]},vocabulary:[],grammar:[]}};
  ctx.showResults(d);
