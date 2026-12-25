@@ -4,6 +4,8 @@ import base64
 import omny_media
 import video_titles
 import unified_video
+import smart_lesson_upgrade as smart_upgrade
+from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
 from types import SimpleNamespace
@@ -647,7 +649,14 @@ def get_lesson(key: str):
     with db() as conn:
         r=conn.execute('SELECT kind,title,data FROM lessons WHERE id=?',(key,)).fetchone()
     if not r: raise HTTPException(404,'Lesson not found')
-    return {'kind':r[0],'title':r[1],'data':{**json.loads(r[2]),'history_id':key}}
+    data = json.loads(r[2])
+    if r[0]=='YouTube' and actor_context.get().role=='member':
+        try:
+            data = sync_imported_upgrade(key,data)
+        except (sqlite3.Error, ValueError, TypeError, KeyError):
+            # A failed optional migration must not block normal lesson playback.
+            pass
+    return {'kind':r[0],'title':r[1],'data':{**data,'history_id':key}}
 
 class VideoMapBranch(BaseModel):
     heading: str = Field(min_length=1, max_length=140)
@@ -2081,6 +2090,141 @@ def enrich_youtube_vocabulary_thinking(key: str, lang: str = 'vi', auto: bool = 
             raise
         except Exception:
             raise HTTPException(502, 'Could not explain this lesson vocabulary. Please try again.') from None
+
+
+# Smart Upgrade V1: additive, source-grounded comparison migration only.
+# Explicit admin operations; no background AI on opening History or a lesson.
+_upgrade_jobs = smart_upgrade.UpgradeJobs()
+
+
+def _upgrade_plan(conn, key, data):
+    words, cues = smart_upgrade.parts(data)
+    eligible=bool(youtube_vocabulary_chunks(words,cues)) if words and cues else False
+    pending = missing_youtube_thinking(words, cues) if eligible else []
+    sync = False
+    if PUBLIC_ACCESS:
+        row = conn.execute("SELECT data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchone()
+        if row:
+            target = json.loads(row[0])
+            sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_complete,apply_youtube_thinking))
+    return {'id':key,'version':(0 if pending or sync else smart_upgrade.VERSION) if eligible else None,
+            'pending':len(pending),'publication_sync':sync,'eligible':eligible or sync,
+            'available':bool(pending or sync)}
+
+
+def _upgrade_catalog():
+    with closing(db_for('admin')) as conn, conn:
+        if PUBLIC_ACCESS:
+            from public_feed import init
+            init(conn)
+        rows=conn.execute("SELECT id,data FROM lessons WHERE kind='YouTube' ORDER BY created DESC").fetchall()
+        out=[]
+        for key,raw in rows:
+            try:
+                out.append(_upgrade_plan(conn,key,json.loads(raw)))
+            except (ValueError,TypeError,KeyError,AttributeError):
+                out.append({'id':key,'eligible':False,'available':False,'version':None})
+        return out
+
+
+def _upgrade_one(key, lang):
+    with youtube_vocabulary_lock:
+        with closing(db_for('admin')) as conn, conn:
+            row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+            if not row: raise HTTPException(404,'Lesson not found.')
+            original=json.loads(row[0])
+        words,cues=smart_upgrade.parts(original)
+        pending=missing_youtube_thinking(words,cues) if words and cues else []
+        updates={}
+        if pending:
+            if not os.getenv('OPENAI_API_KEY'): raise HTTPException(503,'OpenAI is not configured.')
+            # Full set required: a partial/failed response must not replace anything.
+            updates,_=request_youtube_thinking(pending,cues,'Vietnamese' if lang=='vi' else 'English',os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna'))
+            if any(not youtube_thinking_complete(updates.get(phrase),phrase) for phrase in pending):
+                raise HTTPException(502,'Incomplete comparisons; original lesson retained.')
+        with closing(db_for('admin')) as conn, conn:
+            conn.execute('BEGIN IMMEDIATE')
+            if PUBLIC_ACCESS:
+                from public_feed import init
+                init(conn)
+            row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+            if not row: raise HTTPException(404,'Lesson not found.')
+            latest=json.loads(row[0]); latest_words,latest_cues=smart_upgrade.parts(latest)
+            if latest_cues!=cues:
+                raise HTTPException(409,'Captions changed during upgrade; retry.')
+            changed=apply_youtube_thinking(latest_words,updates)
+            if changed:
+                smart_upgrade.backup(conn,'lesson',key,row[0])
+                conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
+            public_changed=0
+            if PUBLIC_ACCESS:
+                for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
+                    public=json.loads(raw)
+                    count=smart_upgrade.propagate(latest,public,youtube_thinking_complete,apply_youtube_thinking)
+                    if count:
+                        encoded=json.dumps(public,ensure_ascii=False)
+                        if len(encoded.encode())>8*1024*1024: raise HTTPException(413,'Updated publication too large; original retained.')
+                        # Stable revision for additive migration: existing imports retain their IDs.
+                        smart_upgrade.backup(conn,'publication',pub_id,raw)
+                        conn.execute('UPDATE public_lessons SET data=? WHERE id=?',(encoded,pub_id))
+                        public_changed+=count
+            return bool(changed or public_changed)
+
+
+def sync_imported_upgrade(key,data):
+    # Imported copies only; never touch a user's own lesson or unpublished data.
+    # No AI calls, no new records, and no overwrite of existing comparisons.
+    with closing(db()) as conn:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_imports'").fetchone(): return data
+        imports=conn.execute('SELECT publication_id,revision FROM community_imports WHERE lesson_id=?',(key,)).fetchall()
+    if not imports: return data
+    with closing(db_for('admin')) as catalog:
+        if not catalog.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone(): return data
+        sources=[catalog.execute("SELECT data FROM public_lessons WHERE id=? AND revision=? AND owner='admin' AND status='approved' AND kind='YouTube'",pair).fetchone() for pair in imports]
+    with closing(db()) as conn, conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if not row: return data
+        latest=json.loads(row[0]);changed=0
+        for source in sources:
+            if source: changed+=smart_upgrade.propagate(json.loads(source[0]),latest,youtube_thinking_complete,apply_youtube_thinking)
+        if changed:
+            smart_upgrade.backup(conn,'import',key,row[0])
+            conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
+        return latest
+
+
+class SmartUpgradeRequest(BaseModel):
+    ids: list[str] | None = Field(default=None,max_length=5000)
+    lang: str = 'vi'
+
+
+def _require_upgrade_admin(request):
+    if request.state.actor.role!='admin': raise HTTPException(403,'Administrator only')
+
+
+@app.get('/api/admin/lesson-upgrade')
+def lesson_upgrade_status(request: Request):
+    _require_upgrade_admin(request)
+    return {'version':smart_upgrade.VERSION,'migration':smart_upgrade.MIGRATION,'lessons':_upgrade_catalog(),'job':_upgrade_jobs.snapshot()}
+
+
+@app.post('/api/admin/lesson-upgrade')
+def lesson_upgrade_start(body: SmartUpgradeRequest,request: Request):
+    _require_upgrade_admin(request)
+    if body.lang not in ('vi','en'): raise HTTPException(400,'Invalid language')
+    catalog=_upgrade_catalog();known={x['id'] for x in catalog}
+    if body.ids is not None and (not body.ids or any(key not in known for key in body.ids)):
+        raise HTTPException(404,'Select saved administrator video lessons.')
+    ids=[x['id'] for x in catalog if x['available'] and (body.ids is None or x['id'] in body.ids)]
+    if not ids: return {'status':'complete','total':0,'done':0,'upgraded':0,'failed':0,'skipped':0}
+    return _upgrade_jobs.start(ids,lambda key:_upgrade_one(key,body.lang))
+
+
+@app.post('/api/admin/lesson-upgrade/stop')
+def lesson_upgrade_stop(request: Request):
+    _require_upgrade_admin(request)
+    return {'job':_upgrade_jobs.stop()}
 
 
 @app.post('/api/history/{key}/youtube-answer-coach')

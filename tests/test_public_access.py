@@ -43,6 +43,76 @@ class PublicAccessTests(unittest.TestCase):
         for c in self.clients:c.close()
         self.mock.stop();self.env.stop();self.tmp.cleanup()
 
+    def test_smart_upgrade_admin_only_additive_publication_and_import(self):
+        m=self.main
+        phrase='get back to you'
+        data={'segments':[{'id':'1','start':0,'end':4,'text':'Let me get back to you.'}],
+              'transcript':'Let me get back to you.','youtube_id':'abcdefghijk','clip_start':0,'clip_end':100,
+              'analysis':{'vocabulary':[{'phrase':phrase,'meaning':'reply later'}], 'grammar':[{'title':'Keep'}]},
+              'related_context':{'vi':{'blocks':[{'text':'Keep context'}]}},'usage':{'cost':5}}
+        comparison={'ordinary':'answer you later','ordinary_focus':'Direct answer later.',
+                    'source_focus':'Return to the conversation.','difference':'Both are natural; get back suggests recontact.',
+                    'word_choices':[{'term':'get back','reason':'Signals returning.'}]}
+        with m.db_for('admin') as conn:
+            conn.execute('UPDATE lessons SET data=?,audio=? WHERE id=?',(json.dumps(data),b'keep-audio',self.admin_key))
+        self.assertEqual(self.admin.post('/api/community/publish',json={'id':self.admin_key,'topics':['News','Science']}).status_code,200)
+        imported=self.alice.post('/api/community/open',json={'id':self.admin_key}).json()['data']['history_id']
+        with m.db_for('admin') as conn:
+            original_pub=conn.execute('SELECT * FROM public_lessons WHERE id=?',(self.admin_key,)).fetchone()
+        path='/api/admin/lesson-upgrade'
+        self.assertEqual(self.alice.get(path).status_code,403)
+        self.assertEqual(self.alice.post(path,json={}).status_code,403)
+        self.assertEqual(self.alice.post(path+'/stop',json={}).status_code,403)
+        self.assertEqual(self.guest.post(path,json={}).status_code,401)
+        self.assertEqual(self.admin.post(path,json={'ids':[self.alice_key]}).status_code,404)
+        def finish():
+            for _ in range(200):
+                state=self.admin.get(path).json()
+                if state['job']['status']!='running':return state
+                time.sleep(.01)
+            self.fail('upgrade job timed out')
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',return_value=({},[0,0,0])) as ai:
+            self.assertEqual(self.admin.post(path,json={'ids':[self.admin_key]}).status_code,200)
+            self.assertEqual(finish()['job']['failed'],1)
+            self.assertEqual(ai.call_count,1)
+        with m.db_for('admin') as conn:
+            self.assertEqual(json.loads(conn.execute('SELECT data FROM lessons WHERE id=?',(self.admin_key,)).fetchone()[0]),data)
+            self.assertEqual(conn.execute('SELECT * FROM public_lessons WHERE id=?',(self.admin_key,)).fetchone(),original_pub)
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(m,'request_youtube_thinking',return_value=({phrase:comparison},[1,1,2])) as ai:
+            self.assertEqual(self.admin.post(path,json={}).status_code,200)
+            state=finish();self.assertEqual(state['job']['upgraded'],1)
+            self.assertFalse(state['lessons'][0]['available'])
+            self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
+            ai.assert_called_once()
+        with m.db_for('admin') as conn:
+            raw,audio=conn.execute('SELECT data,audio FROM lessons WHERE id=?',(self.admin_key,)).fetchone()
+            saved=json.loads(raw);self.assertEqual(audio,b'keep-audio')
+            self.assertEqual(saved['analysis']['vocabulary'][0].pop('thinking'),comparison)
+            self.assertEqual(saved,data)
+            public=conn.execute('SELECT * FROM public_lessons WHERE id=?',(self.admin_key,)).fetchone()
+            self.assertEqual(public[:6]+public[7:],original_pub[:6]+original_pub[7:])
+            self.assertNotIn('usage',json.loads(public[6]))
+            self.assertEqual(conn.execute('SELECT count(*) FROM smart_upgrade_backups').fetchone()[0],2)
+        alice_lesson=self.alice.get('/api/history/'+imported).json()['data']
+        self.assertEqual(alice_lesson['analysis']['vocabulary'][0]['thinking'],comparison)
+        reopened=self.alice.post('/api/community/open',json={'id':self.admin_key}).json()
+        self.assertEqual(reopened['data']['history_id'],imported)
+        self.assertEqual(len(self.alice.get('/api/history').json()),2)
+
+    def test_smart_upgrade_stop_after_current(self):
+        from smart_lesson_upgrade import UpgradeJobs
+        import threading
+        jobs=UpgradeJobs();started=threading.Event();release=threading.Event();calls=[]
+        def worker(key):
+            calls.append(key);started.set();release.wait(3);return True
+        jobs.start(['one','two'],worker)
+        self.assertTrue(started.wait(2));self.assertTrue(jobs.stop()['stop_requested']);release.set()
+        for _ in range(200):
+            status=jobs.snapshot()
+            if status['status']!='running':break
+            time.sleep(.01)
+        self.assertEqual(status['status'],'stopped');self.assertEqual(calls,['one'])
+
     def test_companion_topics_only_approved_grounded_vocab(self):
         from public_feed import init
         m = self.main
