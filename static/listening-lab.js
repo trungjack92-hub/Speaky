@@ -340,7 +340,7 @@ function mount(host,data,language,media){
  }
  function draw(){
   const c=clips[index],attempt=attempts[index];counter.textContent=t('Câu ','Sentence ')+(index+1)+t(' / ',' of ')+clips.length;
-  const source=data.transcript_source==='gemini_audio'?'Gemini':data.transcript_source==='supadata_native'?'Supadata':data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':'';
+  const source=data.transcript_source==='gemini_audio'?'Gemini':data.transcript_source==='supadata_native'?'Supadata':data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':data.transcript_source==='mixed'?'Gemini / Supadata':'';
   timingNote.hidden=!c.estimated&&!source;
   timingNote.textContent=[source,c.estimated?t('Mốc phát ước lượng','Estimated playback timing'):''].filter(Boolean).join(' · ');
   sentence.classList.toggle('ll-long',tokens(c.text).length>27);sentence.replaceChildren();fields=[];hints=[];let pos=0;

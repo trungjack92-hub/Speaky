@@ -144,7 +144,7 @@ class RateLimit:
 AI_ROUTES = {"/api/analyse", "/api/everyday", "/api/sketch-art", "/api/sketch-refine",
              "/api/grammar/generate", "/api/conversation", "/api/youtube",
              "/api/explain-selection", "/api/ask-ai"}
-AI_HISTORY = re.compile(r"^/api/history/[^/]+/(youtube-mindmap|youtube-vocabulary|youtube-vocabulary-thinking|youtube-answer-coach|answer-infographic|listening-explain)$")
+AI_HISTORY = re.compile(r"^/api/history/[^/]+/(youtube-context|youtube-mindmap|youtube-vocabulary|youtube-vocabulary-thinking|youtube-answer-coach|answer-infographic|listening-explain)$")
 
 
 def quota_kind(path):

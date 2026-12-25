@@ -88,6 +88,100 @@ class PublicAccessTests(unittest.TestCase):
             self.assertFalse(missing["restored"])
             self.assertEqual(missing["title"],self.alice.get("/api/history").json()[0]["title"])
 
+    def test_unified_video_five_minute_limit_and_atomic_history(self):
+        from types import SimpleNamespace
+        batch_id="d"*32
+        root={"url":"https://www.youtube.com/watch?v=abcdefghijk","batch_id":batch_id,
+              "batch_start":0,"batch_end":211}
+        first={**root,"start":0,"end":180}
+        second={**root,"start":180,"end":211}
+        def captions(vid,start,end):
+            # Synthetic speech only; no video/provider requests in this test.
+            text="The green bicycle is ready." if start==0 else "The blue bicycle is ready."
+            return [{"id":"1","start":start+1.25,"end":min(end,start+4.5),"text":text}], {
+                "transcript_source":"gemini_audio" if start==0 else "supadata_native",
+                "native_cue_timing":start!=0,"transcript_timing_estimated":start==0}
+        def response(**kwargs):
+            tag="First" if "green" in kwargs["input"] else "Second"
+            return SimpleNamespace(status="completed",usage=SimpleNamespace(input_tokens=10,output_tokens=20,total_tokens=30),
+              output_text=json.dumps({"title":"AI lesson topic","overview":{"summary":tag,"takeaway":tag,"topics":[tag]},
+                "vocabulary":[{"phrase":"bicycle","meaning":"A vehicle"}],
+                "segment_translations":[{"id":"1","translation":tag}],
+                "quick_lesson":{"summary":tag,"steps":[{"segment_id":"1","title":tag,"detail":tag}]}}))
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only","GEMINI_API_KEY":"test-only"}), \
+                patch.object(self.main,"select_youtube_transcript",side_effect=captions) as provider, \
+                patch.object(self.main,"OpenAI",return_value=SimpleNamespace(responses=SimpleNamespace(create=response))), \
+                patch.object(self.main.video_titles,"original_title",return_value="Original Video"):
+            self.assertEqual(self.alice.post("/api/youtube",json=first).status_code,403)
+            self.assertEqual(self.admin.post("/api/youtube",json={**first,"batch_end":301}).status_code,422)
+            self.assertEqual(self.admin.post("/api/youtube",json=second).status_code,409)
+            self.assertEqual(self.admin.post("/api/youtube",json=first).json(),{"batch_pending":True})
+            self.assertEqual(len(self.admin.get("/api/history").json()),1)
+            self.assertEqual(self.admin.post("/api/youtube",json=first).json(),{"batch_pending":True})
+            self.assertEqual(provider.call_count,1)
+            with patch.object(self.main,"select_youtube_transcript",side_effect=self.main.HTTPException(502,"temporary failure")):
+                self.assertEqual(self.admin.post("/api/youtube",json=second).status_code,502)
+            self.assertEqual(len(self.admin.get("/api/history").json()),1)
+            r=self.admin.post("/api/youtube",json=second)
+            self.assertEqual(r.status_code,200,r.text)
+            data=r.json()
+            self.assertEqual(data["history_id"],batch_id)
+            self.assertEqual((data["clip_start"],data["clip_end"]),(0,211))
+            self.assertEqual([x["id"] for x in data["segments"]],["1","2"])
+            self.assertEqual([x["start"] for x in data["segments"]],[1.25,181.25])
+            self.assertEqual([x["id"] for x in data["analysis"]["segment_translations"]],["1","2"])
+            self.assertEqual([x["segment_id"] for x in data["analysis"]["quick_lesson"]["steps"]],["1","2"])
+            self.assertEqual(len(data["analysis"]["vocabulary"]),1)
+            self.assertEqual(data["transcript_source"],"mixed")
+            self.assertEqual(data["usage"]["total"],60)
+            self.assertEqual(data["title"],"Original Video")
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(self.admin.post("/api/youtube",json=second).json()["history_id"],batch_id)
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(len(self.admin.get("/api/history").json()),2)
+            self.assertEqual(self.admin.get("/api/history/"+batch_id).json()["data"]["segments"],data["segments"])
+            self.assertEqual(self.admin.post("/api/community/publish",json={"id":batch_id,"topic":"General"}).status_code,200)
+            self.assertEqual(self.guest.get("/api/community/feed").json()["items"][0]["duration"],211)
+            imported=self.alice.post("/api/community/open",json={"id":batch_id}).json()["data"]
+            self.assertEqual(imported["clip_end"],211)
+            self.assertEqual(len(imported["segments"]),2)
+
+    def test_video_context_cited_cached_and_private(self):
+        from types import SimpleNamespace
+        path="/api/history/"+self.admin_key+"/youtube-context?lang=en"
+        text="Context about a synthetic bicycle video."
+        answer=SimpleNamespace(status="completed",usage=SimpleNamespace(input_tokens=11,output_tokens=22,total_tokens=33),output=[
+            {"type":"web_search_call","status":"completed"},
+            {"type":"message","content":[{"type":"output_text","text":text,"annotations":[
+                {"type":"url_citation","url":"https://example.org/bicycles","title":"Bicycle context","end_index":len(text)},
+                {"type":"url_citation","url":"javascript:alert(1)","title":"invalid","end_index":len(text)}
+            ]}]}
+        ])
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only"}), \
+                patch.object(self.main.video_titles,"original_title",return_value="Public bicycle video"), \
+                patch.object(self.main,"OpenAI") as ai:
+            ai.return_value.responses.create.return_value=answer
+            self.assertEqual(self.guest.post(path,json={}).status_code,401)
+            self.assertEqual(self.alice.post(path,json={}).status_code,404)
+            self.assertEqual(self.admin.post(path.replace("lang=en","lang=bad"),json={}).status_code,400)
+            result=self.admin.post(path,json={})
+            self.assertEqual(result.status_code,200,result.text)
+            context=result.json()
+            self.assertEqual(len(context["blocks"][0]["citations"]),1)
+            self.assertEqual(context["blocks"][0]["citations"][0]["url"],"https://example.org/bicycles")
+            kwargs=ai.return_value.responses.create.call_args.kwargs
+            self.assertEqual(kwargs["tools"],[{"type":"web_search"}])
+            self.assertEqual(kwargs["tool_choice"],"required")
+            self.assertNotIn("private content",kwargs["input"])
+            self.assertEqual(self.admin.post(path,json={}).json(),context)
+            ai.return_value.responses.create.assert_called_once()
+            saved=self.admin.get("/api/history/"+self.admin_key).json()["data"]
+            self.assertEqual(saved["related_context"]["en"],context)
+            self.assertEqual(saved["transcript"],"private content")
+            ai.return_value.responses.create.return_value=SimpleNamespace(status="completed",output=[])
+            self.assertEqual(self.admin.post(path.replace("lang=en","lang=vi"),json={}).status_code,422)
+            self.assertNotIn("vi",self.admin.get("/api/history/"+self.admin_key).json()["data"]["related_context"])
+
     def test_admin_username_login_and_bridge_are_server_authorized(self):
         import chat_room
         with patch.dict(os.environ,{"SPEAKY_WEB_ADMIN_BRIDGE_SECRET":"a"*64}), patch.object(chat_room,"upstream",return_value={"token":"test-issued-token","name":"Existing Admin"}) as upstream:

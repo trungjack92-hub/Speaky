@@ -138,3 +138,16 @@ body.speaky-app > header [hidden]{display:none!important}
 .history-manager .hm-action-list button{position:static;text-align:left;color:#b33c3c}
 .history-manager .hm-action-list button:first-child:not(:last-child){color:#176d96}
 .history-manager details:not([open]) .hm-action-list{display:none}
+
+/* Overview: factual background is intentionally separate from caption analysis. */
+.video-context-card{display:grid;gap:12px}
+.video-context-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.video-context-header h3{margin:0;color:#183d53;font-size:clamp(17px,2vw,22px)}
+.video-context-header a,.video-context-citation{color:#176d96;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.video-context-header a{font-size:13px}
+.video-context-content{display:grid;gap:10px;min-width:0}
+.video-context-content p{margin:0;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.video-context-citation{font-size:.8em;margin:0 .15em}
+.video-context-card .note{margin:0;color:#566d7d;font-size:13px}
+.video-context-card button{justify-self:start}
+.video-context-card button[hidden]{display:none!important}

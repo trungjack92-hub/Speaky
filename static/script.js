@@ -12,9 +12,56 @@ function showResults(d){
  const title=el('div',null,'result-heading');title.append(el('small','LEARNING SESSION'),el('h2',d.media_source==='omny'?'Podcast Intelligence':timedLesson?'YouTube Intelligence':'Audio Intelligence'),el('p',d.title||historyAudio?.title||chosen?.name||''));out.append(title);const tabs=el('nav',null,'result-tabs'),panel=el('div',null,'result-panel');out.append(tabs,panel);
  function block(label,value,cls){const x=el('div',null,cls||'lesson-block');x.append(el('small',label),el('p',typeof value==='string'?value:'—'));return x}
  function highlight(host,text){const phrases=words.map(w=>w.phrase).filter(Boolean).sort((a,b)=>b.length-a.length);let pos=0;const lower=text.toLowerCase();while(pos<text.length){let hit=-1,word='';for(const phrase of phrases){const i=lower.indexOf(phrase.toLowerCase(),pos);if(i>=0&&(hit<0||i<hit)){hit=i;word=phrase}}if(hit<0){host.append(document.createTextNode(text.slice(pos)));break}host.append(document.createTextNode(text.slice(pos,hit)),el('mark',text.slice(hit,hit+word.length)));pos=hit+word.length}}
- const entries=['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];if(timedLesson)entries.unshift('Lesson','Listening Lab','Answer Coach');for(const name of entries){const b=el('button',timedLesson&&lang==='vi'?({Lesson:'Bài học','Answer Coach':'Học cách trả lời câu hỏi',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);window.SpeakyListeningLab?.dispose();panel.replaceChildren();if(name==='Listening Lab'){window.SpeakyListeningLab.mount(panel,d,lang,{frame:$('youtubePlayer'),connect:youtubeController});return}if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Answer Coach'){const coach=el('div');panel.append(coach);youtubeAnswerCoach(coach,d);return}if(name==='Vocabulary'){if(timedLesson){const vocab=el('div');panel.append(vocab);youtubeVocabulary(vocab,d,words)}else cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);return}
+ const entries=timedLesson?['Overview','Transcript','Listening Lab','Answer Coach','Vocabulary','Grammar']:['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];for(const name of entries){const b=el('button',timedLesson&&lang==='vi'?({Lesson:'Bài học','Answer Coach':'Học cách trả lời câu hỏi',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);window.SpeakyListeningLab?.dispose();panel.replaceChildren();if(name==='Listening Lab'){window.SpeakyListeningLab.mount(panel,d,lang,{frame:$('youtubePlayer'),connect:youtubeController});return}if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Answer Coach'){const coach=el('div');panel.append(coach);youtubeAnswerCoach(coach,d);return}if(name==='Vocabulary'){if(timedLesson){const vocab=el('div');panel.append(vocab);youtubeVocabulary(vocab,d,words)}else cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));if(timedLesson)youtubeOverviewContext(panel,d);return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);if(timedLesson)youtubeOverviewContext(panel,d);return}
  if(name==='Transcript'&&Array.isArray(d.segments)&&d.segments.length){if(timedLesson)youtubeTranscript(panel,d,highlight);else interactiveTranscript(panel,d,words,highlight);return}if(name==='Transcript'){const toggle=el('button',lang==='vi'?'Ẩn bản dịch':'Hide translation');const list=el('div',null,'dialogue');let visible=true;toggle.onclick=()=>{visible=!visible;list.classList.toggle('hide-translation',!visible);toggle.textContent=visible?'Hide translation':'Show translation'};panel.append(toggle,list);const chunks=Array.isArray(a.dialogue)?a.dialogue.filter(x=>x&&typeof x.text==='string'):[];const norm=t=>String(t).replace(/\s+/g,' ').trim();if(norm(chunks.map(x=>x.text).join(' '))!==norm(d.transcript)){list.append(el('p',lang==='vi'?'Bản gốc đầy đủ (bản chia đoạn chưa khớp hoàn toàn).':'Full original (segmented version did not match exactly).'));for(const t of String(d.transcript||'').match(/[^.!?]+[.!?]*|[.!?]+/g)||[]){const p=el('p',null,'utterance');highlight(p,t.trim());list.append(p)}return}for(const [i,c] of chunks.entries()){const row=el('article',null,'utterance');row.append(el('small',String(i+1).padStart(2,'0')));const p=el('p');highlight(p,c.text);row.append(p,el('p',c.translation,'translation'));list.append(row)}return}
  const value=a[name.toLowerCase()];if(!Array.isArray(value)){panel.append(el('p',String(value||'—'),'result-text'));return}for(const [i,v] of value.entries()){if(!v||typeof v!=='object')continue;const card=el('article',null,'lesson');card.append(el('small',name.toUpperCase()+' / '+String(i+1).padStart(2,'0')));if(v.title)card.append(el('h3',v.title));if(v.pattern){const pat=el('div',null,'pattern');pat.append(el('small','PATTERN'));const parts=el('div',null,'pattern-parts');for(const [i,t] of v.pattern.split('+').entries()){if(i)parts.append(el('span','+'));parts.append(el('b',t.trim()))}pat.append(parts);card.append(pat)}card.append(block('ORIGINAL',v.original));if(v.alternative)card.append(block('ALTERNATIVE',v.alternative,'pattern'));card.append(el('p',v.explanation));if(typeof v.example==='string'&&v.example.trim())card.append(block('EXAMPLE',v.example,'pattern'));else if(Array.isArray(v.example))for(const e of v.example.filter(x=>typeof x==='string'))card.append(block('EXAMPLE',e,'pattern'));if(Array.isArray(v.examples))for(const e of v.examples.filter(x=>typeof x==='string'&&x.trim()!==String(v.original||'').trim()))card.append(block('PRACTICE',e));for(const [label,key] of [['CASUAL','casual'],['AUSTRALIAN CASUAL','australian'],['PROFESSIONAL','professional'],['DIRECT','direct'],['BALANCED','balanced'],['DIPLOMATIC','diplomatic'],['WHEN TO USE','usage']])if(v[key])card.append(block(label,v[key],'variant'));panel.append(card)}if(!value.length)panel.append(el('p','—'))};tabs.append(b)}$('workspace').append(out);tabs.firstChild.click();return out}
+
+// External context is fetched only by explicit request and saved with the lesson.
+function youtubeOverviewContext(host,data){
+ const locale=lang==='vi'?'vi':'en',t=(en,vi)=>locale==='vi'?vi:en;
+ const card=el('section',null,'lesson video-context-card'),header=el('div',null,'video-context-header');
+ header.append(el('h3',t('Beyond the video','Bối cảnh liên quan')));
+ const source=typeof data.youtube_id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(data.youtube_id)?'https://www.youtube.com/watch?v='+data.youtube_id:data.media_source==='omny'?data.media_url:null;
+ function link(url,label){
+  try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password)return null;const a=el('a',label);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
+ }
+ if(source){const a=link(source,t('Original source ↗','Nguồn gốc ↗'));if(a)header.append(a)}
+ card.append(header);host.append(card);
+ const area=el('div',null,'video-context-content'),status=el('p','','note'),action=el('button',t('Find related context','Tìm thông tin liên quan'),'home-action');
+ status.setAttribute('role','status');card.append(area,status);
+ function draw(context){
+  area.replaceChildren();let found=false;
+  const numbers=new Map();
+  for(const block of Array.isArray(context?.blocks)?context.blocks:[]){
+   if(typeof block?.text!=='string'||!Array.isArray(block.citations))continue;
+   const chars=Array.from(block.text),p=el('p',null,'video-context-text');let cursor=0;
+   for(const cite of [...block.citations].sort((a,b)=>a.end-b.end)){
+    if(!Number.isInteger(cite.end)||cite.end<cursor||cite.end>chars.length)continue;
+    const number=numbers.get(cite.url)||numbers.size+1;
+    const a=link(cite.url,'['+number+']');if(!a)continue;
+    numbers.set(cite.url,number);
+    a.className='video-context-citation';a.title=String(cite.title||cite.url);a.setAttribute('aria-label',t('Source ','Nguồn ')+number+': '+a.title);
+    p.append(document.createTextNode(chars.slice(cursor,cite.end).join('')),a);cursor=cite.end;found=true;
+   }
+   if(cursor>0||p.childNodes.length){p.append(document.createTextNode(chars.slice(cursor).join('')));area.append(p)}
+  }
+  if(found){status.textContent=t('External web research · separate from the video summary.','Thông tin từ nguồn web bên ngoài · tách biệt với nội dung video.');action.hidden=true;return}
+  area.append(el('p',t('Find the people, events and cultural background behind this video using cited public sources.','Tìm hiểu nhân vật, sự kiện và bối cảnh văn hóa liên quan đến video, kèm nguồn tham khảo.')));
+  status.textContent=data.history_id?t('Optional · uses one AI research request.','Tùy chọn · sử dụng một lượt AI tìm kiếm.') : t('Save the lesson before researching.','Hãy lưu bài học trước khi tìm kiếm.');
+  if(data.history_id){action.hidden=false;card.append(action)}
+ }
+ draw(data.related_context?.[locale]);
+ action.onclick=async()=>{
+  if(action.disabled||!data.history_id)return;
+  action.disabled=true;status.textContent=t('Searching reliable sources…','Đang tìm nguồn đáng tin cậy…');
+  try{
+   const result=await localAPI('/api/history/'+encodeURIComponent(data.history_id)+'/youtube-context?lang='+locale,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+   data.related_context={...(data.related_context||{}),[locale]:result};
+   if(card.isConnected)draw(result);
+  }catch(e){if(card.isConnected)status.textContent=e.message||t('Research unavailable.','Không tìm được thông tin.')}
+  finally{action.disabled=false}
+ };
+}
 
 function interactiveTranscript(panel,d,words,highlight){
  const player=$('player'); const segs=d.segments; const translations=new Map((Array.isArray(d.analysis?.segment_translations)?d.analysis.segment_translations:[]).filter(x=>x&&typeof x.id==='string').map(x=>[x.id,x.translation]));
@@ -186,6 +233,7 @@ $('aiSettings').onclick=async()=>{if(window.SpeakyAuth.role()!=='admin')return;
 function showYouTube(restored = null) {
  const adminLong=window.SpeakyAuth?.role()==='admin';
  const longRange=()=>adminLong&&video?.media_source!=='omny';
+ const maxClip=()=>longRange()?300:180;
  const host = $('workspace');
  host.replaceChildren();
  const panel = el('section', null, 'everyday-panel');
@@ -245,10 +293,10 @@ function showYouTube(restored = null) {
  const go = el('button', 'Tạo bài học', 'primary');
   const full=el('button','Select full video');full.type='button';full.hidden=true;
  const stop=el('button','Stop after current segment');stop.type='button';stop.hidden=true;
- let stopRequested=false;
+ let stopRequested=false, pendingBatch=null;
  stop.onclick=()=>{stopRequested=true;stop.disabled=true;status.textContent='Stopping after current segment…'};
  actions.append(preview, level, go, full, stop);
- picker.append(el('h3', 'Chọn đoạn video'), el('p', adminLong?'Admin: select any YouTube duration. Long selections are saved as individual lessons of up to 3 minutes. Podcasts remain limited to 3 minutes.':'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 3 phút (180 giây).'),
+ picker.append(el('h3', 'Chọn đoạn video'), el('p', adminLong?'Admin: select up to 5 minutes (300 seconds). Longer selections are analysed in parts and saved as one lesson. Podcasts remain limited to 3 minutes.':'Kéo hai đầu hoặc nhập mốc giờ để chọn tối đa 3 phút (180 giây).'),
   timeline, scale, times, actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
@@ -273,7 +321,7 @@ function showYouTube(restored = null) {
  }
  function renderRange() {
   first.max = last.max = String(video.end);
-  full.hidden=!longRange();
+  full.hidden=!longRange()||video.end>300;
   first.value = String(start);
   last.value = String(end);
   first.setAttribute('aria-valuetext', format(start));
@@ -291,10 +339,10 @@ function showYouTube(restored = null) {
   if (!video || !Number.isFinite(value)) return;
   if (edge === 'start') {
    start = Math.min(video.end - 1, Math.max(0, value));
-   end = Math.max(start + 1, Math.min(end, longRange()?video.end:start + 180));
+   end = Math.max(start + 1, Math.min(end, start + maxClip()));
   } else {
    end = Math.max(1, Math.min(video.end, value));
-   start = Math.min(end - 1, Math.max(start, longRange()?0:end - 180));
+   start = Math.min(end - 1, Math.max(start, end - maxClip()));
   }
   window.SpeakyListeningLab?.dispose();
   clearMedia();
@@ -302,7 +350,7 @@ function showYouTube(restored = null) {
   status.textContent = '';
   renderRange();
  }
- full.onclick=()=>{if(!longRange()||generating)return;start=0;setRange('end',video.end)};
+ full.onclick=()=>{if(!longRange()||generating||video.end>300)return;start=0;setRange('end',video.end)};
  first.oninput = () => setRange('start', Number(first.value));
  last.oninput = () => setRange('end', Number(last.value));
  for (const [field, edge] of [[startField, 'start'], [endField, 'end']]) {
@@ -357,7 +405,7 @@ function showYouTube(restored = null) {
   if(data.media_source==='omny')podcastPlayer(data,true);
   else if (!reusePlayer) player(data.youtube_id, data.clip_start, data.clip_end);
   const range = Number.isInteger(data.clip_start) ? ' · ' + format(data.clip_start) + '–' + format(data.clip_end) : '';
-  const source=data.transcript_source==='gemini_audio'?'Gemini (nghe audio)':data.transcript_source==='supadata_native'?'Supadata'+(data.transcript_fallback_reason?' (dự phòng)':''):data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':'Phụ đề đã lưu';
+  const source=data.transcript_source==='gemini_audio'?'Gemini (nghe audio)':data.transcript_source==='supadata_native'?'Supadata'+(data.transcript_fallback_reason?' (dự phòng)':''):data.transcript_source==='openai_transcribe'?'OpenAI (dự phòng)':data.transcript_source==='mixed'?'Gemini / Supadata (nhiều nguồn)':'Phụ đề đã lưu';
   const reason=data.transcript_fallback_reason==='gemini_not_configured'?' · Chưa có GEMINI_API_KEY':data.transcript_fallback_detail?' · '+data.transcript_fallback_detail:'';
   status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề · Nguồn: '+source+reason;
   showResults(data);
@@ -418,7 +466,7 @@ function showYouTube(restored = null) {
    if (!Number.isInteger(data.end) || data.end < 1) throw Error('Nguồn phát chưa có thời lượng hợp lệ.');
    video = { ...data, url };
    start = 0;
-   end = Math.min(180, video.end);
+   end = Math.min(maxClip(), video.end);
    picker.hidden = false;
    renderRange();
    status.textContent = data.media_source==='omny'?'Đã tải podcast Omny.fm · '+format(data.end):'';
@@ -441,9 +489,15 @@ function showYouTube(restored = null) {
   if (!video || busy || loading || generating) return;
   const selected = video;
   const range = { start, end };
+  if(range.end-range.start>maxClip()||range.end<=range.start){status.textContent='Invalid lesson duration.';return}
   const count=Math.ceil((range.end-range.start)/180);
-  if(count>1&&(!longRange()||!confirm('Create '+count+' separate lessons? Each segment uses AI/provider resources. You can stop after the current segment.')))return;
   const selectedLevel=level.value, selectedLang=lang;
+  const signature=JSON.stringify([selected.url,range.start,range.end,selectedLevel,selectedLang]);
+  if(count>1&&pendingBatch?.signature!==signature){
+   if(!confirm('Create one lesson from '+count+' AI segments?'))return;
+   pendingBatch={signature,id:crypto.randomUUID().replace(/-/g,'')};
+  }
+  const batch=count>1?{batch_id:pendingBatch.id,batch_start:range.start,batch_end:range.end}:{};
   let completed=0, cursor=range.start, lastData=null;
   stopRequested=false;stop.hidden=count<=1;stop.disabled=false;
   full.disabled=preview.disabled=level.disabled=true;
@@ -456,20 +510,23 @@ function showYouTube(restored = null) {
   try {
    while(cursor<range.end&&!stopRequested&&panel.isConnected){
     const boundary=Math.min(cursor+180,range.end);
-    if(count>1)status.textContent='Creating lesson '+(completed+1)+' / '+count+' · '+format(cursor)+'–'+format(boundary);
-    lastData=await post('/api/youtube', {url:selected.url,lang:selectedLang,level:selectedLevel,start:cursor,end:boundary,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
+    if(count>1)status.textContent='Analysing part '+(completed+1)+' / '+count+' · '+format(cursor)+'–'+format(boundary)+' · one lesson';
+    lastData=await post('/api/youtube', {url:selected.url,lang:selectedLang,level:selectedLevel,start:cursor,end:boundary,...batch,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
+    // A completed batch can be returned on a retry, even on the first request.
+    if(count>1&&lastData.history_id&&lastData.clip_start===range.start&&lastData.clip_end===range.end){cursor=range.end;completed=count;break}
     cursor=boundary;completed++;
    }
    if(panel.isConnected&&video===selected){
-    if(lastData)display(lastData,count===1&&Boolean(media.firstElementChild));
-    if(count>1){
-     if(cursor<range.end){start=cursor;end=range.end;renderRange()}
-     status.textContent=completed+' / '+count+' lessons saved in History.'+(cursor<range.end?' Select Create to resume remaining range.':' The final lesson is shown below.');
+    if(lastData&&!lastData.batch_pending&&cursor===range.end){
+     if(count>1&&(!lastData.history_id||lastData.clip_start!==range.start||lastData.clip_end!==range.end))throw Error('Server did not return a complete video lesson.');
+     pendingBatch=null;
+     display(lastData,count===1&&Boolean(media.firstElementChild));
+    }else if(count>1){
+     status.textContent=completed+' / '+count+' parts analysed. No partial lesson saved. Select Create to resume.';
     }
    }
   } catch (error) {
-   status.textContent = count>1?completed+' / '+count+' lessons saved. '+error.message:error.message;
-   if(count>1&&cursor<range.end&&panel.isConnected){start=cursor;end=range.end;renderRange()}
+   status.textContent = count>1?completed+' / '+count+' parts analysed. '+error.message+' · Select Create to retry the full selection.':error.message;
    if(selected.media_source==='omny'&&/hết hạn|tải lại thời lượng/i.test(error.message)){
     video=null;picker.hidden=true;clearMedia();
    }
@@ -762,7 +819,7 @@ function lessonPlayback(host, data) {
  loop.setAttribute('aria-pressed', 'false');
  loop.onclick = () => {
   const [start, end] = inputs.map(input => parse(input.value));
-  if (!(start >= minimum && end <= maximum && end > start && end - start <= 180)) {
+  if (!(start >= minimum && end <= maximum && end > start && end - start <= 300)) {
    status.textContent = vi
     ? 'Nhập hai mốc hợp lệ trong đoạn bài học, ví dụ 00:59:15 và 00:59:18.'
     : 'Enter two valid times within the lesson, for example 00:59:15 and 00:59:18.';

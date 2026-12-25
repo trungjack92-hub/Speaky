@@ -55,7 +55,7 @@ def _metadata(row):
         vid = None
     start, end = data.get("clip_start"), data.get("clip_end")
     duration = None
-    if kind == "YouTube" and all(type(x) in (int, float) and math.isfinite(x) for x in (start, end)) and 0 < end - start <= 180:
+    if kind == "YouTube" and all(type(x) in (int, float) and math.isfinite(x) for x in (start, end)) and 0 < end - start <= 300:
         duration = round(end-start)
     return {"id": key, "kind": kind, "title": (title or "Untitled")[:300],
             "author": AUTHOR, "topic": topic, "published": published, "opens": opens,
