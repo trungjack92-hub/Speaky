@@ -123,6 +123,7 @@
     }
     setLocale(locale){
       const vi=locale==='vi';if(this.vi===vi)return;this.vi=vi;
+      if(this.aiDisclosure)this.aiDisclosure.textContent=this.aiDisclosureText();
       // Keep the existing login form/draft intact if the locale changes mid-entry.
       if(this.guest){this.renderGuestComposer();this.setConnection(this.connected);this.renderFeed();this.renderAccount();return}
       if(this.name&&this.field){this.field.placeholder=this.t('Write a message…','Viết tin nhắn…');this.setConnection(this.connected);this.renderFeed();this.renderAccount();this.renderReply();this.renderRanks()}
@@ -278,12 +279,13 @@
       this.connection=node('span','cr-connection');this.connection.setAttribute('role','status');groupTitle.append(this.connection);group.append(groupTitle);
       this.account=node('div','cr-account');
       bar.append(group,this.account);
+      this.aiDisclosure=node('div','cr-ai-disclosure',this.aiDisclosureText());this.aiDisclosure.hidden=true;
       this.feed=node('div','cr-feed');this.feed.setAttribute('role','log');this.feed.setAttribute('aria-label','Community messages');this.feed.setAttribute('aria-live','off');
       this.feed.addEventListener('scroll',()=>this.closeMenu(),{passive:true});
       this.notice=node('div','cr-notice');this.notice.setAttribute('role','status');this.notice.hidden=true;
       if(this.guest){
         this.composer=node('div','cr-composer cr-guest-composer');
-        this.chat.append(bar,this.feed,this.composer);this.layout.append(this.chat);
+        this.chat.append(bar,this.aiDisclosure,this.feed,this.composer);this.layout.append(this.chat);
         this.renderGuestComposer();this.setConnection(false,true);this.renderAccount();this.renderFeed(true);this.refresh();this.schedule();return;
       }
       this.composer=node('form','cr-composer');
@@ -299,7 +301,7 @@
       inputRow.append(box,this.sendButton);this.composer.append(this.replyRow,this.notice,inputRow);
       if(publicMode())this.composer.append(node('small','cr-public-notice',this.t('Community chat may be visible to visitors. Don’t share private information.','Tin nhắn cộng đồng có thể hiển thị công khai. Không chia sẻ thông tin riêng tư.')));
       this.composer.addEventListener('submit',e=>{e.preventDefault();this.send()});
-      this.chat.append(bar,this.feed,this.composer);this.layout.append(this.chat);
+      this.chat.append(bar,this.aiDisclosure,this.feed,this.composer);this.layout.append(this.chat);
       this.setConnection(false,true);this.renderAccount();this.renderReply();this.resizeField();this.renderFeed(true);
       this.refresh();this.schedule();
     }
@@ -368,11 +370,18 @@
       menu.setAttribute('aria-label',this.t('Community account menu','Menu tài khoản cộng đồng'));
       this.account.replaceChildren(plate,menu);this.syncMotion();
     }
+    aiDisclosureText(){
+      return this.t('Alex, Mia and Leo are AI companions · nameplates are decorative, no CP','Alex, Mia và Leo là bot AI · bảng tên trang trí, không tích CP');
+    }
     memberNameplate(m){
       if(m.isAI===true){
-        const plate=node('span','cr-ai-nameplate',m.name.replace(/\s*\[AI\]$/,''));
-        plate.append(node('span','cr-ai-label','AI'));
+        const name=m.name.replace(/\s*\[AI\]$/,'');
+        const plate=name==='Leo'
+          ?nameplate(ranks.find(r=>r[2]==='Ambassador'),name)
+          :node('span','cr-ai-nameplate',name);
+        plate.classList.add('cr-ai-decorative');
         plate.title=this.t('AI companion · no contribution rank','Bot AI · không tính điểm CP');
+        plate.setAttribute('aria-label',name+' · '+plate.title);
         return plate;
       }
       if(this.guest)return nameplate(rankFor(m.points),m.name,{admin:m.isAdmin===true});
@@ -383,6 +392,7 @@
     }
     renderFeed(forceBottom=false){
       if(!this.feed)return;
+      if(this.aiDisclosure)this.aiDisclosure.hidden=!this.messages.some(m=>m.isAI===true);
       const bottom=forceBottom||this.feed.scrollTop+this.feed.clientHeight>=this.feed.scrollHeight-80;
       const priorTop=this.feed.scrollTop;
       this.feed.replaceChildren();
@@ -410,7 +420,7 @@
       const body=node('div','cr-message-body');
       const meta=node('div','cr-meta');meta.append(this.memberNameplate(m));
       const bubbleLine=node('div','cr-bubble-line'),bubble=node('div','cr-bubble');
-      if(m.replyTo)bubble.append(node('div','cr-reply-label','↪ '+this.t('Replying to ','Trả lời ')+(m.replyToAdmin===true?'Admin':m.replyTo)));
+      if(m.replyTo)bubble.append(node('div','cr-reply-label','↪ '+this.t('Replying to ','Trả lời ')+(m.replyToAdmin===true?'Admin':m.replyTo.replace(/^(Alex|Mia|Leo) \[AI\]$/,'$1'))));
       const textNode=node('p','cr-message-text');
       // Only recognise our own published lesson links; everything else remains plain text.
       const lines=m.text.split('\n');lines.forEach((line,index)=>{

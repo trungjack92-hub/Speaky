@@ -43,6 +43,37 @@ class PublicAccessTests(unittest.TestCase):
         for c in self.clients:c.close()
         self.mock.stop();self.env.stop();self.tmp.cleanup()
 
+    def test_companion_topics_only_approved_grounded_vocab(self):
+        from public_feed import init
+        m = self.main
+        data = {"segments":[{"text":"We need to step up and work together."}],
+                "analysis":{"vocabulary":[{"phrase":"step up","category":"Phrasal verb","meaning":"take action"},
+                                           {"phrase":"invented quote","meaning":"wrong"}]},
+                "transcript":"private full transcript"}
+        with m.db_for("admin") as db:
+            init(db)
+            for key,title,status,kind,stamp in [
+                ("a"*32,"Older lesson","approved","YouTube",1),
+                ("d"*32,"Newest lesson","approved","YouTube",2),
+                ("b"*32,"Pending lesson","pending","YouTube",3),
+                ("c"*32,"Other kind","approved","say",4)]:
+                db.execute("""INSERT INTO public_lessons
+                    (id,owner,author,source_id,kind,title,data,topic,published,status,revision)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (key,"admin","Admin",key,kind,title,json.dumps(data),"General",stamp,status,"rev"))
+        path = "/api/community/companion-topics"
+        with patch.dict(os.environ,{"SPEAKY_WEB_ADMIN_BRIDGE_SECRET":"x"*48}):
+            self.assertEqual(self.guest.get(path).status_code,403)
+            self.assertEqual(self.admin.get(path).status_code,403)
+            r = self.guest.get(path,headers={"X-Speaky-Companion-Secret":"x"*48})
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.headers["cache-control"],"no-store")
+        items = r.json()["items"]
+        self.assertEqual([x["title"] for x in items],["Newest lesson","Older lesson"])
+        self.assertEqual(items[0]["vocabulary"],[{"phrase":"step up","category":"Phrasal verb","meaning":"take action"}])
+        self.assertNotIn("private full transcript",r.text)
+        self.assertNotIn("Pending lesson",r.text)
+
     def test_detailed_vocabulary_comparison_and_legacy_upgrade(self):
         from types import SimpleNamespace
         m=self.main

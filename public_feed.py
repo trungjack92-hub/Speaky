@@ -1,9 +1,12 @@
 """Public metadata, explicit publication snapshots, per-member lesson imports."""
 import json
+import os
+import hmac
 import time
 import uuid
 from contextlib import closing
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from community_feed import PublishLesson, KINDS, _check_json, _metadata
 from lesson_topics import clean_topics, suggested_topics
 
@@ -28,7 +31,7 @@ def init(conn):
         conn.execute("INSERT OR IGNORE INTO public_feed_migrations VALUES('private-v1')")
 
 
-def build_public_router(catalog_db, personal_db):
+def build_public_router(catalog_db, personal_db, grounded_vocabulary):
     router = APIRouter(prefix="/api/community")
 
     def actor(request, *, member=False, admin=False):
@@ -54,6 +57,44 @@ def build_public_router(catalog_db, personal_db):
                         can_approve=a.role=="admin" and row[9]=="pending")
             items.append(item)
         return {"items":items,"limit":500}
+
+    @router.get("/companion-topics")
+    def companion_topics(request: Request):
+        # Server-to-server only. Never read a user's private History or expose full captions.
+        secret = os.getenv("SPEAKY_WEB_ADMIN_BRIDGE_SECRET", "").strip()
+        supplied = request.headers.get("x-speaky-companion-secret", "")
+        if len(secret) < 32 or not hmac.compare_digest(secret.encode(), supplied.encode()):
+            raise HTTPException(403, "Companion bridge unavailable")
+        with closing(catalog_db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE");init(conn)
+            rows = conn.execute("""SELECT id,title,data FROM public_lessons
+                WHERE status='approved' AND kind='YouTube'
+                ORDER BY published DESC, id DESC LIMIT 10""").fetchall()
+        items = []
+        for key, title, raw in rows:
+            try:
+                data = json.loads(raw)
+                if not isinstance(data, dict): continue
+                analysis = data.get("analysis")
+                segments = data.get("segments")
+                if not isinstance(analysis, dict) or not isinstance(segments, list): continue
+                entries = grounded_vocabulary(analysis.get("vocabulary"), segments)
+                vocab = []
+                for entry in entries:
+                    phrase = entry["phrase"].strip()
+                    if not 1 <= len(phrase) <= 70 or len(phrase.split()) > 6: continue
+                    meaning = entry.get("meaning")
+                    category = entry.get("category")
+                    vocab.append({"phrase": phrase,
+                                  "meaning": meaning[:180] if isinstance(meaning, str) else "",
+                                  "category": category[:40] if isinstance(category, str) else ""})
+                    if len(vocab) == 12: break
+                if vocab:
+                    items.append({"id": key, "title": str(title)[:180], "vocabulary": vocab})
+                if len(items) == 3: break
+            except (ValueError, TypeError, KeyError):
+                continue
+        return JSONResponse({"items": items}, headers={"Cache-Control": "no-store"})
 
     @router.post("/publish")
     def publish(request: Request, body: PublishLesson):

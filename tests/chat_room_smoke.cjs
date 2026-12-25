@@ -140,11 +140,17 @@ vm.runInThisContext(fs.readFileSync('static/chat-room.js','utf8'),{filename:'sta
     feed.push({...base,id:crypto.randomUUID(),name:'Jack',points:10,isAdmin:true,text:'Verified admin message'});
     feed.push({...base,id:crypto.randomUUID(),name:'Admin',points:0,isAdmin:false,text:'Ordinary member'});
     feed.push({...base,id:crypto.randomUUID(),name:'Alex [AI]',points:0,isAI:true,text:'AI greeting',markedHelpful:null});
+    feed.push({...base,id:crypto.randomUUID(),name:'Leo [AI]',points:0,isAI:true,text:'Leo lesson chat',markedHelpful:null});
     const connectStart=calls.length;
     window.SpeakyChatRoom.mount(host,'en');await wait();
     assert.ok(calls.slice(connectStart).some(c=>c.path==='admin-session'));assert.ok(find('cr-input'));
     const aiRow=collect(host,c=>c.className.split(' ').includes('cr-message')).find(r=>r.textContent.includes('AI greeting'));
     assert.ok(aiRow.querySelector('.cr-ai-nameplate'));assert.equal(aiRow.querySelector('.cr-np'),null);assert.equal(aiRow.querySelector('.cr-helpful'),null);
+    assert.equal(aiRow.querySelector('.cr-ai-nameplate').textContent,'Alex');
+    const leoRow=collect(host,c=>c.className.split(' ').includes('cr-message')).find(r=>r.textContent.includes('Leo lesson chat'));
+    const leoPlate=leoRow.querySelector('.cr-np-ambassador');
+    assert.ok(leoPlate);assert.equal(leoPlate.textContent,'Leo');assert.equal(leoRow.querySelector('.cr-helpful'),null);
+    assert.match(find('cr-ai-disclosure').textContent,/AI companions/);
     assert.equal(find('cr-auth-form'),null);
     const adminPlate=collect(find('cr-feed'),e=>classes(e).includes('cr-np-admin'));
     assert.equal(adminPlate.length,1);assert.equal(adminPlate[0].textContent,'Admin');

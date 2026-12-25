@@ -68,6 +68,9 @@ async def protect(request: Request, call_next):
     path, method = request.url.path, request.method
     if AUTH and not READY:
         return JSONResponse({'detail':'Speaky authentication is not configured'}, status_code=503)
+    # Dedicated server-to-server endpoint; its handler verifies the shared bridge secret.
+    if method == 'GET' and path == '/api/community/companion-topics':
+        return await call_next(request)
     if method not in ('GET','HEAD','OPTIONS'):
         origin = request.headers.get('origin')
         if request.headers.get('sec-fetch-site') in ('cross-site','same-site') or (origin and origin not in ('https://'+request.headers.get('host',''), 'http://'+request.headers.get('host',''))):
@@ -2622,7 +2625,7 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
 app.include_router(chat_router)
 if PUBLIC_ACCESS:
     from public_feed import build_public_router
-    app.include_router(build_public_router(lambda: db_for("admin"), db_for))
+    app.include_router(build_public_router(lambda: db_for("admin"), db_for, youtube_vocabulary_chunks))
     from lesson_discussion import build_router as discussion_router
     app.include_router(discussion_router(lambda: db_for("admin"), db_for))
 else:
