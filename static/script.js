@@ -289,9 +289,14 @@ function showYouTube(restored = null) {
  const actions = el('div', null, 'youtube-clip-actions');
  const preview = el('button', '▶ Xem đoạn đã chọn');
  const go = el('button', 'Tạo bài học', 'primary');
+ const addCategory=el('button',lang==='vi'?'+ Thêm vào Category':'+ Add to Category','youtube-add-category');
+ addCategory.type='button';
+ addCategory.hidden=true;
+ addCategory.disabled=true;
+ addCategory.title=lang==='vi'?'Chọn chủ đề và đăng bài học đã lưu lên Home':'Choose topics and publish the saved lesson to Home';
  const full=el('button','Select full video');full.type='button';full.hidden=true;
  times.append(full);
- actions.append(preview,go);
+ actions.append(preview,go,addCategory);
  picker.append(el('h3', 'Chọn đoạn video'), el('p', lang==='vi'?'Chọn tối đa 5 phút (300 giây). Toàn bộ đoạn được phân tích một lần và lưu thành một bài học.':'Select up to 5 minutes (300 seconds). The entire selection is analysed once and saved as one lesson.'),
   timeline, scale, times, actions);
  const status = el('p', '', 'note');
@@ -304,6 +309,23 @@ function showYouTube(restored = null) {
  let end = 0;
  let loading = false;
  let generating = false;
+ let savedLesson = null;
+
+ function clearCategory(){
+  savedLesson=null;
+  addCategory.hidden=true;
+  addCategory.disabled=true;
+ }
+ function setCategory(data){
+  if(!/^[a-f0-9]{32}$/.test(data.history_id||'')||!window.SpeakyCommunityHome?.publishFromHistory)return;
+  savedLesson={id:data.history_id,kind:'YouTube',title:data.title||data.media_title||'Untitled',topics:data.analysis?.community_topics||[]};
+  addCategory.hidden=false;
+  addCategory.disabled=false;
+ }
+ addCategory.onclick=()=>{
+  if(!savedLesson||generating||addCategory.disabled||!panel.isConnected)return;
+  window.SpeakyCommunityHome?.publishFromHistory(panel,savedLesson);
+ };
 
  function format(seconds) {
   const pad = n => String(n).padStart(2, '0');
@@ -341,6 +363,7 @@ function showYouTube(restored = null) {
    end = Math.max(1, Math.min(video.end, value));
    start = Math.min(end - 1, Math.max(start, end - maxClip()));
   }
+  clearCategory();
   window.SpeakyListeningLab?.dispose();
   clearMedia();
   $('results')?.remove();
@@ -406,6 +429,7 @@ function showYouTube(restored = null) {
   const reason=data.transcript_fallback_reason==='supadata_not_configured'?' · Chưa có SUPADATA_API_KEY':data.transcript_fallback_reason==='supadata_unavailable'?' · Không có phụ đề gốc phù hợp':data.transcript_fallback_reason==='gemini_not_configured'?' · Chưa có GEMINI_API_KEY':data.transcript_fallback_detail?' · '+data.transcript_fallback_detail:'';
   status.textContent = 'Đã lưu bài học' + range + ' · ' + data.segments.length + ' dòng phụ đề · Nguồn: '+source+reason;
   showResults(data);
+  setCategory(data);
  }
  async function post(path, body) {
   const response = await speakyFetch(path, {
@@ -420,6 +444,7 @@ function showYouTube(restored = null) {
  input.oninput = () => {
   video = null;
   picker.hidden = true;
+  clearCategory();
   window.SpeakyListeningLab?.dispose();
   clearMedia();
   $('results')?.remove();
@@ -429,6 +454,7 @@ function showYouTube(restored = null) {
  load.onclick = async () => {
   const url = input.value.trim();
   if (!url || loading || generating) return;
+  clearCategory();
   loading = true;
   load.disabled = true;
   status.textContent = 'Đang tải audio và kiểm tra thời lượng…';
@@ -488,6 +514,7 @@ function showYouTube(restored = null) {
   const range = { start, end };
   if(range.end-range.start>maxClip()||range.end<=range.start){status.textContent='Invalid lesson duration.';return}
   const selectedLevel='Intermediate', selectedLang=lang;
+  clearCategory();
   full.disabled=preview.disabled=true;
   busy = generating = true;
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;

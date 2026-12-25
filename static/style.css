@@ -689,3 +689,7 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 .youtube-vocab-difference{font-size:14px;margin:8px 0 0!important}
 .result-heading .result-publish{margin:8px 0 0;align-self:flex-start}
 @media(max-width:520px){.youtube-vocab-compare-columns{grid-template-columns:minmax(0,1fr)}}
+
+/* Quick publish shown only for the currently saved selection. */
+.youtube-clip-actions .youtube-add-category{color:#176b9c;border:1px solid #b7d6e7;background:#f1f8fc;white-space:nowrap}
+.youtube-clip-actions .youtube-add-category[hidden]{display:none!important}

@@ -14,18 +14,22 @@ class Element{
 }
 const find=(node,pred)=>pred(node)?node:node.children.map(c=>find(c,pred)).find(Boolean);
 async function scenario(role,length,fail=false,source='youtube'){
- const workspace=new Element('div'),requests=[],displayed=[];
- const context={window:{SpeakyAuth:{role:()=>role}},document:{querySelector:()=>null},$:id=>id==='workspace'?workspace:null,el:(a,b,c)=>new Element(a,b,c),
+ const workspace=new Element('div'),requests=[],displayed=[],publish=[];
+ const context={window:{SpeakyAuth:{role:()=>role},SpeakyCommunityHome:{publishFromHistory:(panel,lesson)=>publish.push({panel,lesson})}},document:{querySelector:()=>null},$:id=>id==='workspace'?workspace:null,el:(a,b,c)=>new Element(a,b,c),
    crypto:{randomUUID:()=> 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'},
    localStorage:{getItem:()=>null},busy:false,lang:'en',confirm:()=>true,youtubeClipURL:()=>'',youtubeController:async()=>({duration:()=>length}),showResults(d){displayed.push(d)},
    speakyFetch:async(path,opt)=>{const body=JSON.parse(opt.body);if(path.includes('timeline'))return {ok:true,json:async()=>(source==='omny'?{media_source:source,omny_asset:'asset',audio_url:'/api/omny/preview/asset',end:length}:{media_source:source,youtube_id:'abcdefghijk',end:length})};
     requests.push(body);
     if(fail&&requests.length===1)return {ok:false,json:async()=>({detail:'mock failure'})};
-    return {ok:true,json:async()=>({history_id:'a'.repeat(32),media_source:source,youtube_id:'abcdefghijk',clip_start:body.start,clip_end:body.end,segments:[]})}
+    return {ok:true,json:async()=>({history_id:'a'.repeat(32),media_source:source,youtube_id:'abcdefghijk',clip_start:body.start,clip_end:body.end,segments:[],title:'Saved original',analysis:{community_topics:['Sports','News']}})}
    }};
  vm.createContext(context);vm.runInContext(view+'\nshowYouTube()',context);
  const button=text=>find(workspace,n=>n.tagName==='button'&&n.textContent===text);
  const url=find(workspace,n=>n.type==='url');url.value=source==='omny'?'https://omny.fm/shows/demo/episode':'https://www.youtube.com/watch?v=abcdefghijk';await button('Tải thời lượng').onclick();
+ const add=button('+ Add to Category');
+ assert.ok(add.hidden&&add.disabled);
+ assert.ok(find(workspace,n=>n.className==='youtube-clip-actions'&&n.children.includes(button('Tạo bài học'))).children.includes(add));
+ add.onclick();assert.equal(publish.length,0);
  const full=button(source==='omny'?'Select full podcast':'Select full video');assert.equal(full.hidden,length>300);
  const max=300;
  assert.ok(find(workspace,n=>n.className==='youtube-clip-times').children.includes(full),'full source button sits on the timestamp row');
@@ -45,10 +49,23 @@ async function scenario(role,length,fail=false,source='youtube'){
  assert.equal(button('Stop after current segment'),undefined);
  if(fail){
   assert.equal(displayed.length,0);
+  assert.ok(add.hidden&&add.disabled);
   await button('Tạo bài học').onclick();
   assert.deepEqual(ranges(),[[start,end],[start,end]]);
  }
  assert.equal(displayed.length,1);
  assert.deepEqual([displayed[0].clip_start,displayed[0].clip_end],[start,end]);
+ assert.ok(!add.hidden&&!add.disabled);
+ const count=requests.length;
+ add.onclick();
+ assert.equal(requests.length,count,'publishing must not reanalyse');
+ assert.equal(publish.length,1);
+ assert.equal(publish[0].lesson.id,displayed[0].history_id);
+ assert.equal(publish[0].lesson.title,'Saved original');
+ assert.deepEqual(Array.from(publish[0].lesson.topics),['Sports','News']);
+ const slider=find(workspace,n=>n.type==='range');slider.value=String(start+1);slider.oninput();
+ assert.ok(add.hidden&&add.disabled,'changing selection clears saved lesson');
+ add.onclick();assert.equal(publish.length,1);
+ url.oninput();assert.ok(add.hidden&&add.disabled);
 }
-(async()=>{await scenario('admin',211);await scenario('admin',300);await scenario('admin',550);await scenario('admin',211,true);await scenario('member',550);await scenario('member',300);await scenario('admin',300,false,'omny');await scenario('member',550,false,'omny');await scenario('member',300,true,'omny');console.log('Single-pass video and podcast: shared 5-minute cap, one full request, later segments and whole-range retry OK')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await scenario('admin',211);await scenario('admin',300);await scenario('admin',550);await scenario('admin',211,true);await scenario('member',550);await scenario('member',300);await scenario('admin',300,false,'omny');await scenario('member',550,false,'omny');await scenario('member',300,true,'omny');console.log('Single-pass video and podcast: shared 5-minute cap, one full request, category quick publish, stale selection protection and whole-range retry OK')})().catch(e=>{console.error(e);process.exitCode=1});
