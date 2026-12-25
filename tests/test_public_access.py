@@ -228,7 +228,7 @@ class PublicAccessTests(unittest.TestCase):
         self.assertEqual(after['data_version'],v.DATA_TARGET)
         self.assertEqual(after['status'],'current')
         self.assertFalse(self.admin.get(detail).json()['available'])
-        self.assertEqual(after['release_code'],'000000004')
+        self.assertEqual(after['release_code'],'000000005')
         self.assertEqual(after['target_version'],'000000002')
         self.assertEqual(after['release_code'],v.RELEASE)
         self.assertEqual(self.admin.post(path,json={}).json()['total'],0)
@@ -261,10 +261,52 @@ class PublicAccessTests(unittest.TestCase):
             token=m.actor_context.set(m.Actor('admin','admin','Admin'))
             try:m.request_youtube_thinking(['set in stone'],cues,'English','test-model')
             finally:m.actor_context.reset(token)
-            task=json.loads(ai.return_value.responses.create.call_args.kwargs['input'])
+            raw=ai.return_value.responses.create.call_args.kwargs['input']
+            self.assertIn('return a JSON object:',raw)
+            task=json.loads(raw.split('return a JSON object: ',1)[1])
             self.assertIn('Nothing is set in stone.',task['caption_contexts'][0]['context'])
             self.assertNotIn('Unrelated material 0 ',task['caption_contexts'][0]['context'])
             self.assertLess(len(json.dumps(task)),500)
+
+    def test_comparison_http400_compatibility_and_safe_details(self):
+        m=self.main
+        from types import SimpleNamespace
+        def rejected(param, code='unsupported_parameter'):
+            exc=Exception.__new__(m.APIStatusError)
+            Exception.__init__(exc,'PRIVATE_PROVIDER_BODY')
+            exc.status_code=400
+            exc.code=code
+            exc.param=param
+            return exc
+        task={'phrases':['get back to you'],'caption_contexts':[{'phrase':'get back to you','context':'Let me get back to you.'}]}
+        response=SimpleNamespace(status='completed',output_text='{"items":[]}')
+        for param,removed,retained in [('reasoning.effort','reasoning','text'),('text.format','text','reasoning')]:
+            with patch.object(m,'OpenAI') as ai:
+                create=ai.return_value.responses.create
+                create.side_effect=[rejected(param),response]
+                actual=m.comparison_response('test-model','Return JSON only',task)
+                self.assertIs(actual,response)
+                first,second=[c.kwargs for c in create.call_args_list]
+                self.assertEqual(first['model'],second['model'])
+                self.assertEqual(first['input'],second['input'])
+                self.assertIn('return a JSON object:',second['input'])
+                self.assertIn(removed,first);self.assertNotIn(removed,second)
+                self.assertIn(retained,second)
+        # Invalid input is not automatically retried; diagnostics are allowlisted.
+        with patch.object(m,'OpenAI') as ai:
+            create=ai.return_value.responses.create
+            create.side_effect=rejected('input','invalid_value')
+            with self.assertRaises(m.APIStatusError) as error:
+                m.comparison_response('test-model','Return JSON only',task)
+            create.assert_called_once()
+            public,retry=m._comparison_error(error.exception,'vi')
+            self.assertFalse(retry);self.assertIn('invalid_value',public.detail)
+            self.assertIn('input',public.detail)
+            self.assertNotIn('PRIVATE_PROVIDER_BODY',public.detail)
+        unsafe=rejected('PRIVATE_PARAM','PRIVATE_CODE')
+        public,retry=m._comparison_error(unsafe,'vi')
+        self.assertNotIn('PRIVATE_',public.detail)
+        self.assertFalse(retry)
 
     def test_smart_upgrade_stop_after_current(self):
         from smart_lesson_upgrade import UpgradeJobs
@@ -335,7 +377,7 @@ class PublicAccessTests(unittest.TestCase):
             provider.assert_called_once()
             self.assertEqual(calls.call_count,2)
             self.assertIn("REQUIRED thinking object",calls.call_args_list[0].kwargs["instructions"])
-            self.assertEqual(json.loads(calls.call_args_list[1].kwargs["input"])["phrases"],[phrase])
+            self.assertEqual(json.loads(calls.call_args_list[1].kwargs["input"].split("return a JSON object: ",1)[1])["phrases"],[phrase])
             lesson=r.json();self.assertTrue(lesson["vocabulary_thinking_auto_attempted"])
             self.assertEqual(lesson["usage"]["total"],30)
             stored=self.admin.get("/api/history/"+lesson["history_id"]).json()["data"]

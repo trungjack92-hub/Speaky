@@ -55,3 +55,13 @@
   Data target remains 000000002; no new lesson schema or forced regeneration.
 - Snapshot job state before reading saved data so a completion response cannot
   report a stale pre-upgrade version.
+
+## V2.3 — HTTP 400 comparison compatibility (release 000000005)
+- Include an explicit JSON instruction in the actual request input, matching
+  the normal lesson-analysis request shape, rather than sending bare JSON.
+- On an HTTP 400 naming an optional incompatible reasoning or text-format
+  setting, retry once without that setting. Keep the same configured model,
+  output-token cap, source text and strict JSON/grounding validation.
+- Other 400 failures are not retried blindly. Show known safe error-code and
+  parameter identifiers in the admin message and Railway logs, never raw
+  provider bodies or credential values. Data target remains 000000002.
