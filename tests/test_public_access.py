@@ -444,12 +444,31 @@ class PublicAccessTests(unittest.TestCase):
         rows=validate([cue(98,99),cue(101,106),cue(535,546)],100,542,"video_absolute_seconds")
         self.assertEqual([(x["start"],x["end"]) for x in rows],[(101,106),(535,542)])
         self.assertEqual(m.gemini_edge_info(rows),{"caption_edge_clipped":1,"caption_edge_excluded":1})
+        # A mildly overlong, ordered suffix is excluded, not squeezed
+        # into the selected clip. All usable cue times/words stay intact.
+        rows=validate(prefix+[cue(435,441),cue(443,444),cue(445,446),cue(447,448)])
+        self.assertEqual(len(rows),143)
+        self.assertEqual(rows[-1]["end"],441)
+        self.assertEqual(m.gemini_edge_info(rows)["caption_edge_excluded"],3)
+        # 2:22 selection with a short silence before the end (old guard failed).
+        short=[cue(0,3,"First caption."),cue(125,135,"Last spoken words."),
+               cue(142.1,143,"Outside one."),cue(143.1,144,"Outside two."),cue(144.1,145,"Outside three.")]
+        rows=validate(short,0,142)
+        self.assertEqual([r["text"] for r in rows],["First caption.","Last spoken words."])
+        self.assertEqual(rows[-1]["end"],135)
+        self.assertEqual(m.gemini_edge_info(rows)["caption_edge_excluded"],3)
+        # A crossing final cue followed by a slightly overlapping outside cue.
+        rows=validate([cue(0,3),cue(139,143),cue(142.5,144)],0,142)
+        self.assertEqual(rows[-1]["end"],142)
+        self.assertEqual(m.gemini_edge_info(rows),{"caption_edge_clipped":1,"caption_edge_excluded":1})
+        # Keep the absolute-timestamp example for the API metadata assertion.
+        rows=validate([cue(98,99),cue(101,106),cue(535,546)],100,542,"video_absolute_seconds")
         for invalid in (
             prefix+[cue(438,480)],  # severe drift
             prefix+[cue(444,447),cue(438,441)],  # returns inside after tail
             prefix+[cue(440,438)],  # reversed
             [cue(0,4),cue(10,14),cue(444,448)],  # disconnected tail
-            prefix+[cue(435,441),cue(443,444),cue(445,446),cue(447,448)],
+            prefix+[cue(435,441),cue(443,444),cue(445,446),cue(443,448)], # backwards outside suffix
         ):
             with self.assertRaises(m.GeminiTranscriptError):validate(invalid)
         from unittest.mock import patch
