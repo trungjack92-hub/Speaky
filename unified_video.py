@@ -75,6 +75,7 @@ def merge_parts(first, second, spec):
                                   and isinstance((v:=a[field].get(key)),str) and v.strip()],
                                  lambda v: v.strip()))
     a = dict(analyses[0])
+    a.pop("expression_coaching",None)  # Legacy batches remap caption IDs; enrich the merged lesson on demand.
     for key in ('vocabulary','grammar','tone','alternatives','dialogue','answer_coaching'):
         items = [item for analysis in analyses for item in array_field(analysis,key) if isinstance(item,dict)]
         if key == 'vocabulary':

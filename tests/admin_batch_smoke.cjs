@@ -28,6 +28,8 @@ async function scenario(role,length,fail=false,source='youtube'){
  const url=find(workspace,n=>n.type==='url');url.value=source==='omny'?'https://omny.fm/shows/demo/episode':'https://www.youtube.com/watch?v=abcdefghijk';await button('Tải thời lượng').onclick();
  const full=button(source==='omny'?'Select full podcast':'Select full video');assert.equal(full.hidden,length>300);
  const max=300;
+ assert.ok(find(workspace,n=>n.className==='youtube-clip-times').children.includes(full),'full source button sits on the timestamp row');
+ assert.equal(find(workspace,n=>n.tagName==='select'),undefined,'no proficiency selector');
  const firstRange=Math.min(length,max);
  assert.ok(find(workspace,n=>n.type==='range'&&n.value===String(firstRange)));
  if(length>max){

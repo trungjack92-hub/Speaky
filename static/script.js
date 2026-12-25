@@ -12,7 +12,7 @@ function showResults(d){
  const title=el('div',null,'result-heading');title.append(el('small','LEARNING SESSION'),el('h2',d.media_source==='omny'?'Podcast Intelligence':timedLesson?'YouTube Intelligence':'Audio Intelligence'),el('p',d.title||historyAudio?.title||chosen?.name||''));out.append(title);const tabs=el('nav',null,'result-tabs'),panel=el('div',null,'result-panel');out.append(tabs,panel);
  function block(label,value,cls){const x=el('div',null,cls||'lesson-block');x.append(el('small',label),el('p',typeof value==='string'?value:'—'));return x}
  function highlight(host,text){const phrases=words.map(w=>w.phrase).filter(Boolean).sort((a,b)=>b.length-a.length);let pos=0;const lower=text.toLowerCase();while(pos<text.length){let hit=-1,word='';for(const phrase of phrases){const i=lower.indexOf(phrase.toLowerCase(),pos);if(i>=0&&(hit<0||i<hit)){hit=i;word=phrase}}if(hit<0){host.append(document.createTextNode(text.slice(pos)));break}host.append(document.createTextNode(text.slice(pos,hit)),el('mark',text.slice(hit,hit+word.length)));pos=hit+word.length}}
- const entries=timedLesson?['Overview','Transcript','Listening Lab','Answer Coach','Vocabulary','Grammar']:['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];for(const name of entries){const b=el('button',timedLesson&&lang==='vi'?({Lesson:'Bài học','Answer Coach':'Học cách trả lời câu hỏi',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);window.SpeakyListeningLab?.dispose();panel.replaceChildren();if(name==='Listening Lab'){window.SpeakyListeningLab.mount(panel,d,lang,{frame:$('youtubePlayer'),connect:youtubeController});return}if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Answer Coach'){const coach=el('div');panel.append(coach);youtubeAnswerCoach(coach,d);return}if(name==='Vocabulary'){if(timedLesson){const vocab=el('div');panel.append(vocab);youtubeVocabulary(vocab,d,words)}else cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));if(timedLesson)youtubeOverviewContext(panel,d);return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);if(timedLesson)youtubeOverviewContext(panel,d);return}
+ const entries=timedLesson?['Overview','Transcript','Listening Lab','Expression Coach','Vocabulary','Grammar']:['Overview','Transcript','Vocabulary','Grammar','Tone','Alternatives'];for(const name of entries){const b=el('button',timedLesson&&lang==='vi'?({Lesson:'Bài học','Expression Coach':'Học cách diễn đạt',Transcript:'Phụ đề',Vocabulary:'Từ vựng'}[name]||name):name);b.onclick=()=>{for(const x of tabs.children)x.classList.toggle('active',x===b);window.SpeakyListeningLab?.dispose();panel.replaceChildren();if(name==='Listening Lab'){window.SpeakyListeningLab.mount(panel,d,lang,{frame:$('youtubePlayer'),connect:youtubeController});return}if(name==='Lesson'){const lesson=el('div');panel.append(lesson);youtubeQuickLesson(lesson,d,words);return}if(name==='Expression Coach'){const coach=el('div');panel.append(coach);youtubeExpressionCoach(coach,d);return}if(name==='Vocabulary'){if(timedLesson){const vocab=el('div');panel.append(vocab);youtubeVocabulary(vocab,d,words)}else cards(panel,words);return}if(name==='Overview'){const o=a.overview;if(!o||typeof o!=='object'){panel.append(el('p',String(o||'—')));if(timedLesson)youtubeOverviewContext(panel,d);return}const metrics=el('div',null,'metrics');for(const [n,l] of [[String(words.length),'Expressions'],[String(Array.isArray(a.grammar)?a.grammar.length:0),'Grammar patterns']]){const m=el('div');m.append(el('strong',n),el('small',l));metrics.append(m)}const summary=el('article',null,'lesson');summary.append(block('SUMMARY',o.summary));const takeaway=el('article',null,'lesson');takeaway.append(block('KEY TAKEAWAY',o.takeaway));panel.append(metrics,summary,takeaway);const tags=el('div',null,'tags');for(const t of Array.isArray(o.topics)?o.topics:[])tags.append(el('span',t));panel.append(tags);if(timedLesson)youtubeOverviewContext(panel,d);return}
  if(name==='Transcript'&&Array.isArray(d.segments)&&d.segments.length){if(timedLesson)youtubeTranscript(panel,d,highlight);else interactiveTranscript(panel,d,words,highlight);return}if(name==='Transcript'){const toggle=el('button',lang==='vi'?'Ẩn bản dịch':'Hide translation');const list=el('div',null,'dialogue');let visible=true;toggle.onclick=()=>{visible=!visible;list.classList.toggle('hide-translation',!visible);toggle.textContent=visible?'Hide translation':'Show translation'};panel.append(toggle,list);const chunks=Array.isArray(a.dialogue)?a.dialogue.filter(x=>x&&typeof x.text==='string'):[];const norm=t=>String(t).replace(/\s+/g,' ').trim();if(norm(chunks.map(x=>x.text).join(' '))!==norm(d.transcript)){list.append(el('p',lang==='vi'?'Bản gốc đầy đủ (bản chia đoạn chưa khớp hoàn toàn).':'Full original (segmented version did not match exactly).'));for(const t of String(d.transcript||'').match(/[^.!?]+[.!?]*|[.!?]+/g)||[]){const p=el('p',null,'utterance');highlight(p,t.trim());list.append(p)}return}for(const [i,c] of chunks.entries()){const row=el('article',null,'utterance');row.append(el('small',String(i+1).padStart(2,'0')));const p=el('p');highlight(p,c.text);row.append(p,el('p',c.translation,'translation'));list.append(row)}return}
  const value=a[name.toLowerCase()];if(!Array.isArray(value)){panel.append(el('p',String(value||'—'),'result-text'));return}for(const [i,v] of value.entries()){if(!v||typeof v!=='object')continue;const card=el('article',null,'lesson');card.append(el('small',name.toUpperCase()+' / '+String(i+1).padStart(2,'0')));if(v.title)card.append(el('h3',v.title));if(v.pattern){const pat=el('div',null,'pattern');pat.append(el('small','PATTERN'));const parts=el('div',null,'pattern-parts');for(const [i,t] of v.pattern.split('+').entries()){if(i)parts.append(el('span','+'));parts.append(el('b',t.trim()))}pat.append(parts);card.append(pat)}card.append(block('ORIGINAL',v.original));if(v.alternative)card.append(block('ALTERNATIVE',v.alternative,'pattern'));card.append(el('p',v.explanation));if(typeof v.example==='string'&&v.example.trim())card.append(block('EXAMPLE',v.example,'pattern'));else if(Array.isArray(v.example))for(const e of v.example.filter(x=>typeof x==='string'))card.append(block('EXAMPLE',e,'pattern'));if(Array.isArray(v.examples))for(const e of v.examples.filter(x=>typeof x==='string'&&x.trim()!==String(v.original||'').trim()))card.append(block('PRACTICE',e));for(const [label,key] of [['CASUAL','casual'],['AUSTRALIAN CASUAL','australian'],['PROFESSIONAL','professional'],['DIRECT','direct'],['BALANCED','balanced'],['DIPLOMATIC','diplomatic'],['WHEN TO USE','usage']])if(v[key])card.append(block(label,v[key],'variant'));panel.append(card)}if(!value.length)panel.append(el('p','—'))};tabs.append(b)}$('workspace').append(out);tabs.firstChild.click();return out}
 
@@ -284,13 +284,10 @@ function showYouTube(restored = null) {
 
  const actions = el('div', null, 'youtube-clip-actions');
  const preview = el('button', '▶ Xem đoạn đã chọn');
- const level = el('select');
- level.setAttribute('aria-label', 'Trình độ bài học');
- for (const name of ['Beginner', 'Intermediate', 'Advanced']) level.append(el('option', name));
- level.value = localStorage.getItem('speakyLevel') || 'Intermediate';
  const go = el('button', 'Tạo bài học', 'primary');
-  const full=el('button','Select full video');full.type='button';full.hidden=true;
- actions.append(preview, level, go, full);
+ const full=el('button','Select full video');full.type='button';full.hidden=true;
+ times.append(full);
+ actions.append(preview,go);
  picker.append(el('h3', 'Chọn đoạn video'), el('p', lang==='vi'?'Chọn tối đa 5 phút (300 giây). Toàn bộ đoạn được phân tích một lần và lưu thành một bài học.':'Select up to 5 minutes (300 seconds). The entire selection is analysed once and saved as one lesson.'),
   timeline, scale, times, actions);
  const status = el('p', '', 'note');
@@ -486,8 +483,8 @@ function showYouTube(restored = null) {
   const selected = video;
   const range = { start, end };
   if(range.end-range.start>maxClip()||range.end<=range.start){status.textContent='Invalid lesson duration.';return}
-  const selectedLevel=level.value, selectedLang=lang;
-  full.disabled=preview.disabled=level.disabled=true;
+  const selectedLevel='Intermediate', selectedLang=lang;
+  full.disabled=preview.disabled=true;
   busy = generating = true;
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
   media.querySelector('audio')?.pause();
@@ -507,7 +504,7 @@ function showYouTube(restored = null) {
    }
   } finally {
    busy = generating = false;
-   full.disabled=preview.disabled=level.disabled=false;
+   full.disabled=preview.disabled=false;
    go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;
   }
  };
@@ -1037,11 +1034,12 @@ function youtubeVocabulary(host, data, words) {
 
 // Cache each selected answer independently; switching questions never reuses another answer's image.
 const answerInfographicJobs = new WeakMap();
-function answerInfographicControl(data, pairIndex, region){
+function answerInfographicControl(data, pairIndex, region, view='answer'){
  const vi=lang==='vi';
+ const cacheIndex=view+':'+pairIndex;
  const button=el('button','✦ Infographic','answer-infographic-button');
  button.type='button';button.disabled=!data.history_id;button.setAttribute('aria-expanded','false');
- button.title=vi?'Vẽ infographic từ câu trả lời này (AI)':'Create an infographic from this answer (AI)';
+ button.title=vi?'Vẽ infographic từ đoạn này (AI)':'Create an infographic from this passage (AI)';
  region.hidden=true;
  const status=el('p',null,'answer-infographic-status');status.setAttribute('role','status');
  region.append(status);
@@ -1088,19 +1086,19 @@ function answerInfographicControl(data, pairIndex, region){
   region.replaceChildren(status);
   let jobs=answerInfographicJobs.get(data);
   if(!jobs){jobs=new Map();answerInfographicJobs.set(data,jobs);}
-  let job=jobs.get(pairIndex);
+  let job=jobs.get(cacheIndex);
   if(!job){
    job=(async()=>{
-    const response=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/answer-infographic?index='+pairIndex,{method:'POST'});
+    const response=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/answer-infographic?index='+pairIndex+'&view='+view,{method:'POST'});
     const result=await response.json().catch(()=>({}));
     if(!response.ok||!result.outline||!Array.isArray(result.outline.groups))throw Error(typeof result.detail==='string'?result.detail:'Infographic request failed.');
     return result;
-   })().catch(error=>{jobs.delete(pairIndex);throw error;});
-   jobs.set(pairIndex,job);
+   })().catch(error=>{jobs.delete(cacheIndex);throw error;});
+   jobs.set(cacheIndex,job);
   }
   try{
    const result=await job;
-   if(!result.url)jobs.delete(pairIndex);
+   if(!result.url)jobs.delete(cacheIndex);
    if(!region.isConnected)return;
    const exact=outlineView(result.outline);
    if(result.url){
@@ -1112,7 +1110,7 @@ function answerInfographicControl(data, pairIndex, region){
      details.append(el('summary',vi?'Xem nội dung và cụm từ':'Read the learning text'),exact);
      const view=el('a',vi?'Mở ảnh lớn':'Open full-size infographic');view.href=result.url;view.target='_blank';view.rel='noopener';
      region.replaceChildren(img,view,details);rendered=true;return;
-    }catch{jobs.delete(pairIndex);}
+    }catch{jobs.delete(cacheIndex);}
    }
    if(!region.isConnected)return;
    status.textContent=vi?'Chưa vẽ được ảnh. Các cụm từ gốc đã sẵn sàng.':'Image unavailable. Your source phrases are ready.';
@@ -1132,6 +1130,92 @@ function answerInfographicControl(data, pairIndex, region){
   if(!region.hidden){load();region.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
  };
  return button;
+}
+
+function youtubeExpressionCoach(host,data){
+ const vi=lang==='vi',t=(v,e)=>vi?v:e;
+ const area=el('div',null,'answer-coach-content expression-coach');
+ const status=el('p',null,'answer-coach-status');status.setAttribute('role','status');
+ host.append(area,status);
+ let index=0,loading=false;
+ function playButton(range){
+  const frame=$('youtubePlayer');
+  if(!frame||!range||!Number.isFinite(range.start)||!Number.isFinite(range.end)||range.end<=range.start)return null;
+  const b=el('button',t('▶ Nghe','▶ Listen'),'answer-coach-listen');b.type='button';
+  b.onclick=async()=>{b.disabled=true;try{const c=await youtubeController(frame);if(host.isConnected)c.play(range.start,range.end,false)}catch(e){status.textContent=e.message}finally{b.disabled=false}};
+  return b;
+ }
+ function draw(){
+  area.replaceChildren();
+  const passages=data.analysis?.expression_coaching;
+  if(!Array.isArray(passages)){
+   const intro=el('article',null,'answer-coach-empty');
+   intro.append(el('h3',t('Học cách diễn đạt','Learn to express ideas')),el('p',t('Khám phá cách người nói triển khai ý, chọn cụm từ, sử dụng hình ảnh và liên kết lập luận từ phụ đề đã lưu.','Explore how the speaker develops ideas, chooses phrases, uses imagery and connects their reasoning in the saved captions.')));
+   const go=el('button',t('Phân tích cách diễn đạt (AI)','Analyse expression (AI)'),'primary');
+   go.disabled=loading||!data.history_id;go.type='button';
+   go.onclick=async()=>{
+    if(go.disabled||loading)return;loading=true;go.disabled=true;status.textContent=t('Đang phân tích…','Analysing…');
+    try{
+     const r=await speakyFetch('/api/history/'+encodeURIComponent(data.history_id)+'/youtube-expression-coach?lang='+(vi?'vi':'en'),{method:'POST'});
+     const d=await r.json();
+     if(!r.ok||!Array.isArray(d.expression_coaching))throw Error(typeof d.detail==='string'?d.detail:'Analysis failed.');
+     data.analysis=data.analysis||{};data.analysis.expression_coaching=d.expression_coaching;
+     if(host.isConnected){index=0;draw();status.textContent='';}
+    }catch(e){status.textContent=e.message}finally{loading=false;go.disabled=false}
+   };
+   intro.append(go);area.append(intro);
+  }else{
+   const valid=passages.filter(p=>p&&p.title&&p.quote&&Array.isArray(p.steps)&&p.steps.length);
+   if(!valid.length){
+    const empty=el('article',null,'answer-coach-empty');
+    empty.append(el('h3',t('Chưa có đoạn diễn đạt phù hợp','No suitable expression passage')),el('p',t('Không đủ lời nói rõ ràng trong phụ đề đã lưu để phân tích đáng tin cậy.','The saved captions do not contain enough clear speech for reliable analysis.')));area.append(empty);
+   }else{
+    index=Math.min(index,valid.length-1);const p=valid[index];
+    const nav=el('div',null,'answer-coach-nav');
+    const back=el('button',t('‹ Trước','‹ Previous')),next=el('button',t('Tiếp theo ›','Next ›'));
+    back.disabled=index===0;next.disabled=index===valid.length-1;
+    back.onclick=()=>{if(index>0){index--;draw()}};next.onclick=()=>{if(index<valid.length-1){index++;draw()}};
+    nav.append(back,el('strong',t('Đoạn ','Passage ')+(index+1)+' / '+valid.length),next);area.append(nav);
+    const region=el('section',null,'answer-infographic-region'),bar=el('div',null,'answer-infographic-bar');
+    bar.append(answerInfographicControl(data,passages.indexOf(p),region,'expression'));area.append(bar,region);
+    const original=el('article',null,'answer-coach-answer');
+    const head=el('div',null,'answer-coach-section-head');
+    head.append(el('h3',p.title));const play=playButton(p.range);if(play)head.append(play);
+    original.append(head,el('small',t('Lời gốc','Original wording'),'answer-coach-timing'),el('p',p.quote,'answer-coach-quote'));
+    area.append(original);
+    const detail=el('section',null,'answer-coach-detail');
+    detail.append(el('h3',t('Cách phát triển và liên kết ý','How the ideas develop')));
+    const flow=el('div',null,'answer-coach-flow');
+    p.steps.forEach((step,i)=>{if(i)flow.append(el('span','→','answer-coach-arrow'));flow.append(el('span',step.role,'answer-coach-role'))});detail.append(flow);
+    const steps=el('ol',null,'answer-coach-steps');
+    for(const step of p.steps){
+     const li=el('li',null,'answer-coach-step'),head=el('div',null,'answer-coach-section-head');
+     head.append(el('h4',step.role));const listen=playButton(step.range);if(listen)head.append(listen);
+     li.append(head,el('blockquote',step.quote,'answer-coach-step-quote'),el('p',step.explanation,'answer-coach-explanation'));
+     if(Array.isArray(step.phrases)&&step.phrases.length){
+      const list=el('div',null,'expression-phrases');
+      for(const phrase of step.phrases){
+       const card=el('div',null,'expression-phrase');
+       card.append(el('strong',phrase.phrase),el('p',phrase.effect),el('small',t('Ví dụ mới','New example')),el('p',phrase.example,'expression-example'));list.append(card);
+      }
+      li.append(list);
+     }
+     if(step.imagery){const image=el('div',null,'expression-imagery');image.append(el('strong',t('Hình ảnh và liên tưởng','Imagery and associations')),el('p',step.imagery));li.append(image)}
+     if(step.frame){const model=el('div',null,'answer-coach-frame');model.append(el('small',t('Mẫu diễn đạt có thể tái sử dụng','Reusable expression pattern')),el('strong',step.frame));li.append(model)}
+     steps.append(li);
+    }
+    detail.append(steps);area.append(detail);
+    const transfer=el('section',null,'answer-coach-transfer');transfer.append(el('h3',t('Áp dụng vào tình huống khác','Apply it in another situation')),el('p',p.transfer));area.append(transfer);
+   }
+  }
+  // Keep previous question-and-answer learning and its images available on demand.
+  const extra=el('details',null,'answer-coach-empty expression-legacy');
+  extra.append(el('summary',t('Phân tích hỏi – đáp (bổ sung)','Question & answer analysis (optional)')));
+  const legacy=el('div');extra.append(legacy);let mounted=false;
+  extra.ontoggle=()=>{if(extra.open&&!mounted){mounted=true;youtubeAnswerCoach(legacy,data)}};
+  area.append(extra);
+ }
+ draw();
 }
 
 function youtubeAnswerCoach(host,data){

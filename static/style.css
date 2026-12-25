@@ -657,3 +657,15 @@ header .right{justify-content:flex-end;gap:8px;min-width:0}header .top-tools{dis
 
 .clean-transcript-row.is-playing .clean-transcript-source-cue.is-current-cue{color:#126783;text-decoration:underline;text-decoration-color:#72aabc;text-underline-offset:3px}
 .caption-edge-note{display:block;color:#607184;font-size:12px;margin-top:4px}
+
+.youtube-clip-times > button{margin:0;white-space:nowrap}
+.expression-coach .answer-coach-step-quote{font-weight:500}
+.expression-phrases{display:grid;gap:10px;margin-top:12px}
+.expression-phrase{border-top:1px solid #dbe7eb;padding-top:10px}
+.expression-phrase strong,.expression-imagery strong{font-size:15px;color:#1b6279}
+.expression-phrase p,.expression-imagery p{font-size:14px;line-height:1.6;margin:5px 0 8px;color:#405867}
+.expression-phrase small{font-size:12px;color:#617888}
+.expression-phrase .expression-example{color:#223648;font-style:italic}
+.expression-imagery{background:#fff7e8;border-radius:8px;padding:12px;margin-top:12px}
+.expression-legacy summary{cursor:pointer;font-weight:650;color:#166e8a}
+.expression-legacy[open] > div{margin-top:14px}

@@ -43,6 +43,38 @@ class PublicAccessTests(unittest.TestCase):
         for c in self.clients:c.close()
         self.mock.stop();self.env.stop();self.tmp.cleanup()
 
+    def test_expression_coach_monologue_and_saved_lesson(self):
+        from types import SimpleNamespace
+        m=self.main
+        segments=[{"id":"1","start":2,"end":5,"text":"We need a clear roadmap."},
+                  {"id":"2","start":5,"end":9,"text":"Start with the most urgent task."},
+                  {"id":"3","start":10,"end":12,"text":"Unclear words","uncertain":True}]
+        raw=[{"title":"Plan the work","transfer":"Begin with the goal and then prioritise.",
+              "steps":[{"segment_ids":["1"],"role":"Aim","explanation":"Introduce the goal.",
+                        "imagery":"A roadmap conveys planned direction.","frame":"We need a clear plan for ...",
+                        "phrases":[{"phrase":"clear roadmap","effect":"Concrete image","example":"We need a clear roadmap for the project."},
+                                   {"phrase":"made up phrase","effect":"Not present","example":"Example"}]},
+                       {"segment_ids":["2"],"role":"Action","explanation":"Give a practical next step.","phrases":[]}]}]
+        checked=m.expression_coach_passages(raw,segments)
+        self.assertEqual(checked[0]["quote"],"We need a clear roadmap. Start with the most urgent task.")
+        self.assertEqual(checked[0]["range"],{"start":2,"end":9})
+        self.assertEqual(len(checked[0]["steps"][0]["phrases"]),1)
+        self.assertEqual(m.expression_coach_passages([{**raw[0],"steps":[{**raw[0]["steps"][0],"segment_ids":["1","3"]}]}],segments),[])
+        self.assertEqual(m.expression_coach_passages([{**raw[0],"steps":[{**raw[0]["steps"][0],"segment_ids":["3"]}]}],segments),[])
+        with m.db_for("admin") as db:
+            db.execute("UPDATE lessons SET data=? WHERE id=?",(json.dumps({"segments":segments}),self.admin_key))
+        route="/api/history/"+self.admin_key+"/youtube-expression-coach"
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"test-only"}),patch.object(m,"OpenAI") as ai:
+            ai.return_value.responses.create.return_value=SimpleNamespace(status="completed",usage=None,output_text=json.dumps({"expression_coaching":raw}))
+            self.assertEqual(self.guest.post(route).status_code,401)
+            self.assertEqual(self.alice.post(route).status_code,404)
+            r=self.admin.post(route);self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(r.json()["expression_coaching"],checked)
+            self.assertTrue(self.admin.post(route).json()["cached"])
+            ai.return_value.responses.create.assert_called_once()
+        self.assertEqual(m.quota_kind(route),"ai")
+        self.assertEqual(self.admin.get("/api/history/"+self.admin_key).json()["data"]["analysis"]["expression_coaching"],checked)
+
     def test_native_caption_alignment_and_fallback(self):
         m=self.main
         def cue(i,a,b,text,**kwargs):
