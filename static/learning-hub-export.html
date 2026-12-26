@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speaky · Learning Hub Export</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fc;color:#25334a;font:16px system-ui,sans-serif}main{max-width:900px;margin:35px auto;padding:0 18px}h1{font-size:30px;letter-spacing:-.8px;margin:15px 0 10px}p{line-height:1.6;color:#63738b}a{color:#2363df;text-decoration:none;font-weight:650}.panel{background:white;border:1px solid #e0e7f2;border-radius:14px;padding:22px;margin:20px 0}button,a.btn{border:1px solid #cfd9e9;background:#fff;color:#284569;border-radius:8px;padding:10px 14px;font:600 14px system-ui;cursor:pointer;display:inline-block}button.primary,a.primary{background:#2864e6;color:#fff;border-color:#2864e6}button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:15px 0}.search{width:100%;padding:12px;border:1px solid #cfd9e9;border-radius:9px;font:inherit}.row{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:start;padding:15px 0;border-bottom:1px solid #eef1f7}.row input{width:17px;height:17px;accent-color:#2864e6}.row strong{display:block}.muted{color:#75869c;font-size:13px}.tag{display:inline-block;padding:4px 8px;background:#eaf1ff;border-radius:6px;color:#2864d9;font-size:12px}.status{white-space:pre-wrap;line-height:1.5;font-size:14px}.warn{color:#a45325}label{cursor:pointer}.header{display:flex;align-items:center;justify-content:space-between;gap:10px}.logo{font-size:23px;color:#182d53;letter-spacing:-1px;font-weight:800}.logo b{display:inline-grid;place-items:center;background:#2864e6;color:white;width:37px;height:37px;border-radius:11px;margin-right:8px}.count{font-weight:700;color:#1d58d1}.steps{padding-left:20px;line-height:1.8;color:#4d6080}.row:last-child{border:0}@media(max-width:520px){main{margin:15px auto}.panel{padding:15px}.row{grid-template-columns:22px 1fr}.tag{grid-column:2}}
+</style>
+<script defer src="/learning-hub-export.js"></script><script defer src="/learning-hub-export-ui.js"></script>
+</head>
+<body><main>
+<div class="header"><a class="logo" href="/"><b>S</b>Speaky</a><a href="/">Về Speaky</a></div>
+<h1>Chuyển bài học sang Learning Hub</h1>
+<p>Xuất nội dung video/audio đã tạo trong History. Không chạy lại AI, không sửa hay xóa bất kỳ bài học nào trong Speaky.</p>
+<div class="panel"><div class="actions"><button id="refresh">Tải History</button><button id="all" disabled>Chọn tất cả bài đang hiển thị</button><button id="clear" disabled>Bỏ chọn</button></div>
+<input type="search" id="search" class="search" placeholder="Tìm tên video/audio..." aria-label="Tìm bài học">
+<p class="status" id="status" role="status" aria-live="polite">Đang tải History…</p><div id="lessons"></div>
+<div class="actions"><span id="count" class="count">0 bài đã chọn</span><button id="export" class="primary" disabled>Xuất JSON Learning Hub</button></div>
+<p class="muted">Bài nghe hoặc lý do sai được tạo lúc học mà chưa lưu vào History sẽ không có trong file. Chỉ chọn bài chưa nhập để tránh trùng lặp; ôn luyện và ghi chú bên Hub không bị chỉnh sửa bởi trang này.</p></div>
+<div class="panel"><h2>Cách nhập vào Learning Hub</h2><ol class="steps"><li>Đăng nhập vào Speaky bằng tài khoản của anh.</li><li>Chọn bài học và tải JSON ở trên.</li><li>Mở Learning Hub, chọn <strong>Nhập bài</strong> rồi chọn file vừa tải.</li></ol>
+<a class="btn primary" href="https://speaky-learning-hub.restfulwasp512.chatgpt.site" target="_blank" rel="noopener noreferrer">Mở Learning Hub</a></div>
+</main></body></html>

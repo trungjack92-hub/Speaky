@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speaky YouTube Studio</title>
+  <style>
+    :root{--bg:#0b1020;--panel:#121a30;--panel2:#18223f;--text:#eef2ff;--muted:#9aa7c7;--accent:#38bdf8;--ok:#34d399;--b:rgba(148,163,184,.2)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+    header{padding:14px 24px;border-bottom:1px solid var(--b);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:rgba(11,16,32,.92);position:sticky;top:0;z-index:10}
+    .brand{font-weight:700;font-size:1.1rem}.brand span{color:var(--accent)}
+    .pill{font-size:.8rem;padding:4px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--b);color:var(--muted)}
+    .pill.ok{color:var(--ok);border-color:rgba(52,211,153,.4)}
+    .wrap{max-width:1280px;margin:20px auto;padding:0 18px 56px;display:grid;grid-template-columns:1fr 1.15fr;gap:20px}
+    @media(max-width:960px){.wrap{grid-template-columns:1fr}}
+    .card{background:var(--panel);border:1px solid var(--b);border-radius:14px;padding:18px}
+    .card h2{margin:0 0 12px;font-size:1.02rem}
+    label{display:block;font-size:.84rem;color:var(--muted);margin:10px 0 5px}
+    input,select,textarea{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--b);background:var(--panel2);color:var(--text);font-size:.92rem}
+    textarea{min-height:145px;resize:vertical;font-family:inherit}
+    .player{margin-top:12px;aspect-ratio:16/9;width:100%;border-radius:12px;overflow:hidden;background:#060913;border:1px solid var(--b);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+    .player iframe{width:100%;height:100%;border:0}
+    .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+    button{border:none;border-radius:10px;padding:9px 15px;font-weight:600;font-size:.88rem;cursor:pointer}
+    .btn1{background:var(--accent);color:#05121f}.btn2{background:var(--panel2);color:var(--text);border:1px solid var(--b)}
+    .btn-sm{padding:5px 10px;font-size:.78rem;border-radius:8px;background:rgba(56,189,248,.14);color:var(--accent);border:1px solid rgba(56,189,248,.3)}
+    .btn-sm.saved{background:rgba(52,211,153,.16);color:var(--ok);border-color:rgba(52,211,153,.4)}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+    .tab{padding:7px 13px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--b);font-size:.84rem;font-weight:600}
+    .tab.active{background:var(--accent);color:#05121f;border-color:var(--accent)}
+    .box{padding:12px 14px;border-radius:10px;background:var(--panel2);border:1px solid var(--b);margin-bottom:10px}
+    .box:last-child{margin-bottom:0}
+    .row-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+    .t{font-weight:700;color:var(--accent)}.vi{color:var(--ok);font-weight:500}.muted{color:var(--muted);font-size:.86rem}
+    .ex{margin-top:6px;padding-left:10px;border-left:2px solid rgba(56,189,248,.5);font-size:.88rem}
+    .scale-box{margin-top:8px;padding:9px 11px;border-radius:8px;background:rgba(11,16,32,.55);border:1px solid rgba(148,163,184,.12);font-size:.87rem}
+    .scale-lbl{font-size:.72rem;font-weight:700;letter-spacing:.04em;color:var(--accent);text-transform:uppercase;display:block;margin-bottom:2px}
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+    .err{margin-top:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.45);color:#fecaca;white-space:pre-wrap;font-size:.88rem}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Speaky <span>YouTube Studio</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <span id="cachePill" class="pill">Cache: —</span>
+      <span id="tokenPill" class="pill">Tokens: —</span>
+      <span id="savedPill" class="pill">Saved: 0</span>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <h2>1. Video & Transcript</h2>
+      <label for="ytUrl">Link hoặc ID YouTube</label>
+      <input id="ytUrl" type="text" value="[https://www.youtube.com/shorts/ed7Eo3p2uO8](https://www.youtube.com/shorts/ed7Eo3p2uO8)" />
+      <div class="player" id="playerBox"></div>
+
+      <label for="accent">Accent trọng tâm</label>
+      <select id="accent">
+        <option value="Australian English" selected>Australian English</option>
+        <option value="US English">US English</option>
+        <option value="UK English">UK English</option>
+      </select>
+
+      <label for="transcript">Transcript / Hội thoại <span id="charCount" class="muted"></span></label>
+      <textarea id="transcript" placeholder="Bấm 'Lấy phụ đề YouTube' hoặc dán transcript thực tế của video vào đây..."></textarea>
+
+      <div class="actions">
+        <button class="btn1" id="runBtn" onclick="analyze()">Phân tích ngay</button>
+        <button class="btn2" type="button" onclick="fetchAutoTranscript()">Lấy phụ đề YouTube</button>
+        <button class="btn2" type="button" onclick="clearCacheAndAnalyze()">Phân tích lại (bỏ cache)</button>
+        <button class="btn2" type="button" onclick="clearTranscriptBox()">Xóa ô transcript</button>
+      </div>
+      <div id="errBox" class="err" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <div class="tabs" id="tabBar">
+        <button class="tab active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
+        <button class="tab" data-tab="transcript" onclick="switchTab('transcript')">Transcript</button>
+        <button class="tab" data-tab="vocabulary" onclick="switchTab('vocabulary')">Vocabulary</button>
+        <button class="tab" data-tab="tone" onclick="switchTab('tone')">Tone</button>
+        <button class="tab" data-tab="alternatives" onclick="switchTab('alternatives')">Alternatives</button>
+      </div>
+      <div id="tabBody" class="muted">Dán link YouTube, bấm <strong>Lấy phụ đề YouTube</strong> (hoặc dán transcript thật), rồi bấm <strong>Phân tích ngay</strong>.</div>
+    </div>
+  </div>
+
+  <script>
+    let latestData = null;
+    let currentTab = "overview";
+    let hideVi = false;
+    let vocabFilter = "";
+    const savedSet = new Set(JSON.parse(localStorage.getItem("speaky_saved_items") || "[]"));
+
+    function updateCharCount() {
+      const len = (document.getElementById("transcript").value || "").trim().length;
+      document.getElementById("charCount").textContent = len ? `(${len} ký tự)` : "(trống)";
+    }
+
+    function updateSavedPill() {
+      document.getElementById("savedPill").textContent = "Saved: " + savedSet.size;
+    }
+
+    function toggleSave(key, btnEl) {
+      if (savedSet.has(key)) {
+        savedSet.delete(key);
+        if (btnEl) { btnEl.textContent = "+ Save"; btnEl.classList.remove("saved"); }
+      } else {
+        savedSet.add(key);
+        if (btnEl) { btnEl.textContent = "✓ Saved"; btnEl.classList.add("saved"); }
+      }
+      localStorage.setItem("speaky_saved_items", JSON.stringify([...savedSet]));
+      updateSavedPill();
+    }
+
+    function getVid(raw) {
+      const s = (raw || "").trim();
+      if (s.length === 11 && /^[A-Za-z0-9_-]+$/.test(s)) return s;
+      const markers = ["watch?v=", "v=", "/shorts/", "/embed/", "/v/", "youtu.be/"];
+      for (const mk of markers) {
+        const idx = s.indexOf(mk);
+        if (idx !== -1) {
+          const rest = s.slice(idx + mk.length).split(/[?&#/]/)[0];
+          if (rest.length === 11 && /^[A-Za-z0-9_-]+$/.test(rest)) return rest;
+        }
+      }
+      return null;
+    }
+
+    function renderPlayer() {
+      const vid = getVid(document.getElementById("ytUrl").value);
+      document.getElementById("playerBox").innerHTML = vid
+        ? '<iframe src="[https://www.youtube.com/embed/](https://www.youtube.com/embed/)' + vid + '" allowfullscreen></iframe>'
+        : "Chưa nhận diện được Video ID hợp lệ.";
+    }
+
+    function clearTranscriptBox() {
+      document.getElementById("transcript").value = "";
+      updateCharCount();
+    }
+
+    async function fetchAutoTranscript() {
+      const err = document.getElementById("errBox");
+      err.style.display = "none";
+      const url = document.getElementById("ytUrl").value.trim();
+      try {
+        const r = await fetch("/api/lab/youtube/transcript?url=" + encodeURIComponent(url));
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status));
+        if (d.available && d.transcript) {
+          document.getElementById("transcript").value = d.transcript;
+          updateCharCount();
+        } else {
+          err.style.display = "block";
+          err.textContent = d.reason || "Không tự động lấy được phụ đề; hãy dán transcript thủ công.";
+        }
+      } catch (e) {
+        err.style.display = "block";
+        err.textContent = e && e.message ? e.message : String(e);
+      }
+    }
+
+    async function clearCacheAndAnalyze() {
+      try {
+        await fetch("/api/lab/youtube/cache/clear", { method: "POST" });
+      } catch (_) {}
+      await analyze();
+    }
+
+    function esc(x) {
+      return String(x ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      document.querySelectorAll(".tab").forEach(el => {
+        el.classList.toggle("active", el.dataset.tab === tabName);
+      });
+      if (latestData) renderTabContent(latestData);
+    }
+
+    async function analyze() {
+      const btn = document.getElementById("runBtn");
+      const err = document.getElementById("errBox");
+      err.style.display = "none";
+      err.textContent = "";
+      renderPlayer();
+      btn.disabled = true;
+      btn.textContent = "Đang phân tích...";
+      try {
+        const r = await fetch("/api/lab/youtube/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            youtube_url: document.getElementById("ytUrl").value.trim(),
+            focus_accent: document.getElementById("accent").value,
+            transcript: document.getElementById("transcript").value.trim()
+          })
+        });
+        const rawText = await r.text();
+        let d = {};
+        try { d = JSON.parse(rawText); } catch (_) { d = { detail: rawText }; }
+        if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status));
+        latestData = d;
+
+        const cp = document.getElementById("cachePill");
+        cp.textContent = d._cached ? "Cache: HIT (0 token)" : "Cache: MISS (Fresh AI)";
+        cp.className = d._cached ? "pill ok" : "pill";
+
+        const u = d._meta?.usage || {};
+        document.getElementById("tokenPill").textContent = "Tokens: " + (u.input_tokens ?? 0) + " in / " + (u.output_tokens ?? 0) + " out";
+        renderTabContent(d);
+      } catch (e) {
+        err.style.display = "block";
+        err.textContent = e && e.message ? e.message : String(e);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Phân tích ngay";
+      }
+    }
+
+    function renderTabContent(d) {
+      const out = document.getElementById("tabBody");
+
+      if (currentTab === "overview") {
+        const c = d.accent_and_context || {};
+        const pats = d.native_patterns || [];
+        const sls = d.slang_and_phrases || [];
+        out.innerHTML =
+          '<div class="box">' +
+            '<div class="t">Accent & Ngữ cảnh</div>' +
+            '<div><strong>Accent:</strong> ' + esc(c.accent || "—") + ' · <span class="muted">' + esc(c.setting || "—") + '</span></div>' +
+            '<p style="margin:8px 0 0;">' + esc(c.tone_and_culture_note || "") + '</p>' +
+          '</div>' +
+          '<div class="box">' +
+            '<div class="t">Mẫu câu tự nhiên (Native Patterns) — ' + pats.length + '</div>' +
+            (pats.length ? pats.map(p =>
+              '<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,.12);">' +
+                '<strong>' + esc(p.pattern) + '</strong> — <span class="vi">' + esc(p.meaning_vi) + '</span>' +
+                '<div class="muted">' + esc(p.when_to_use) + '</div>' +
+                '<div class="ex"><div>' + esc(p.example_en) + '</div><div class="muted">' + esc(p.example_vi) + '</div></div>' +
+              '</div>'
+            ).join("") : '<div class="muted">Chưa có mẫu câu nổi bật.</div>') +
+          '</div>' +
+          '<div class="box">' +
+            '<div class="t">Slang, Idioms & Phrasal Verbs — ' + sls.length + '</div>' +
+            (sls.length ? sls.map(s => {
+              const key = "slang:" + s.expression;
+              const isSaved = savedSet.has(key);
+              return '<div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,.12);">' +
+                '<div class="row-top">' +
+                  '<div><strong>' + esc(s.expression) + '</strong> <span class="muted">(' + esc(s.type || "phrase") + ')</span></div>' +
+                  '<button class="btn-sm ' + (isSaved ? "saved" : "") + '" onclick="toggleSave(' + JSON.stringify(key) + ', this)">' + (isSaved ? "✓ Saved" : "+ Save") + '</button>' +
+                '</div>' +
+                '<div class="vi">' + esc(s.meaning_vi) + '</div>' +
+                '<div class="muted">' + esc(s.nuance) + '</div>' +
+                '<div class="ex"><div>' + esc(s.example_en) + '</div><div class="muted">' + esc(s.example_vi) + '</div></div>' +
+              '</div>';
+            }).join("") : '<div class="muted">Chưa có slang/phrase nổi bật.</div>') +
+          '</div>';
+        return;
+      }
+
+      if (currentTab === "transcript") {
+        const segs = d.transcript_segments || [];
+        out.innerHTML =
+          '<div class="toolbar">' +
+            '<button class="btn2" onclick="hideVi=!hideVi;renderTabContent(latestData)">' + (hideVi ? "Show translation" : "Hide translation") + '</button>' +
+          '</div>' +
+          (segs.length ? segs.map(seg =>
+            '<div class="box">' +
+              '<div class="row-top">' +
+                '<strong class="t">' + esc(seg.speaker || "Speaker") + '</strong>' +
+                '<span class="pill">' + esc(seg.time_range || "Segment") + '</span>' +
+              '</div>' +
+              '<div style="margin-top:6px;">' + esc(seg.en) + '</div>' +
+              (hideVi ? '' : '<div class="muted" style="margin-top:4px;">' + esc(seg.vi) + '</div>') +
+            '</div>'
+          ).join("") : '<div class="box"><div class="t">Full Transcript</div><p style="margin:8px 0 0;">' + esc(document.getElementById("transcript").value) + '</p></div>');
+        return;
+      }
+
+      if (currentTab === "vocabulary") {
+        const q = vocabFilter.trim().toLowerCase();
+        const allVoc = d.vocabulary || [];
+        const vocs = allVoc.filter(v =>
+          !q || (v.word || "").toLowerCase().includes(q) || (v.meaning_vi || "").toLowerCase().includes(q)
+        );
+        out.innerHTML =
+          '<div class="toolbar">' +
+            '<input type="text" placeholder="Tìm từ vựng hoặc nghĩa..." value="' + esc(vocabFilter) + '" oninput="vocabFilter=this.value;renderTabContent(latestData)" style="max-width:280px;" />' +
+            '<span class="muted">Tổng: ' + vocs.length + '/' + allVoc.length + ' mục</span>' +
+          '</div>' +
+          (vocs.length ? vocs.map(v => {
+            const key = "vocab:" + v.word;
+            const isSaved = savedSet.has(key);
+            return '<div class="box">' +
+              '<div class="row-top">' +
+                '<div><span class="t">' + esc(v.word) + '</span> <span class="muted">' + esc(v.ipa || "") + ' · ' + esc(v.pos || "") + '</span></div>' +
+                '<button class="btn-sm ' + (isSaved ? "saved" : "") + '" onclick="toggleSave(' + JSON.stringify(key) + ', this)">' + (isSaved ? "✓ Saved" : "+ Save") + '</button>' +
+              '</div>' +
+              '<div class="vi" style="margin-top:4px;">' + esc(v.meaning_vi) + '</div>' +
+              '<div class="ex"><div>' + esc(v.example_en) + '</div><div class="muted">' + esc(v.example_vi) + '</div></div>' +
+            '</div>';
+          }).join("") : '<div class="muted">Không tìm thấy từ vựng phù hợp.</div>');
+        return;
+      }
+
+      if (currentTab === "tone") {
+        const tones = d.tone_analysis || [];
+        out.innerHTML = tones.length ? tones.map((t, idx) =>
+          '<div class="box">' +
+            '<div class="muted">TONE / 0' + (idx + 1) + '</div>' +
+            '<div class="t" style="font-size:1rem;margin-top:2px;">' + esc(t.title) + '</div>' +
+            '<div style="margin-top:8px;"><strong>Original:</strong> ' + esc(t.original) + '</div>' +
+            '<p class="muted" style="margin:6px 0;">' + esc(t.comment_vi) + '</p>' +
+            (t.direct ? '<div class="scale-box"><span class="scale-lbl">Direct</span>' + esc(t.direct) + '</div>' : '') +
+            (t.balanced ? '<div class="scale-box"><span class="scale-lbl">Balanced</span>' + esc(t.balanced) + '</div>' : '') +
+            (t.diplomatic ? '<div class="scale-box"><span class="scale-lbl">Diplomatic</span>' + esc(t.diplomatic) + '</div>' : '') +
+            (t.when_to_use_vi ? '<div class="scale-box"><span class="scale-lbl">When to use</span>' + esc(t.when_to_use_vi) + '</div>' : '') +
+          '</div>'
+        ).join("") : '<div class="muted">Chưa có dữ liệu phân tích sắc thái (Tone).</div>';
+        return;
+      }
+
+      if (currentTab === "alternatives") {
+        const alts = d.alternatives || [];
+        out.innerHTML = alts.length ? alts.map((a, idx) =>
+          '<div class="box">' +
+            '<div class="muted">ALTERNATIVES / 0' + (idx + 1) + '</div>' +
+            '<div style="margin-top:6px;"><strong>Original:</strong> ' + esc(a.original) + '</div>' +
+            (a.alternative ? '<div class="scale-box"><span class="scale-lbl">Alternative</span>' + esc(a.alternative) + '</div>' : '') +
+            (a.explanation_vi ? '<p class="muted" style="margin:8px 0;">' + esc(a.explanation_vi) + '</p>' : '') +
+            (a.casual ? '<div class="scale-box"><span class="scale-lbl">Casual</span>' + esc(a.casual) + '</div>' : '') +
+            (a.australian_casual ? '<div class="scale-box"><span class="scale-lbl">Australian Casual</span>' + esc(a.australian_casual) + '</div>' : '') +
+            (a.professional ? '<div class="scale-box"><span class="scale-lbl">Professional</span>' + esc(a.professional) + '</div>' : '') +
+            (a.diplomatic ? '<div class="scale-box"><span class="scale-lbl">Diplomatic</span>' + esc(a.diplomatic) + '</div>' : '') +
+          '</div>'
+        ).join("") : '<div class="muted">Chưa có dữ liệu cách diễn đạt thay thế (Alternatives).</div>';
+      }
+    }
+
+    document.getElementById("ytUrl").addEventListener("change", renderPlayer);
+    document.getElementById("transcript").addEventListener("input", updateCharCount);
+    updateCharCount();
+    updateSavedPill();
+    renderPlayer();
+  </script>
+</body>
+</html>
