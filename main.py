@@ -92,7 +92,7 @@ async def protect(request: Request, call_next):
                 else:
                     request.state.suspended = True
         except HTTPException as exc:
-            if not public_discussion_read and path not in ('/api/community/feed','/api/discovery','/api/chat/login','/api/chat/register','/api/chat/logout'):
+            if not public_discussion_read and path not in ('/api/community/feed','/api/discovery','/api/native-ads','/api/chat/login','/api/chat/register','/api/chat/logout'):
                 return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
     request.state.actor = actor
     if actor.role != "admin":
@@ -103,7 +103,7 @@ async def protect(request: Request, call_next):
                 return RedirectResponse('/login', status_code=303)
         else:
             guest_get = method in ('GET','HEAD') and (
-                not path.startswith('/api/') or public_discussion_read or path in ('/api/community/feed','/api/discovery','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
+                not path.startswith('/api/') or public_discussion_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
             guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
@@ -2800,6 +2800,26 @@ def discovery_select(body: DiscoverySelection, request: Request):
             except (ValueError,TypeError,AttributeError):
                 continue
     return {'url':'https://www.youtube.com/watch?v='+body.video_id,'topic':body.topic}
+
+
+# The advertising settings have their own SQLite database on the data volume.
+from native_ads import NativeAdsStore
+native_ads = NativeAdsStore(DATA_DIR / 'native_ads.db')
+
+
+@app.get('/api/native-ads')
+def native_ads_read():
+    return JSONResponse(native_ads.read(), headers={'Cache-Control':'no-store'})
+
+
+@app.post('/api/admin/native-ads')
+def native_ads_update(body: dict, request: Request):
+    if request.state.actor.role != 'admin':
+        raise HTTPException(403, 'Administrator only')
+    try:
+        return native_ads.write(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 from news_feed import NewsFeed

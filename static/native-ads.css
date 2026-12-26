@@ -1,0 +1,28 @@
+/* Distinct sponsored treatment, not a video card or a clone of Reddit. */
+.speaky-native-ad{box-sizing:border-box;min-width:0;overflow:hidden;border:1px solid #d1dfe9;border-radius:13px;background:#f2f6fa;display:flex;flex-direction:column;color:#17354a;text-align:left;gap:0;scroll-snap-align:start}
+.native-ad-body{padding:13px;min-width:0;flex:1}
+.native-ad-brand{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;line-height:1.4}
+.native-ad-tag{color:#405a70;font-size:11px;border:1px solid #b9cbd8;border-radius:15px;padding:1px 6px;font-weight:500}
+.native-ad-title{font-size:16px!important;line-height:1.3!important;margin:9px 0 6px!important;color:#17354a!important;overflow-wrap:anywhere}
+.native-ad-description{font-size:12px;line-height:1.45;margin:0 0 8px;color:#41586a;overflow-wrap:anywhere}
+.native-ad-image{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;max-height:320px;background:#e0ebf1}
+.native-ad-image[hidden]{display:none!important}
+.native-ad-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 13px}
+.native-ad-footer small{font-size:11px;color:#41586a;overflow-wrap:anywhere}
+.native-ad-cta,.native-ad-admin{background:#fff;border:1px solid #93b0c4;color:#144667;display:inline-flex;align-items:center;justify-content:center;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:650;text-decoration:none;cursor:pointer;line-height:1.35}
+.native-ad-cta:focus-visible,.native-ad-admin:focus-visible{outline:2px solid #175d90;outline-offset:2px}
+.home-grid>.native-ad-large{grid-column:1/-1}
+.home-grid>.native-ad-large .native-ad-image{max-height:340px}
+.native-ad-compact{flex-direction:row;align-items:center;padding-right:10px}
+.native-ad-compact>.native-ad-image{width:32%;aspect-ratio:1;max-height:120px;border-radius:8px}
+.native-ad-compact .native-ad-footer{padding:3px 0 0}
+.native-ad-admin{margin-left:auto}
+.native-ad-dialog{width:min(500px,calc(100vw - 32px));max-height:85vh;overflow:auto;border:1px solid #bccbd5;border-radius:14px;padding:20px;color:#17354a;background:white}
+.native-ad-dialog::backdrop{background:rgba(15,35,50,.45)}
+.native-ad-form{display:flex;flex-direction:column;gap:10px}
+.native-ad-form h2{margin:0 0 8px}
+.native-ad-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.native-ad-form label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.native-ad-form input:not([type=checkbox]),.native-ad-form select{max-width:100%;padding:8px;border:1px solid #c5d3dc;border-radius:6px;background:white;color:#17354a}
+.native-ad-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.native-ad-status{font-size:12px;margin:0}
