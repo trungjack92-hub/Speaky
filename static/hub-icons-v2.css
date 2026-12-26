@@ -1,0 +1,29 @@
+/* Local to Hub navigation; no lesson, ad or community styling. */
+body.speaky-app.speaky-hub-ui > .hub-sidebar{
+ padding:23px 14px 15px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#d5deec transparent;
+ border-radius:0;scroll-padding-bottom:18px
+}
+body.speaky-hub-ui .hub-sidebar > *{flex-shrink:0}
+body.speaky-hub-ui .hub-sidebar .hub-categories{flex:0 0 auto;min-height:auto;margin-top:21px}
+body.speaky-hub-ui .hub-sidebar .hub-nav{flex:0 0 auto;gap:4px}
+body.speaky-hub-ui .hub-sidebar .hub-brand-row{margin-bottom:25px}
+body.speaky-hub-ui .hub-sidebar .hub-nav-label{font-size:10px;letter-spacing:1.2px;color:#8994a6;padding:8px 11px 10px}
+body.speaky-hub-ui .hub-sidebar .hub-nav-item{
+ position:relative;min-height:41px;gap:12px;padding:9px 11px;border-radius:8px;color:#4c5e75;font-size:13.5px;font-weight:550
+}
+body.speaky-hub-ui .hub-sidebar .hub-nav-icon,body.speaky-hub-ui .hub-footer-icon{
+ display:flex;align-items:center;justify-content:center;width:21px;height:21px;flex:0 0 21px;color:inherit
+}
+body.speaky-hub-ui .hub-sidebar .hub-nav-icon svg,body.speaky-hub-ui .hub-footer-icon svg{display:block;width:20px;height:20px;overflow:visible}
+body.speaky-hub-ui .hub-sidebar .hub-nav-item:hover{background:#f1f5fa;color:#244fa2}
+body.speaky-hub-ui .hub-sidebar .hub-nav-item.is-active{color:#245ac9;background:#eaf1ff;font-weight:700}
+body.speaky-hub-ui .hub-sidebar .hub-nav:not(.hub-category-nav)>.hub-nav-item.is-active::before{
+ content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:#2864e6
+}
+body.speaky-hub-ui .hub-sidebar .hub-category-nav .hub-nav-item{min-height:37px;padding-block:7px;color:#607086}
+body.speaky-hub-ui .hub-sidebar .hub-category-nav .hub-nav-item.is-active{color:#245ac9}
+body.speaky-hub-ui .hub-sidebar .hub-category-nav .hub-nav-icon svg{width:18px;height:18px}
+body.speaky-hub-ui .hub-sidebar .hub-sidebar-bottom{
+ position:static;flex:0 0 auto;margin-top:auto;padding-top:18px;background:#fff;z-index:auto
+}
+body.speaky-hub-ui .hub-sidebar .hub-plain{flex:0 0 auto;min-height:42px;padding:10px 11px;gap:12px;color:#718198;border-radius:0}
