@@ -1,4 +1,4 @@
-/* Speaky Native Ads V2 — public video-card placements only. */
+/* Speaky Native Ads V2.1 — Home, vocabulary and Listening Lab. */
 (() => {
  'use strict';
  const topics=['General','Food & Drink','Travel','News','Sports','Music','Technology','Workplace','Australian English','Daily Life','Entertainment','Business','Science','Podcasts'];
@@ -44,8 +44,9 @@
   }
  },{threshold:[0,.5,1]}):null;
  function clean(){for(const [card,t] of tracked)if(!card.isConnected){clearTimeout(t.timer);observer?.unobserve(card);tracked.delete(card);}}
- function makeAd(a,key){
-  const c=a.c,card=el('article','speaky-native-ad native-ad-video');card.dataset.nativeAd=key;
+ function makeAd(a,key,area='home'){
+  const c=a.c,card=el('article','speaky-native-ad '+(area==='home'?'native-ad-video':'native-ad-horizontal'));
+  card.dataset.nativeAd=key;card.dataset.nativeAdArea=area;
   card.setAttribute('aria-label',tr('Advertisement','Quảng cáo'));
   const cover=el('div','native-ad-cover');
   const img=el('img','native-ad-image');img.src=c.image;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>{img.hidden=true;cover.classList.add('native-ad-fallback')};cover.append(img);
@@ -54,9 +55,10 @@
   const title=el('h3','native-ad-title',vi()?(c.title_vi||c.title):c.title);title.title=title.textContent;
   const desc=el('p','native-ad-description',vi()?(c.description_vi||c.description):c.description);
   const action=el('a','native-ad-cta',c.url==='#homeSearch'?tr('Explore lessons','Khám phá bài học'):tr('Learn more','Tìm hiểu thêm'));
-  action.href=c.url;
-  action.onclick=e=>{if(!a.clicked){a.clicked=true;send(a,'click');}if(c.url==='#homeSearch'){e.preventDefault();document.getElementById('homeSearch')?.focus();}};
-  if(c.url!=='#homeSearch'){action.target='_blank';action.rel='noopener noreferrer sponsored';}
+  const homeSearch=c.url==='#homeSearch'&&area==='home';
+  action.href=c.url==='#homeSearch'&&!homeSearch?'/':c.url;
+  action.onclick=e=>{if(!a.clicked){a.clicked=true;send(a,'click');}if(homeSearch){e.preventDefault();document.getElementById('homeSearch')?.focus();}};
+  if(!homeSearch){action.target='_blank';action.rel='noopener noreferrer sponsored';}
   const footer=el('div','native-ad-footer');footer.append(action);
   body.append(brand,title);if(desc.textContent)body.append(desc);body.append(footer);card.append(cover,body);
   if(observer&&!a.seen){tracked.set(card,{a,timer:null});observer.observe(card);}
@@ -89,9 +91,67 @@
    previous.after(makeAd(w.a,w.key));
   }
  }
+ // Lesson placements share the same V2 campaigns, cap, impression and click logic.
+ // No lesson category is inferred: only general campaigns are eligible here.
+ const lessonStates={vocabulary:{scope:null,slots:new Map()},listening:{scope:null,slots:new Map()}};
+ const visible=n=>!n.closest('[hidden]');
+ const vocabPlan=n=>Array.from({length:Math.max(0,Math.min(3,Math.floor(n/4)))},(_,i)=>(i+1)*4);
+ function lessonChoices(list,existing,number,countsFn,create){
+  const eligible=list.filter(c=>Array.isArray(c.categories)&&!c.categories.length);
+  const wanted=[],used=new Set(),reserved=new Map();
+  const effective=id=>countsFn(id)+(reserved.get(id)||0);
+  for(let i=0;i<number;i++){
+   let a=existing.get(i),latest=a&&eligible.find(c=>c.id===a.c.id);
+   if(latest&&(a.seen||effective(latest.id)<cap)){a.c=latest;}
+   else{
+    // Prefer different campaigns; reuse only when the session cap still permits.
+    const c=candidates(eligible,'All',used,effective)[0]||candidates(eligible,'All',new Set(),effective)[0];
+    if(!c){existing.delete(i);wanted.push(null);continue;}
+    a=create(c);existing.set(i,a);
+   }
+   used.add(a.c.id);
+   // Reserve not-yet-visible cards so one view cannot exceed the session cap.
+   if(!a.seen)reserved.set(a.c.id,(reserved.get(a.c.id)||0)+1);
+   wanted.push(a);
+  }
+  for(const i of existing.keys())if(i>=number)existing.delete(i);
+  return wanted;
+ }
+ function placeLesson(area,scope,anchors){
+  const state=lessonStates[area];
+  if(state.scope!==scope){state.scope=scope;state.slots=new Map();rotation++;}
+  const selector='[data-native-ad-area="'+area+'"]';
+  const previous=Array.from(workspace.querySelectorAll(selector));
+  const choices=lessonChoices(campaigns,state.slots,anchors.length,role()?()=>0:count,c=>({c,nonce:randomId(),seen:false,clicked:false}));
+  const wanted=anchors.map((anchor,i)=>{
+   const a=choices[i];if(!a)return null;
+   const {token,...creative}=a.c;
+   return {anchor,a,key:area+'|'+JSON.stringify(creative)+'|'+vi()+'|'+a.nonce};
+  }).filter(Boolean);
+  for(const old of previous)if(!wanted.some(w=>w.key===old.dataset.nativeAd))old.remove();
+  for(const w of wanted){
+   if(w.anchor.nextElementSibling?.dataset.nativeAd===w.key)continue;
+   for(const old of previous)if(old.dataset.nativeAd===w.key)old.remove();
+   w.anchor.after(makeAd(w.a,w.key,area));
+  }
+ }
+ function lessonPlacements(){
+  // The original UI divides real cards across two sibling sections.
+  // Count visible phrase cards across both, never headings or ad cards.
+  const first=Array.from(workspace.querySelectorAll('.youtube-vocab-group')).find(visible);
+  const vocabularyScope=first?.parentElement||null;
+  const groups=vocabularyScope?Array.from(vocabularyScope.children).filter(n=>n.matches('.youtube-vocab-group')&&visible(n)):[];
+  const words=groups.flatMap(group=>Array.from(group.children).filter(n=>n.matches('.youtube-vocab-card')&&visible(n)));
+  placeLesson('vocabulary',vocabularyScope,vocabPlan(words.length).map(n=>words[n-1]));
+  // Exactly one compact card OUTSIDE the Listening Lab root; the fixed exercise,
+  // player, input blanks, paragraph, feedback and navigation remain untouched.
+  const listening=Array.from(workspace.querySelectorAll('.ll-root')).find(n=>visible(n)&&n.querySelector('.ll-sentence'));
+  placeLesson('listening',listening||null,listening?[listening]:[]);
+ }
  function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;reconcile();});}
  function reconcile(){
   const grid=workspace.querySelector('.home-grid');if(grid)place(grid);else{viewCategory=null;assignments=new Map();}
+  lessonPlacements();
   clean();
   const header=workspace.querySelector('.home-feed-heading');
   if(header){const old=header.querySelector('.native-ad-admin');if(!role())old?.remove();else if(available&&!old)header.append(button(tr('Manage ads','Quản lý quảng cáo'),'native-ad-admin',edit));}
@@ -109,7 +169,7 @@
  async function edit(){
   if(!role()||document.querySelector('.native-ad-dialog'))return;
   const d=el('dialog','native-ad-dialog'),panel=el('div','native-ad-panel');
-  const top=el('div','native-ad-dialog-actions');top.append(el('h2','','Native Ads V2'),button('×','native-ad-admin',()=>d.close()));
+  const top=el('div','native-ad-dialog-actions');top.append(el('h2','','Native Ads V2.1'),button('×','native-ad-admin',()=>d.close()));
   const status=el('p','native-ad-status','Loading…');status.setAttribute('role','status');
   const list=el('div','native-ad-campaign-list'),editor=el('div','native-ad-editor');
   panel.append(top,status,list,editor);d.append(panel);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();
@@ -143,16 +203,16 @@
     const campaign={};for(const [key,input] of Object.entries(fields))campaign[key]=input.type==='checkbox'?input.checked:input.value;
     campaign.categories=Array.from(cats.querySelectorAll('input:checked'),n=>n.value);
     try{const data=await load('/api/admin/native-ads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:current?.id||null,campaign})});
-     generation++;campaigns=[];assignments=new Map();schedule();showList(data);editor.replaceChildren();status.textContent='Saved';
+     generation++;campaigns=[];assignments=new Map();for(const state of Object.values(lessonStates))state.slots=new Map();schedule();showList(data);editor.replaceChildren();status.textContent='Saved';
      if(busy)setTimeout(refresh,1000);else refresh();
     }catch(err){msg.textContent=err.message;}finally{save.disabled=false;}
    };
   }
   try{showList(await load('/api/admin/native-ads'));}catch(err){status.textContent=err.message;}
  }
- new MutationObserver(schedule).observe(workspace,{childList:true,subtree:true});
+ new MutationObserver(schedule).observe(workspace,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
  document.getElementById('homeSearch')?.addEventListener('input',schedule);
  for(const id of ['vi','en'])document.getElementById(id)?.addEventListener('click',schedule);
- refresh();setInterval(()=>{if(workspace.querySelector('.home-grid'))refresh();},60000);
- window.SpeakyNativeAds={plan,candidates};
+ refresh();setInterval(()=>{if(workspace.querySelector('.home-grid,.youtube-vocab-group,.ll-root'))refresh();},60000);
+ window.SpeakyNativeAds={plan,candidates,vocabPlan,lessonChoices};
 })();

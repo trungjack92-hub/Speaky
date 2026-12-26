@@ -1,7 +1,8 @@
-# Speaky Native Ads V2 — Video Card
-Upgrade from the deployed Native Ads V1. No new third-party dependencies.
-Only public published video lessons on Home; never Auto Discovery, chat,
-History, Saved, search results, transcript, Listening or other lesson views.
+# Speaky Native Ads V2.1 — Vocabulary & Listening Integration
+Upgrade from deployed Native Ads V2. No new third-party dependencies.
+Home placements remain unchanged. Add compact ads only in the video lesson
+Vocabulary and Listening Lab tabs. Never Auto Discovery, chat, History list,
+Saved, Home search results, transcript or other lesson tabs.
 
 ## Ad placement
 Every ad occupies one normal grid cell (16:9 image, compact headline and
@@ -10,6 +11,24 @@ sponsor/CTA, explicitly labeled). No full-width banner or fake play controls.
 at most 4. No ad on an empty feed. A single video can have an ad next to it.
 Never alter a video, replace a video, or add to its lesson counts.
 One campaign per displayed feed; fewer ads if not enough eligible campaigns.
+
+## V2.1 lesson placements
+- Vocabulary: after visible genuine phrase cards 4, 8 and 12, across both
+  featured and more groups. Maximum 3 per mounted list. Filtered-out words
+  do not count; ad elements never count. The layout is a compact horizontal
+  card, not part of the phrase or its AI analysis.
+- Listening: maximum one compact card immediately **after** the Listening
+  Lab root, outside the exercise layout and player. It stays stable when
+  changing sentences, and disappears when navigating away.
+- Only active general campaigns (no categories selected) are suitable for
+  these placements, since tab DOM alone does not reliably expose lesson
+  categories. Prefer distinct creatives; reuse a creative only within the
+  existing cap of three impressions per tab session. A cap or lack of eligible
+  campaigns can result in fewer ads. Home targeting is unchanged.
+- An internal Speaky promotion opens Home in a new tab when clicked from a
+  lesson, so it does not discard the current practice session.
+- Shared V2 analytics, campaign dates, frequency cap and database. No
+  changes to lesson data, API, AI prompts, Play/Repeat/Save, grading or CP.
 
 ## Campaign management
 Admin > Community lessons > Manage ads: existing V1 campaign is copied into
@@ -37,8 +56,9 @@ Only admin may write campaign settings. Public may read active campaigns and
 submit bounded-schema event data. No external ad or AI requests.
 
 Installation: git apply --check and git apply. Native Ads V2 intentionally
-does not patch the one-line index.html; bump native-ads.js/css ?v=1 to ?v=2
+does not patch the one-line index.html; bump native-ads.js/css ?v=2 to ?v=2.1
 in the local file via the provided install command, or hard-refresh after
 deployment. Tests:
     python -m unittest discover -s tests -p test_native_ads.py
     node tests/native_ads_smoke.cjs
+    node tests/native_ads_lesson_dom_smoke.cjs

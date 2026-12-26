@@ -30,3 +30,17 @@
 .native-ad-campaign small{font-size:12px;color:#405a70}
 .native-ad-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:1px solid #d1dfe9;border-radius:8px;padding:9px}
 .native-ad-categories label{display:flex;flex-direction:row!important;align-items:center;gap:5px}
+
+/* V2.1 — compact in-lesson ad. No shared video-grid layout changes. */
+.speaky-native-ad.native-ad-horizontal{box-sizing:border-box;display:flex;flex-direction:row-reverse;align-items:center;gap:12px;width:100%;min-width:0;margin:12px 0;padding:10px 12px;border:1px solid #dbe6eb;border-radius:11px;background:#f7f9fb;color:#17354a;text-align:left;overflow:hidden}
+.native-ad-horizontal>.native-ad-cover{width:112px;flex:0 0 112px;aspect-ratio:1/1;border-radius:8px}
+.native-ad-horizontal>.native-ad-body{padding:0;flex:1;min-width:0;gap:5px}
+.native-ad-horizontal .native-ad-title{font-size:15px!important;-webkit-line-clamp:2}
+.native-ad-horizontal .native-ad-description{font-size:12px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.native-ad-horizontal .native-ad-footer{margin:2px 0 0}
+.native-ad-horizontal .native-ad-cta{padding:5px 10px}
+@media(max-width:600px){
+ .speaky-native-ad.native-ad-horizontal{gap:9px;padding:9px}
+ .native-ad-horizontal>.native-ad-cover{width:82px;flex-basis:82px}
+ .native-ad-horizontal .native-ad-title{font-size:14px!important}
+}
