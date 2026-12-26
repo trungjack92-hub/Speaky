@@ -1,0 +1,94 @@
+/* Layout only: keep the original iframe, cue list, controls and playback API. */
+/* The selector excludes other tabs, audio/podcasts and the Classic layout. */
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) {
+  display:grid;
+  grid-template-columns:minmax(0,55fr) minmax(0,45fr);
+  gap:14px;
+  align-items:start;
+  grid-auto-flow:row;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > :is(.hub-study-creator,#results) {
+  display:contents;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > .hub-study-creator > :not(.youtube-clip-media) {
+  grid-column:1/-1;
+  grid-row:auto;
+  order:0;
+  min-width:0;
+  margin:0;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > #results > :not(.result-panel,.lesson-discussion) {
+  grid-column:1/-1;
+  grid-row:auto;
+  order:1;
+  min-width:0;
+  margin:0;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > .hub-study-creator > .youtube-clip-media {
+  grid-column:1;
+  grid-row:auto;
+  order:2;
+  align-self:start;
+  position:sticky;
+  top:var(--speaky-split-top,76px);
+  z-index:3;
+  background:#14212c;
+  margin:0;
+  border-radius:12px;
+  overflow:hidden;
+  min-width:0;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > #results > .result-panel {
+  grid-column:2;
+  grid-row:auto;
+  order:2;
+  min-width:0;
+  margin:0;
+  padding:10px;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > .hub-study-rail {
+  grid-column:1/-1;
+  grid-row:auto;
+  order:3;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > #results > .lesson-discussion {
+  grid-column:1/-1;
+  grid-row:auto;
+  order:4;
+  margin-top:0;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .youtube-transcript-toolbar {
+  margin:0 0 8px;
+  padding:9px;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .youtube-transcript-list.clean-transcript {
+  max-height:clamp(240px,calc(100dvh - var(--speaky-split-top,76px) - 155px),560px);
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+  scrollbar-gutter:stable;
+}
+/* Compact timestamp/action header leaves the full column for bilingual text. */
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .youtube-transcript-list.clean-transcript .clean-transcript-row {
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:4px 8px;
+  padding:10px 12px;
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .clean-transcript-time {grid-column:1;grid-row:1;border:0;padding:0;align-self:center;}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .clean-transcript-actions {grid-column:2;grid-row:1;}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .clean-transcript-body {grid-column:1/-1;grid-row:2;}
+@media(max-width:1100px){
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) {grid-template-columns:minmax(0,1fr);}
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > #results > .result-panel {grid-column:1;order:3;}
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > .hub-study-creator > .youtube-clip-media iframe {
+   max-height:36dvh;
+   width:100%;
+   object-fit:contain;
+ }
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > .hub-study-rail {order:4;grid-template-columns:repeat(2,minmax(0,1fr));}
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > #results > .lesson-discussion {order:5;}
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) .youtube-transcript-list.clean-transcript {max-height:clamp(160px,calc(100dvh - var(--speaky-split-top,76px) - 36dvh - 125px),420px);}
+}
+@media(max-width:600px){
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list) > .hub-study-rail {grid-template-columns:minmax(0,1fr);}
+}
