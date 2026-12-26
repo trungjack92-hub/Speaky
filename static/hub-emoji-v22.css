@@ -1,0 +1,81 @@
+/* Speaky Learning Hub — native colour emoji, no network assets.
+   Visual only: the existing navigation, data keys and event handlers stay intact. */
+body.speaky-app.speaky-hub-ui > .hub-sidebar {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-padding-bottom: 16px;
+}
+body.speaky-hub-ui .hub-sidebar > * { flex-shrink: 0; }
+body.speaky-hub-ui .hub-sidebar .hub-categories,
+body.speaky-hub-ui .hub-sidebar .hub-nav { flex: 0 0 auto; min-height: 0; }
+body.speaky-hub-ui .hub-sidebar .hub-sidebar-bottom {
+  position: static;
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-top: 16px;
+  z-index: auto;
+}
+body.speaky-hub-ui .hub-sidebar .hub-nav-item {
+  min-height: 39px;
+  gap: 11px;
+  align-items: center;
+}
+body.speaky-hub-ui .hub-sidebar .hub-category-nav .hub-nav-item { min-height: 36px; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  font-size: 0;
+  line-height: 1;
+  font-weight: normal;
+  overflow: visible;
+}
+body.speaky-hub-ui .hub-sidebar .hub-nav-icon > * { display: none !important; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-icon::before {
+  content: var(--hub-emoji, "📁");
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: normal;
+  font-style: normal;
+  font-variant-emoji: emoji;
+  flex-shrink: 0;
+}
+body.speaky-hub-ui .hub-sidebar .hub-nav-item.is-active .hub-nav-icon {
+  opacity: 1;
+}
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Home"] { --hub-emoji: "🏠"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="History"] { --hub-emoji: "📚"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Dashboard"] { --hub-emoji: "🕒"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="YouTube"] { --hub-emoji: "▶️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Say it Right"] { --hub-emoji: "💬"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Vocabulary"] { --hub-emoji: "📖"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Reaction"] { --hub-emoji: "😮"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Chat Room"] { --hub-emoji: "🗨️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Community Chat"] { --hub-emoji: "🗨️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Audio"] { --hub-emoji: "🎧"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Mind Map"] { --hub-emoji: "🧠"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Current Affairs"] { --hub-emoji: "📰"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Conversation"] { --hub-emoji: "💬"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Grammar Practice"] { --hub-emoji: "📝"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Flashcards"] { --hub-emoji: "🗂️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="All"] { --hub-emoji: "🗂️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="News"] { --hub-emoji: "📰"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Sports"] { --hub-emoji: "⚽"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Technology"] { --hub-emoji: "💻"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Food & Drink"] { --hub-emoji: "🍜"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Travel"] { --hub-emoji: "✈️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Business"] { --hub-emoji: "💼"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Australian English"] { --hub-emoji: "🇦🇺"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Music"] { --hub-emoji: "🎵"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Science"] { --hub-emoji: "🔬"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Entertainment"] { --hub-emoji: "🎬"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Daily Life"] { --hub-emoji: "🏡"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Podcasts"] { --hub-emoji: "🎙️"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="Workplace"] { --hub-emoji: "🏢"; }
+body.speaky-hub-ui .hub-sidebar .hub-nav-item[data-hub-key="General"] { --hub-emoji: "📁"; }
