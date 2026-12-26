@@ -92,7 +92,7 @@ async def protect(request: Request, call_next):
                 else:
                     request.state.suspended = True
         except HTTPException as exc:
-            if not public_discussion_read and path not in ('/api/community/feed','/api/discovery','/api/native-ads','/api/chat/login','/api/chat/register','/api/chat/logout'):
+            if not public_discussion_read and path not in ('/api/community/feed','/api/discovery','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
                 return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
     request.state.actor = actor
     if actor.role != "admin":
@@ -104,7 +104,7 @@ async def protect(request: Request, call_next):
         else:
             guest_get = method in ('GET','HEAD') and (
                 not path.startswith('/api/') or public_discussion_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
-            guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login')
+            guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login','/api/native-ads/event')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
             if actor.role == "guest" and not (guest_get or guest_post):
@@ -2810,6 +2810,21 @@ native_ads = NativeAdsStore(DATA_DIR / 'native_ads.db')
 @app.get('/api/native-ads')
 def native_ads_read():
     return JSONResponse(native_ads.read(), headers={'Cache-Control':'no-store'})
+
+
+@app.get('/api/admin/native-ads')
+def native_ads_admin_read(request: Request):
+    if request.state.actor.role != 'admin':
+        raise HTTPException(403, 'Administrator only')
+    return JSONResponse(native_ads.admin(), headers={'Cache-Control':'no-store'})
+
+
+@app.post('/api/native-ads/event')
+def native_ads_event(body: dict):
+    try:
+        return native_ads.event(body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.post('/api/admin/native-ads')

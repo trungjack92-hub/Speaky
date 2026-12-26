@@ -1,110 +1,158 @@
-/* Non-invasive Home placement. No changes to video objects, analysis or counters. */
+/* Speaky Native Ads V2 — public video-card placements only. */
 (() => {
-  'use strict';
-  let campaign=null, refreshPending=false, scheduled=false, generation=0;
-  const workspace=document.getElementById('workspace');
-  if(!workspace)return;
-  const role=()=>window.SpeakyAuth?.role?.()==='admin';
-  const vi=()=>document.getElementById('vi')?.classList.contains('active');
-  const tr=(en,vn)=>vi()?vn:en;
-  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
-  const button=(txt,cls,action)=>{const b=el('button',cls,txt);b.type='button';b.onclick=action;return b};
-  function makeAd(format,key){
-    const c=campaign, card=el('article','speaky-native-ad native-ad-'+format);
-    card.dataset.nativeAd=key;card.setAttribute('aria-label',tr('Advertisement','Quảng cáo'));
-    const brand=el('div','native-ad-brand');
-    brand.append(el('strong','',c.sponsor),el('span','native-ad-tag',c.house?tr('Speaky promotion','Giới thiệu từ Speaky'):tr('Sponsored','Được tài trợ')));
-    const headline=el('h3','native-ad-title',vi()?(c.title_vi||c.title):c.title);
-    const desc=el('p','native-ad-description',vi()?(c.description_vi||c.description):c.description);
-    const img=el('img','native-ad-image');img.src=c.image;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>img.hidden=true;
-    const action=el('a','native-ad-cta',c.url==='#homeSearch'?tr('Explore lessons','Khám phá bài học'):tr('Learn more','Tìm hiểu thêm'));
-    action.href=c.url;
-    if(c.url==='#homeSearch') action.onclick=e=>{e.preventDefault();document.getElementById('homeSearch')?.focus();};
-    else {action.target='_blank';action.rel='noopener noreferrer sponsored';}
-    const footer=el('div','native-ad-footer');
-    if(c.url!=='#homeSearch'){try{footer.append(el('small','',new URL(c.url).hostname));}catch{}}
-    footer.append(action);
-    const body=el('div','native-ad-body');body.append(brand,headline);
-    if(desc.textContent)body.append(desc);
-    if(format==='large'){card.append(body,img,footer);}
-    else {body.append(footer);card.append(body,img);}
-    return card;
+ 'use strict';
+ const topics=['General','Food & Drink','Travel','News','Sports','Music','Technology','Workplace','Australian English','Daily Life','Entertainment','Business','Science','Podcasts'];
+ const topicVi=['Khác','Ẩm thực','Du lịch','Tin tức','Thể thao','Âm nhạc','Công nghệ','Công sở','Tiếng Anh Úc','Đời sống','Giải trí','Kinh doanh','Khoa học','Podcast'];
+ const workspace=document.getElementById('workspace');if(!workspace)return;
+ const role=()=>window.SpeakyAuth?.role?.()==='admin',vi=()=>document.getElementById('vi')?.classList.contains('active');
+ const tr=(en,vn)=>vi()?vn:en;
+ const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
+ const button=(txt,cls,fn)=>{const b=el('button',cls,txt);b.type='button';b.onclick=fn;return b};
+ const storageKey='speaky.nativeAds.v2.cap',cap=3;let counts={};
+ try{const d=JSON.parse(sessionStorage.getItem(storageKey)||'{}');if(d&&typeof d==='object')counts=d;}catch{}
+ const count=id=>Number(counts[id])||0;
+ const record=id=>{counts[id]=count(id)+1;try{sessionStorage.setItem(storageKey,JSON.stringify(counts));}catch{}};
+ const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ let campaigns=[],available=false,busy=false,queued=false,generation=0,viewCategory=null,assignments=new Map(),rotation=Math.floor(Math.random()*100000);
+ const selectedCategory=()=>workspace.querySelector('.home-categories .home-filter.active')?.dataset.filter||'All';
+ const plan=n=>{const out=[];for(let i=0;i<Math.min(4,Math.ceil(n/5));i++)out.push(Math.min(n,2+i*5));return out;};
+ // On a selected category use exact matches before general ads, never ads from other categories.
+ function candidates(list,category,used,countsFn){
+  const allowed=list.filter(c=>!used.has(c.id)&&countsFn(c.id)<cap);
+  const specific=category==='All'?allowed:allowed.filter(c=>c.categories.includes(category));
+  const general=category==='All'?[]:allowed.filter(c=>!c.categories.length);
+  const order=a=>a.slice().sort((a,b)=>countsFn(a.id)-countsFn(b.id)||a.id.localeCompare(b.id));
+  const rotated=a=>{a=order(a);if(!a.length)return a;const min=countsFn(a[0].id),end=a.findIndex(c=>countsFn(c.id)>min),k=end<0?a.length:end,offset=rotation%k;return [...a.slice(offset,k),...a.slice(0,offset),...a.slice(k)];};
+  return [...rotated(specific),...rotated(general)];
+ }
+ function send(a,event){
+  if(role())return;
+  fetch('/api/native-ads/event',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({id:a.c.id,event,nonce:a.nonce,token:a.c.token})}).catch(()=>{});
+ }
+ const tracked=new Map();
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const entry of entries){const t=tracked.get(entry.target);if(!t)continue;
+   clearTimeout(t.timer);t.timer=null;
+   if(entry.isIntersecting&&entry.intersectionRatio>=0.5&&!t.a.seen){
+    t.timer=setTimeout(()=>{
+     if(!entry.target.isConnected||document.visibilityState==='hidden'||t.a.seen)return;
+     t.a.seen=true;if(!role()){record(t.a.c.id);send(t.a,'impression');}
+     observer.unobserve(entry.target);tracked.delete(entry.target);
+    },1000);
+   }
   }
-  // Public video feed only. Small lists get a single slot between videos.
-  function plan(count){
-    if(count<2)return [];
-    if(count<=5)return [Math.min(2,count-1)];
-    const result=[];for(let i=5;i<count&&result.length<2;i+=5)result.push(i);return result;
+ },{threshold:[0,.5,1]}):null;
+ function clean(){for(const [card,t] of tracked)if(!card.isConnected){clearTimeout(t.timer);observer?.unobserve(card);tracked.delete(card);}}
+ function makeAd(a,key){
+  const c=a.c,card=el('article','speaky-native-ad native-ad-video');card.dataset.nativeAd=key;
+  card.setAttribute('aria-label',tr('Advertisement','Quảng cáo'));
+  const cover=el('div','native-ad-cover');
+  const img=el('img','native-ad-image');img.src=c.image;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>{img.hidden=true;cover.classList.add('native-ad-fallback')};cover.append(img);
+  const body=el('div','native-ad-body'),brand=el('div','native-ad-brand');
+  brand.append(el('strong','',c.sponsor),el('span','native-ad-tag',c.house?tr('Speaky promotion','Giới thiệu từ Speaky'):tr('Sponsored','Được tài trợ')));
+  const title=el('h3','native-ad-title',vi()?(c.title_vi||c.title):c.title);title.title=title.textContent;
+  const desc=el('p','native-ad-description',vi()?(c.description_vi||c.description):c.description);
+  const action=el('a','native-ad-cta',c.url==='#homeSearch'?tr('Explore lessons','Khám phá bài học'):tr('Learn more','Tìm hiểu thêm'));
+  action.href=c.url;
+  action.onclick=e=>{if(!a.clicked){a.clicked=true;send(a,'click');}if(c.url==='#homeSearch'){e.preventDefault();document.getElementById('homeSearch')?.focus();}};
+  if(c.url!=='#homeSearch'){action.target='_blank';action.rel='noopener noreferrer sponsored';}
+  const footer=el('div','native-ad-footer');footer.append(action);
+  body.append(brand,title);if(desc.textContent)body.append(desc);body.append(footer);card.append(cover,body);
+  if(observer&&!a.seen){tracked.set(card,{a,timer:null});observer.observe(card);}
+  return card;
+ }
+ function place(grid){
+  const organic=Array.from(grid.children).filter(n=>n.matches('.home-lesson-card')&&n.querySelector('.home-cover-YouTube'));
+  const existing=Array.from(grid.children).filter(n=>n.hasAttribute('data-native-ad'));
+  const blocked=Boolean(document.getElementById('homeSearch')?.value.trim())||Boolean(workspace.querySelector('.home-filter.active[data-filter="Saved"]'));
+  const category=selectedCategory(), context=blocked?'blocked':category;
+  if(context!==viewCategory){viewCategory=context;assignments=new Map();rotation++;}
+  const wanted=[],used=new Set(),eligible=campaigns.filter(c=>category==='All'||!c.categories.length||c.categories.includes(category));
+  for(const [i,pos] of (blocked?[]:plan(organic.length)).entries()){
+   let a=assignments.get(i);
+   const latest=a&&eligible.find(c=>c.id===a.c.id);
+   if(latest&&!used.has(latest.id)){a.c=latest;}
+   else {
+    const c=candidates(eligible,category,used,role()?()=>0:count)[0];if(!c){assignments.delete(i);continue;}
+    a={c,nonce:randomId(),seen:false,clicked:false};assignments.set(i,a);
+   }
+   used.add(a.c.id);
+   // Exclude rotating analytics token, keeping already viewed cards stable across refreshes.
+   const {token,...creative}=a.c;
+   wanted.push({pos,a,key:JSON.stringify(creative)+'|'+vi()+'|'+a.nonce});
   }
-  function place(grid){
-    const organic=Array.from(grid.children).filter(n=>n.matches('.home-lesson-card')&&n.querySelector('.home-cover-YouTube'));
-    const existing=Array.from(grid.children).filter(n=>n.hasAttribute('data-native-ad'));
-    const blocked=(Boolean(document.getElementById('homeSearch')?.value.trim())||
-      Boolean(workspace.querySelector('.home-filter.active[data-filter="Saved"]')));
-    const slots=campaign?.enabled&&!blocked?plan(organic.length):[];
-    const signature=JSON.stringify(campaign)+'|'+vi();
-    const wanted=slots.map((pos,i)=>({pos,format:campaign.format==='both'?(i%2===0?'large':'compact'):campaign.format,key:signature+'|'+pos}));
-    for(const old of existing)if(!wanted.some(x=>x.key===old.dataset.nativeAd))old.remove();
-    for(const slot of wanted){
-      const previous=organic[slot.pos-1];
-      if(previous.nextElementSibling?.dataset.nativeAd===slot.key)continue;
-      for(const old of Array.from(grid.children))if(old.dataset.nativeAd===slot.key)old.remove();
-      previous.after(makeAd(slot.format,slot.key));
-    }
+  for(const old of existing)if(!wanted.some(w=>w.key===old.dataset.nativeAd))old.remove();
+  for(const w of wanted){
+   const previous=organic[w.pos-1];if(previous.nextElementSibling?.dataset.nativeAd===w.key)continue;
+   for(const old of Array.from(grid.children))if(old.dataset.nativeAd===w.key)old.remove();
+   previous.after(makeAd(w.a,w.key));
   }
-  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;reconcile();});}
-  function reconcile(){
-    const feed=workspace.querySelector('.home-grid');
-    if(feed)place(feed);
-    const header=workspace.querySelector('.home-feed-heading');
-    if(header){
-      const old=header.querySelector('.native-ad-admin');
-      if(!role()){old?.remove();}
-      else if(campaign&&!old)header.append(button(tr('Manage ads','Quản lý quảng cáo'),'native-ad-admin',edit));
-    }
+ }
+ function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;reconcile();});}
+ function reconcile(){
+  const grid=workspace.querySelector('.home-grid');if(grid)place(grid);else{viewCategory=null;assignments=new Map();}
+  clean();
+  const header=workspace.querySelector('.home-feed-heading');
+  if(header){const old=header.querySelector('.native-ad-admin');if(!role())old?.remove();else if(available&&!old)header.append(button(tr('Manage ads','Quản lý quảng cáo'),'native-ad-admin',edit));}
+ }
+ async function load(path,opts={}){
+  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...opts});
+  const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');return d;
+ }
+ async function refresh(){
+  if(busy)return;busy=true;const version=generation;
+  try{const d=await load('/api/native-ads');if(version===generation){campaigns=Array.isArray(d.campaigns)?d.campaigns:[];available=true;schedule();}}
+  catch{if(version===generation){campaigns=[];schedule();}}finally{busy=false;}
+ }
+ const fresh=()=>({enabled:false,house:false,sponsor:'',title:'',title_vi:'',description:'',description_vi:'',image:'/native-ads-demo.webp',url:'',categories:[],start_date:'',end_date:''});
+ async function edit(){
+  if(!role()||document.querySelector('.native-ad-dialog'))return;
+  const d=el('dialog','native-ad-dialog'),panel=el('div','native-ad-panel');
+  const top=el('div','native-ad-dialog-actions');top.append(el('h2','','Native Ads V2'),button('×','native-ad-admin',()=>d.close()));
+  const status=el('p','native-ad-status','Loading…');status.setAttribute('role','status');
+  const list=el('div','native-ad-campaign-list'),editor=el('div','native-ad-editor');
+  panel.append(top,status,list,editor);d.append(panel);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();
+  let rows=[];
+  function showList(data){
+   rows=data.campaigns;list.replaceChildren(button(tr('+ New campaign','+ Tạo chiến dịch'),'native-ad-cta',()=>showForm(null)));
+   for(const c of rows){
+    const stats=c.impressions?((100*c.clicks/c.impressions).toFixed(1)+'%'):'—';
+    const b=button(c.sponsor+' · '+(c.enabled?'On':'Off'),'native-ad-campaign',()=>showForm(c));
+    b.append(el('small','',c.impressions+' impressions · '+c.clicks+' clicks · CTR '+stats));list.append(b);
+   }
+   status.textContent=tr('Analytics: last 30 days (estimated).','Thống kê 30 ngày gần nhất (ước tính).');
   }
-  async function refresh(){
-    if(refreshPending)return;refreshPending=true;const version=generation;
-    try{
-      const r=await fetch('/api/native-ads',{credentials:'same-origin',cache:'no-store'});
-      if(!r.ok)throw Error('Ads unavailable');
-      const data=await r.json();if(version===generation){campaign=data;schedule();}
-    }catch{if(version===generation){campaign=null;schedule();}}
-    finally{refreshPending=false;}
+  function showForm(current){
+   const c=current||fresh(),form=el('form','native-ad-form'),fields={},cats=el('fieldset','native-ad-categories');
+   editor.replaceChildren(form);form.append(el('h3','',current?current.sponsor:tr('New campaign','Chiến dịch mới')));
+   const label=(name,input)=>{const l=el('label','',name);l.append(input);form.append(l);};
+   for(const [key,name] of [['enabled','Enabled'],['house','Speaky house promotion (not paid)']]){
+    const input=el('input');input.type='checkbox';input.checked=c[key];fields[key]=input;label(name,input);
+   }
+   for(const [key,name] of [['sponsor','Advertiser'],['title','Headline (EN)'],['title_vi','Headline (VI)'],['description','Description (EN)'],['description_vi','Description (VI)'],['image','Image URL'],['url','Destination URL'],['start_date','Start date (Melbourne)'],['end_date','End date (inclusive)']]){
+    const input=el('input');input.type=key.endsWith('_date')?'date':'text';input.value=c[key]||'';fields[key]=input;label(name,input);
+   }
+   cats.append(el('legend','','Categories — none selected = all'));
+   for(const [i,topic] of topics.entries()){const l=el('label'),check=el('input');check.type='checkbox';check.value=topic;check.checked=c.categories.includes(topic);l.append(check,document.createTextNode(vi()?topicVi[i]:topic));cats.append(l);}
+   form.append(cats);
+   const msg=el('p','native-ad-status');msg.setAttribute('role','status');
+   const save=el('button','native-ad-cta','Save');save.type='submit';form.append(msg,save);
+   form.onsubmit=async e=>{
+    e.preventDefault();save.disabled=true;msg.textContent='Saving…';
+    const campaign={};for(const [key,input] of Object.entries(fields))campaign[key]=input.type==='checkbox'?input.checked:input.value;
+    campaign.categories=Array.from(cats.querySelectorAll('input:checked'),n=>n.value);
+    try{const data=await load('/api/admin/native-ads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:current?.id||null,campaign})});
+     generation++;campaigns=[];assignments=new Map();schedule();showList(data);editor.replaceChildren();status.textContent='Saved';
+     if(busy)setTimeout(refresh,1000);else refresh();
+    }catch(err){msg.textContent=err.message;}finally{save.disabled=false;}
+   };
   }
-  function edit(){
-    if(!role()||!campaign||document.querySelector('.native-ad-dialog'))return;
-    const d=el('dialog','native-ad-dialog'),form=el('form','native-ad-form');
-    const heading=el('h2','',tr('Native ads','Quảng cáo'));
-    const fields={},status=el('p','native-ad-status');status.setAttribute('role','status');
-    const label=(name,input)=>{const l=el('label','',name);l.append(input);form.append(l);};
-    form.append(heading);
-    for(const [key,name] of [['enabled','Enabled'],['house','Speaky house promotion (not paid)']]){
-      const inp=el('input');inp.type='checkbox';inp.checked=campaign[key];fields[key]=inp;label(name,inp);
-    }
-    const format=el('select');for(const value of ['both','large','compact']){const o=el('option','',value);o.value=value;format.append(o);}format.value=campaign.format;fields.format=format;label('Format',format);
-    for(const [key,name] of [['sponsor','Advertiser'],['title','Headline (EN)'],['title_vi','Headline (VI)'],['description','Description (EN)'],['description_vi','Description (VI)'],['image','Image URL'],['url','Destination URL']]){
-      const inp=el('input');inp.type='text';inp.value=campaign[key];fields[key]=inp;label(name,inp);
-    }
-    const controls=el('div','native-ad-dialog-actions'),save=el('button','native-ad-cta','Save');save.type='submit';
-    controls.append(button('Cancel','native-ad-admin',()=>d.close()),save);
-    form.append(status,controls);d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();
-    form.onsubmit=async e=>{
-      e.preventDefault();save.disabled=true;status.textContent='Saving…';
-      const data={};for(const [key,input] of Object.entries(fields))data[key]=input.type==='checkbox'?input.checked:input.value;
-      try{
-        const r=await fetch('/api/admin/native-ads',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-        const result=await r.json();if(!r.ok)throw Error(typeof result.detail==='string'?result.detail:'Could not save');
-        // Invalidate older reads so settings cannot revert after Save.
-        generation++;campaign=result;schedule();d.close();
-      }catch(err){status.textContent=err.message;}
-      finally{save.disabled=false;}
-    };
-  }
-  new MutationObserver(schedule).observe(workspace,{childList:true,subtree:true});
-  document.getElementById('homeSearch')?.addEventListener('input',schedule);
-  for(const id of ['vi','en'])document.getElementById(id)?.addEventListener('click',schedule);
-  // Settings are small and cached in memory, no advertising network or AI call.
-  refresh();setInterval(()=>{if(workspace.querySelector('.home-grid'))refresh();},60000);
-  window.SpeakyNativeAds={plan};
+  try{showList(await load('/api/admin/native-ads'));}catch(err){status.textContent=err.message;}
+ }
+ new MutationObserver(schedule).observe(workspace,{childList:true,subtree:true});
+ document.getElementById('homeSearch')?.addEventListener('input',schedule);
+ for(const id of ['vi','en'])document.getElementById(id)?.addEventListener('click',schedule);
+ refresh();setInterval(()=>{if(workspace.querySelector('.home-grid'))refresh();},60000);
+ window.SpeakyNativeAds={plan,candidates};
 })();
