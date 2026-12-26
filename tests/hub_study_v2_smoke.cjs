@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),{execFileSync}=require('node:child_process');
+const {htmlUpdate,scriptUpdate}=require('../scripts/install_hub_study_v2.cjs');
+const base='<html><head></head><body><div id="modes"></div><main id="workspace"></main><script src="script.js"></script></body></html>';
+const out=htmlUpdate(base);assert(out.includes('hub-shell-v2.js'));assert(out.includes('hub-study-v2.js'));assert.equal(htmlUpdate(out),out);
+const prior=base.replace('</head>','<link href="learning-hub-ui.css"></head>').replace('</body>','<script src="learning-hub-ui.js"></script></body>');
+assert(!htmlUpdate(prior).includes('hub-shell-v2.js'));assert.throws(()=>htmlUpdate(base.replace('workspace','other')));
+const incompatible='function showResults(){}';assert.deepEqual(scriptUpdate(incompatible),{text:incompatible,history:false});
+const html=fs.readFileSync('static/index.html','utf8');assert(html.includes('hub-study-v2.js'));assert.equal(htmlUpdate(html),html);
+const source=fs.readFileSync('static/script.js','utf8');assert.equal(scriptUpdate(source).text,source,'installer did not run or is not idempotent');
+for(const f of ['static/script.js','static/hub-shell-v2.js','static/hub-study-v2.js'])execFileSync(process.execPath,['--check',f]);
+console.log('Hub Study V2 installer smoke passed.');
