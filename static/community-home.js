@@ -32,7 +32,7 @@
    v.opening=true;v.status.textContent=t('Opening saved lesson…','Đang mở bài học…');
    try{
      const lesson=await api('/api/community/open',{id},v.controller.signal);
-     if(live(v)){closeLink();bridge.open(lesson,lesson.data?.history_id||id)}
+     if(live(v)){closeLink();if(lesson.restricted_preview){v.status.textContent='';window.SpeakyCopyright?.preview(lesson)}else bridge.open(lesson,lesson.data?.history_id||id)}
    }catch(e){if(live(v)){v.status.textContent=e.message;closeLink()}}
    finally{v.opening=false}
  }
@@ -70,7 +70,7 @@
      const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
      const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
      title.title=item.title;
-     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':''));
+     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':'')+(item.preview_only?' · '+t('Video only','Chỉ video'):''));
      const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
      const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
        if(!allowed())return;
@@ -100,6 +100,9 @@
          edit.setAttribute('aria-label',t('Edit topics','Sửa chủ đề'));edit.title=t('Edit topics','Sửa chủ đề');actions.append(edit);
        }
        actions.append(unpublish);
+     }
+     if(window.SpeakyAuth?.role?.()==='admin'&&item.kind==='YouTube'&&item.youtube_id){
+       const rights=btn(t('Copyright','Bản quyền'),'home-action',()=>window.SpeakyCopyright?.openLesson(item.id,true));actions.append(rights);
      }
      if(item.can_approve)actions.append(btn('Approve','home-action',async()=>{
        if(!confirm('Approve this lesson for the public catalogue? Review its content first.'))return;
@@ -160,7 +163,7 @@
    const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
    const title=n('h2','','Publish a saved lesson'),close=btn('×','home-icon-btn',()=>dialog.close());close.setAttribute('aria-label','Close');
    const heading=n('div','home-dialog-heading');heading.append(title,close);
-   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson title and thumbnail will be public after approval. Signed-in learners can open and save the whole lesson. Do not publish private information or content you do not have permission to share.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
+   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson metadata will be public after approval. YouTube lesson materials are shared only after an administrator records permission; otherwise viewers get a restricted video preview. Do not publish private information.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
    const search=n('input');search.type='search';search.placeholder='Search saved lessons';search.setAttribute('aria-label','Search saved lessons');
    const lessonLabel=n('label','','Lesson'),select=n('select');select.required=true;lessonLabel.append(select);
    const picker=topicPicker(preset?.topics||[]);const topicLabel=picker.field;
@@ -191,7 +194,7 @@
          window.SpeakyDiscussion?.refresh(select.value);
          filter='For you';category='All';$('homeSearch').value='';
          if(fromHistory){
-           status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):t('Published to Home.','Đã đăng lên Home.');
+           status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):(result.preview_only?t('Published as a restricted video preview.','Đã đăng dưới dạng xem video giới hạn.'):t('Published to Home.','Đã đăng lên Home.'));
            submit.hidden=true;
            const view=btn(t('View Home','Xem Home'),'home-primary',()=>{dialog.close();bridge.navigate('Home')});form.append(view);
          }else{dialog.close();await load(v);if(result.status==='pending')v.status.textContent='Submitted for admin review.'}

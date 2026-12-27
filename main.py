@@ -6,6 +6,7 @@ import video_titles
 import unified_video
 import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
+import copyright_checker_v1 as copyright
 import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
@@ -129,6 +130,15 @@ async def protect(request: Request, call_next):
         kind = quota_kind(path) if method == 'POST' else None
         if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
             return JSONResponse({'detail':'Daily Web learning quota reached. Please try again tomorrow (UTC).'},status_code=429)
+    if PUBLIC_ACCESS and actor.role=='member' and method!='DELETE':
+        imported_match=re.fullmatch(r'/api/history/([a-f0-9]{32})(?:/.*)?',path)
+        if imported_match:
+            try:
+                permitted=await run_in_threadpool(copyright.imported_allowed,lambda:db_for('admin'),db_for,actor.owner,imported_match[1],True)
+                if permitted and path.endswith('/audio') and await run_in_threadpool(copyright.imported_youtube,db_for,actor.owner,imported_match[1]):permitted=False
+            except Exception:
+                permitted=False
+            if not permitted:return JSONResponse({'detail':'Public lesson permission is not verified. Your original saved data has been retained.'},status_code=403,headers={'Cache-Control':'no-store'})
     token = actor_context.set(actor)
     try:
         response = await call_next(request)
@@ -676,6 +686,12 @@ def get_lesson(key: str):
             # A failed optional migration must not block normal lesson playback.
             pass
     if r[0]=='YouTube':
+        if actor_context.get().role=='member':
+            with closing(db_for('admin')) as cat,cat:
+                _,rights=copyright.policy(cat,'YouTube',data)
+            attribution=copyright.public_attribution(rights)
+            if attribution:data['public_attribution']=attribution
+            else:data.pop('public_attribution',None)
         data={**data,'lesson_version':lesson_versions.summary(video_version_info(key,data))}
     return {'kind':r[0],'title':r[1],'data':{**data,'history_id':key}}
 
@@ -1443,6 +1459,8 @@ def youtube_timeline(req: YouTubeVideoRequest, prefer_player: bool = False):
         except requests.RequestException:
             raise HTTPException(502,'Could not load the public Omny.fm episode.') from None
     vid = youtube_video_id(req.url)
+    try:copyright.ensure(lambda:db_for('admin'),vid)
+    except sqlite3.Error:pass
     if prefer_player:
         # The browser can read the duration from the YouTube player without
         # requesting a transcript or spending an AI call.
@@ -1983,6 +2001,11 @@ def youtube_lesson(req: YouTubeRequest):
         raise HTTPException(400,'Invalid settings')
     if not os.getenv('OPENAI_API_KEY') or not gemini_key():
         raise HTTPException(503,'Gemini (captions) and OpenAI (lesson analysis) must be configured.')
+    if vid:
+        # Server-side classification for every new YouTube lesson. No metadata,
+        # provider errors or evidence are returned to an ordinary account.
+        try:copyright.ensure(lambda:db_for('admin'),vid)
+        except sqlite3.Error:pass  # private creation remains available; public sharing fails closed
     if spec:
         existing=unified_video.cached(db,req,spec)
         if existing is not None:
@@ -2574,10 +2597,20 @@ def get_visual_word_asset(asset: str, request: Request):
     with closing(db_for('admin')) as conn:
         raw=visual_building.load_asset(conn,asset)
         if raw is None: raise HTTPException(404,'Illustration not found.')
-        permitted=actor.role=='admin' or (PUBLIC_ACCESS and visual_building.referenced(conn,asset,public=True))
+        permitted=actor.role=='admin'
+        if not permitted and PUBLIC_ACCESS and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone():
+            for (raw_data,) in conn.execute("SELECT data FROM public_lessons WHERE owner='admin' AND status='approved' AND kind='YouTube' AND instr(data,?)>0",(asset,)):
+                try:
+                    source_data=json.loads(raw_data)
+                    if visual_building.has_asset(source_data,asset) and copyright.policy(conn,'YouTube',source_data)[0] in ('full','not_applicable'):
+                        permitted=True;break
+                except (ValueError,TypeError):continue
     if not permitted and actor.role=='member':
         with closing(db_for(actor.owner)) as conn:
-            permitted=visual_building.referenced(conn,asset)
+            candidates=conn.execute("SELECT id,data FROM lessons WHERE kind='YouTube' AND instr(data,?)>0",(asset,)).fetchall()
+        for key,raw_data in candidates:
+            if visual_building.has_asset(json.loads(raw_data),asset) and copyright.imported_allowed(lambda:db_for('admin'),db_for,actor.owner,key):
+                permitted=True;break
     if not permitted: raise HTTPException(404,'Illustration not found.')
     return Response(raw,media_type='image/png',headers={'X-Content-Type-Options':'nosniff'})
 
@@ -3272,6 +3305,42 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
             conn.execute('DELETE FROM listening_explanation_cache WHERE created<?',(time.time()-7*86400,))
             conn.execute('INSERT OR REPLACE INTO listening_explanation_cache VALUES (?,?,?)',(cache_key,time.time(),json.dumps(result,ensure_ascii=False)))
         return {**result,'cached':False}
+
+
+class CopyrightCheckRequest(BaseModel):
+    url: str | None = Field(default=None,max_length=600)
+    lesson_id: str | None = Field(default=None,pattern=r'^[a-f0-9]{32}$')
+    publication: bool = False
+    force: bool = False
+
+
+class CopyrightReviewRequest(BaseModel):
+    video_id: str = Field(pattern=r'^[A-Za-z0-9_-]{11}$')
+    basis: str = Field(max_length=30)
+    evidence: str = Field(default='',max_length=2000)
+    attribution: str = Field(default='',max_length=500)
+    confirmed: bool = False
+
+
+@app.post('/api/admin/copyright/check')
+def copyright_check(body: CopyrightCheckRequest,request: Request):
+    _require_upgrade_admin(request)
+    if body.lesson_id:
+        with closing(db_for('admin')) as conn:
+            if body.publication:
+                row=conn.execute("SELECT kind,data FROM public_lessons WHERE id=?",(body.lesson_id,)).fetchone() if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone() else None
+            else:row=conn.execute("SELECT kind,data FROM lessons WHERE id=?",(body.lesson_id,)).fetchone()
+        if not row:raise HTTPException(404,'Saved lesson not found.')
+        _,vid=copyright.source(row[0],json.loads(row[1]))
+    else:vid=copyright.video_id(body.url)
+    if not vid:raise HTTPException(422,'YouTube video only.')
+    return copyright.ensure(lambda:db_for('admin'),vid,force=body.force)
+
+
+@app.post('/api/admin/copyright/review')
+def copyright_review(body: CopyrightReviewRequest,request: Request):
+    _require_upgrade_admin(request)
+    return copyright.review(lambda:db_for('admin'),body.video_id,request.state.actor.owner,body.basis,body.evidence,body.attribution,body.confirmed)
 
 
 app.include_router(chat_router)

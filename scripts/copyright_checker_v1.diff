@@ -1,0 +1,768 @@
+diff --git a/COPYRIGHT_CHECKER_V1.md b/COPYRIGHT_CHECKER_V1.md
+new file mode 100644
+index 0000000..8766262
+--- /dev/null
++++ b/COPYRIGHT_CHECKER_V1.md
+@@ -0,0 +1,11 @@
++# Speaky Copyright Checker V1
++
++Use the existing Railway environment variable `YOUTUBE_DATA_API_KEY` with YouTube Data API v3 enabled. It must remain server-side. No new OpenAI or Gemini requests are used by the checker.
++
++- When a YouTube URL is loaded or a lesson is created, check `videos.list` and retain the reported license, embed permission, public visibility, title/channel, and check time in the admin database. Successful checks are cached for 24 hours; failed checks for five minutes. Older API metadata is purged when checking again. Admin can refresh explicitly.
++- In History and the lesson, use **Copyright**. On Home, use **Copyright** on a video card. Admin may record written permission, own content, or an applicable CC BY license; supply a reference to evidence, public attribution and acknowledge the rights scope. For CC BY, include the actual applicable license URL in public attribution. Do not upload confidential agreements or secrets in the reference field. Revocation immediately disables full sharing.
++- Publication without full permission: Home metadata and an official video preview only, if current YouTube status permits. If embedding is disabled, only an official YouTube link is shown for public videos. Unknown or nonpublic videos have no playback link. All analysis/captions are withheld in restricted previews, rather than attempting to automatically redact quotes from arbitrary analysis fields.
++- Full sharing requires an admin-recorded basis and current public, embeddable video metadata. For CC BY the API must report Creative Commons. Approval is not an independent legal verification of the rights holder.
++- Public database snapshots and private lessons are retained. Unverified legacy imported YouTube lessons cannot be reopened, enriched or republished by members; the owner may delete them normally. The associated source publication must remain approved at the imported revision. Previously downloaded client copies cannot be recalled. YouTube audio blobs are never copied to newly imported public lessons. Omny.fm and other non-YouTube lesson types are unchanged.
++- Ordinary learners cannot access the detailed checker or permission evidence. They can still create and study private lessons as before. The checker is a public-distribution safeguard, not a determination that private transcription, external media acquisition, or translation is legally or contractually permitted. Review YouTube platform terms separately before processing source audio. Admin must revoke permissions if the underlying authorization expires or changes.
++- No database rows are deleted except expired API metadata and admin-revoked permission records (the audit record remains). No API credential is exposed to frontend. No automatic admin permission is inferred from the YouTube license label.
+diff --git a/copyright_checker_v1.py b/copyright_checker_v1.py
+new file mode 100644
+index 0000000..6a9a8db
+--- /dev/null
++++ b/copyright_checker_v1.py
+@@ -0,0 +1,175 @@
++"""YouTube metadata and explicit admin evidence. No content/licensing inference."""
++import json,os,re,time
++from urllib.parse import urlparse,parse_qs
++from contextlib import closing
++import requests
++from fastapi import HTTPException
++VIDEO=re.compile(r'^[A-Za-z0-9_-]{11}$')
++TTL=24*60*60
++ERROR_TTL=300
++CC_LINK=re.compile(r'https://creativecommons\.org/licenses/by/[0-9]+\.[0-9]+/?(?![\w/])')
++API='https://www.googleapis.com/youtube/v3/videos'
++
++def video_id(value):
++    if not isinstance(value,str):return None
++    if VIDEO.fullmatch(value):return value
++    try:
++        u=urlparse(value)
++        if u.scheme not in ('http','https'):return None
++        host=u.hostname
++        parts=u.path.strip('/').split('/')
++        if host=='youtu.be':v=parts[0]
++        elif host in ('youtube.com','www.youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'):
++            v=parse_qs(u.query).get('v',[None])[0] if u.path=='/watch' else parts[1] if len(parts)>1 and parts[0] in ('shorts','embed','live') else None
++        else:return None
++        return v if isinstance(v,str) and VIDEO.fullmatch(v) else None
++    except (ValueError,TypeError):return None
++
++def source(kind,data):
++    if kind!='YouTube' or isinstance(data,dict) and data.get('media_source')=='omny':return False,None
++    return True,video_id(data.get('youtube_id')) or video_id(data.get('youtube_url')) if isinstance(data,dict) else None
++
++def init(conn):
++    conn.execute("""CREATE TABLE IF NOT EXISTS youtube_copyright_checks_v1(
++        video_id TEXT PRIMARY KEY,checked_at REAL NOT NULL,state TEXT NOT NULL,
++        license TEXT,embeddable INTEGER,privacy TEXT,title TEXT,channel TEXT)""")
++    conn.execute("""CREATE TABLE IF NOT EXISTS youtube_copyright_permissions_v1(
++        video_id TEXT PRIMARY KEY,basis TEXT NOT NULL,evidence TEXT NOT NULL,
++        attribution TEXT NOT NULL,verified_at REAL NOT NULL,verified_by TEXT NOT NULL)""")
++    conn.execute("""CREATE TABLE IF NOT EXISTS youtube_copyright_audit_v1(
++        video_id TEXT NOT NULL,action TEXT NOT NULL,basis TEXT,evidence TEXT,
++        attribution TEXT,actor TEXT NOT NULL,created REAL NOT NULL)""")
++
++def read(conn,vid):
++    init(conn)
++    row=conn.execute('SELECT checked_at,state,license,embeddable,privacy,title,channel FROM youtube_copyright_checks_v1 WHERE video_id=?',(vid,)).fetchone()
++    permission=conn.execute('SELECT basis,evidence,attribution,verified_at,verified_by FROM youtube_copyright_permissions_v1 WHERE video_id=?',(vid,)).fetchone()
++    info=dict(zip(('checked_at','state','license','embeddable','privacy','title','channel'),row)) if row else {'state':'unchecked','checked_at':0,'license':None,'embeddable':None,'privacy':None,'title':None,'channel':None}
++    info['video_id']=vid
++    info['embeddable']=None if info['embeddable'] is None else bool(info['embeddable'])
++    info['fresh']=bool(info['state']=='ok' and 0<=time.time()-info['checked_at']<TTL)
++    info['permission']=dict(zip(('basis','evidence','attribution','verified_at','verified_by'),permission)) if permission else None
++    info['scope']=scope(info)
++    return info
++
++def scope(info):
++    if not info['fresh'] or info['privacy']!='public':return 'unavailable'
++    if not info['embeddable']:return 'link_only'
++    p=info.get('permission')
++    if not p or info['license'] not in ('youtube','creativeCommon'):return 'embed_only'
++    if p['basis']=='cc_by' and info['license']!='creativeCommon':return 'embed_only'
++    return 'full' if p['basis'] in ('cc_by','written_permission','own_content') else 'embed_only'
++
++def _fetch(vid):
++    key=os.getenv('YOUTUBE_DATA_API_KEY','').strip()
++    if not key:return ('not_configured',None,None,None,None,None)
++    try:
++        response=requests.get(API,params={'part':'status,snippet','id':vid,'fields':'items(id,status(license,embeddable,privacyStatus),snippet(title,channelTitle))','key':key},timeout=8)
++        if response.status_code!=200:return ('api_error',None,None,None,None,None)
++        items=response.json().get('items',[])
++        row=next((x for x in items if isinstance(x,dict) and x.get('id')==vid),None)
++        if not row:return ('not_found',None,None,None,None,None)
++        status=row.get('status') or {};snippet=row.get('snippet') or {}
++        license=status.get('license');embed=status.get('embeddable');privacy=status.get('privacyStatus')
++        if license not in ('youtube','creativeCommon') or type(embed) is not bool or privacy not in ('public','unlisted','private'):
++            return ('api_error',None,None,None,None,None)
++        title=snippet.get('title');channel=snippet.get('channelTitle')
++        return ('ok',license,int(embed),privacy,title[:300] if isinstance(title,str) else '',channel[:200] if isinstance(channel,str) else '')
++    except Exception:
++        # Provider exception bodies can contain the API key. Never expose or log them.
++        return ('api_error',None,None,None,None,None)
++
++def ensure(catalog_db,vid,force=False):
++    if not video_id(vid) or not VIDEO.fullmatch(vid):raise HTTPException(422,'Invalid YouTube video ID')
++    with closing(catalog_db()) as conn,conn:
++        init(conn)
++        conn.execute("DELETE FROM youtube_copyright_checks_v1 WHERE checked_at<?",(time.time()-29*86400,))
++        old=read(conn,vid)
++    age=time.time()-old['checked_at']
++    if not force and 0<=age<(TTL if old['state']=='ok' else ERROR_TTL):return old
++    values=_fetch(vid)
++    with closing(catalog_db()) as conn,conn:
++        init(conn)
++        conn.execute('INSERT OR REPLACE INTO youtube_copyright_checks_v1 VALUES(?,?,?,?,?,?,?,?)',(vid,time.time(),*values))
++        return read(conn,vid)
++
++def review(catalog_db,vid,actor,basis,evidence,attribution,confirmed):
++    if not VIDEO.fullmatch(vid):raise HTTPException(422,'Invalid YouTube video ID')
++    if basis not in ('restricted','cc_by','written_permission','own_content'):raise HTTPException(422,'Invalid basis')
++    if basis!='restricted':
++        if not confirmed or not isinstance(evidence,str) or not 8<=len(evidence.strip())<=2000 or not isinstance(attribution,str) or not 3<=len(attribution.strip())<=500:
++            raise HTTPException(422,'Document the permission, attribution and confirm the full publication scope.')
++        info=ensure(catalog_db,vid,force=True)
++        if not info['fresh'] or info['privacy']!='public' or not info['embeddable']:
++            raise HTTPException(409,'A current public, embeddable video check is required.')
++        if basis=='cc_by' and info['license']!='creativeCommon':raise HTTPException(409,'YouTube does not report a Creative Commons license.')
++        if basis=='cc_by' and not CC_LINK.search(attribution):raise HTTPException(422,'Include the applicable Creative Commons BY license URL in public attribution.')
++    with closing(catalog_db()) as conn,conn:
++        init(conn)
++        if basis=='restricted':
++            conn.execute('DELETE FROM youtube_copyright_permissions_v1 WHERE video_id=?',(vid,))
++            evidence=attribution=''
++        else:
++            conn.execute('INSERT OR REPLACE INTO youtube_copyright_permissions_v1 VALUES(?,?,?,?,?,?)',(vid,basis,evidence.strip(),attribution.strip(),time.time(),actor))
++        conn.execute('INSERT INTO youtube_copyright_audit_v1 VALUES(?,?,?,?,?,?,?)',(vid,'revoke' if basis=='restricted' else 'confirm',basis,evidence,attribution,actor,time.time()))
++        return read(conn,vid)
++
++def policy(conn,kind,data):
++    applies,vid=source(kind,data)
++    if not applies:return 'not_applicable',None
++    if not vid:return 'unavailable',None
++    info=read(conn,vid)
++    return info['scope'],info
++
++def refresh_for(catalog_db,kind,data,force=False):
++    applies,vid=source(kind,data)
++    if applies and vid:return ensure(catalog_db,vid,force=force)
++    return None
++
++def preview(kind,title,data,scope,info):
++    # Strict allowlist. No caption, AI analysis, raw notes, audio, history ID,
++    # evidence, timestamps, files or arbitrary source URLs ever cross this path.
++    vid=info['video_id'] if info and scope in ('embed_only','link_only') else None
++    return {'kind':kind,'title':str(title or 'YouTube')[:300],'restricted_preview':True,
++            'data':{'youtube_id':vid,'youtube_url':'https://www.youtube.com/watch?v='+vid if vid else None,
++                    'can_embed':scope=='embed_only'}}
++
++def public_attribution(info):
++    if not info or info['scope']!='full':return None
++    license_url=CC_LINK.search(info['permission']['attribution']) if info['permission']['basis']=='cc_by' else None
++    return {'creator':info['channel'] or '', 'title':info['title'] or '',
++            'source':'https://www.youtube.com/watch?v='+info['video_id'],
++            'basis':'Creative Commons (CC BY)' if info['permission']['basis']=='cc_by' else 'Permission recorded by administrator',
++            'credit':info['permission']['attribution'], 'license_url':license_url.group() if license_url else None, 'changes':'English-learning analysis and translations'}
++
++def imported_allowed(catalog_db,personal_db,owner,key,refresh=False):
++    with closing(personal_db(owner)) as db:
++        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_imports'").fetchone():return True
++        refs=db.execute('SELECT publication_id,revision FROM community_imports WHERE lesson_id=?',(key,)).fetchall()
++        if not refs:return True
++        row=db.execute('SELECT kind,data FROM lessons WHERE id=?',(key,)).fetchone()
++    if not row:return True
++    try:
++        applies,vid=source(row[0],json.loads(row[1]))
++    except (ValueError,TypeError):return False
++    if not applies:return True
++    if refresh and vid:ensure(catalog_db,vid)
++    with closing(catalog_db()) as cat,cat:
++        if not cat.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone():return False
++        for pid,rev in refs:
++            current=cat.execute("SELECT kind,data FROM public_lessons WHERE id=? AND revision=? AND status='approved'",(pid,rev)).fetchone()
++            if current:
++                try:
++                    data=json.loads(current[1]);_,source_vid=source(current[0],data)
++                    if source_vid==vid and policy(cat,current[0],data)[0]=='full':return True
++                except (ValueError,TypeError):pass
++    return False
++
++def imported_youtube(personal_db,owner,key):
++    with closing(personal_db(owner)) as conn:
++        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_imports'").fetchone():return False
++        if not conn.execute("SELECT 1 FROM community_imports WHERE lesson_id=?",(key,)).fetchone():return False
++        row=conn.execute("SELECT kind,data FROM lessons WHERE id=?",(key,)).fetchone()
++    if not row:return False
++    try:return source(row[0],json.loads(row[1]))[0]
++    except (ValueError,TypeError):return True
+diff --git a/lesson_versions.py b/lesson_versions.py
+index d215d8a..6083737 100644
+--- a/lesson_versions.py
++++ b/lesson_versions.py
+@@ -13,7 +13,7 @@ import vocabulary_quality_v42 as quality
+ import vocabulary_chunks_v52 as chunks
+ from visual_word_building_v4 import duplicate_target
+~
+-RELEASE = '000000023'
++RELEASE = '000000024'
+ DATA_TARGET = '000000011'
+ TOPICS_TARGET = '000000004'
+ COMPARISON_TARGET = '000000002'
+diff --git a/main.py b/main.py
+index 64ba1e7..50c05f2 100644
+--- a/main.py
++++ b/main.py
+@@ -6,6 +6,7 @@ import video_titles
+ import unified_video
+ import smart_lesson_upgrade as smart_upgrade
+ import lesson_versions
++import copyright_checker_v1 as copyright
+ import visual_word_building as visual_building
+ import visual_word_building_v2 as visual_building_v2
+ import visual_word_building_v3 as visual_building_v3
+@@ -129,6 +130,15 @@ async def protect(request: Request, call_next):
+         kind = quota_kind(path) if method == 'POST' else None
+         if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
+             return JSONResponse({'detail':'Daily Web learning quota reached. Please try again tomorrow (UTC).'},status_code=429)
++    if PUBLIC_ACCESS and actor.role=='member' and method!='DELETE':
++        imported_match=re.fullmatch(r'/api/history/([a-f0-9]{32})(?:/.*)?',path)
++        if imported_match:
++            try:
++                permitted=await run_in_threadpool(copyright.imported_allowed,lambda:db_for('admin'),db_for,actor.owner,imported_match[1],True)
++                if permitted and path.endswith('/audio') and await run_in_threadpool(copyright.imported_youtube,db_for,actor.owner,imported_match[1]):permitted=False
++            except Exception:
++                permitted=False
++            if not permitted:return JSONResponse({'detail':'Public lesson permission is not verified. Your original saved data has been retained.'},status_code=403,headers={'Cache-Control':'no-store'})
+     token = actor_context.set(actor)
+     try:
+         response = await call_next(request)
+@@ -676,6 +686,12 @@ def get_lesson(key: str):
+             # A failed optional migration must not block normal lesson playback.
+             pass
+     if r[0]=='YouTube':
++        if actor_context.get().role=='member':
++            with closing(db_for('admin')) as cat,cat:
++                _,rights=copyright.policy(cat,'YouTube',data)
++            attribution=copyright.public_attribution(rights)
++            if attribution:data['public_attribution']=attribution
++            else:data.pop('public_attribution',None)
+         data={**data,'lesson_version':lesson_versions.summary(video_version_info(key,data))}
+     return {'kind':r[0],'title':r[1],'data':{**data,'history_id':key}}
+~
+@@ -1443,6 +1459,8 @@ def youtube_timeline(req: YouTubeVideoRequest, prefer_player: bool = False):
+         except requests.RequestException:
+             raise HTTPException(502,'Could not load the public Omny.fm episode.') from None
+     vid = youtube_video_id(req.url)
++    try:copyright.ensure(lambda:db_for('admin'),vid)
++    except sqlite3.Error:pass
+     if prefer_player:
+         # The browser can read the duration from the YouTube player without
+         # requesting a transcript or spending an AI call.
+@@ -1983,6 +2001,11 @@ def youtube_lesson(req: YouTubeRequest):
+         raise HTTPException(400,'Invalid settings')
+     if not os.getenv('OPENAI_API_KEY') or not gemini_key():
+         raise HTTPException(503,'Gemini (captions) and OpenAI (lesson analysis) must be configured.')
++    if vid:
++        # Server-side classification for every new YouTube lesson. No metadata,
++        # provider errors or evidence are returned to an ordinary account.
++        try:copyright.ensure(lambda:db_for('admin'),vid)
++        except sqlite3.Error:pass  # private creation remains available; public sharing fails closed
+     if spec:
+         existing=unified_video.cached(db,req,spec)
+         if existing is not None:
+@@ -2574,10 +2597,20 @@ def get_visual_word_asset(asset: str, request: Request):
+     with closing(db_for('admin')) as conn:
+         raw=visual_building.load_asset(conn,asset)
+         if raw is None: raise HTTPException(404,'Illustration not found.')
+-        permitted=actor.role=='admin' or (PUBLIC_ACCESS and visual_building.referenced(conn,asset,public=True))
++        permitted=actor.role=='admin'
++        if not permitted and PUBLIC_ACCESS and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone():
++            for (raw_data,) in conn.execute("SELECT data FROM public_lessons WHERE owner='admin' AND status='approved' AND kind='YouTube' AND instr(data,?)>0",(asset,)):
++                try:
++                    source_data=json.loads(raw_data)
++                    if visual_building.has_asset(source_data,asset) and copyright.policy(conn,'YouTube',source_data)[0] in ('full','not_applicable'):
++                        permitted=True;break
++                except (ValueError,TypeError):continue
+     if not permitted and actor.role=='member':
+         with closing(db_for(actor.owner)) as conn:
+-            permitted=visual_building.referenced(conn,asset)
++            candidates=conn.execute("SELECT id,data FROM lessons WHERE kind='YouTube' AND instr(data,?)>0",(asset,)).fetchall()
++        for key,raw_data in candidates:
++            if visual_building.has_asset(json.loads(raw_data),asset) and copyright.imported_allowed(lambda:db_for('admin'),db_for,actor.owner,key):
++                permitted=True;break
+     if not permitted: raise HTTPException(404,'Illustration not found.')
+     return Response(raw,media_type='image/png',headers={'X-Content-Type-Options':'nosniff'})
+~
+@@ -3239,6 +3272,42 @@ def listening_explanation(key: str, req: ListeningExplanationRequest, request: R
+         return {**result,'cached':False}
+~
+~
++class CopyrightCheckRequest(BaseModel):
++    url: str | None = Field(default=None,max_length=600)
++    lesson_id: str | None = Field(default=None,pattern=r'^[a-f0-9]{32}$')
++    publication: bool = False
++    force: bool = False
++
++
++class CopyrightReviewRequest(BaseModel):
++    video_id: str = Field(pattern=r'^[A-Za-z0-9_-]{11}$')
++    basis: str = Field(max_length=30)
++    evidence: str = Field(default='',max_length=2000)
++    attribution: str = Field(default='',max_length=500)
++    confirmed: bool = False
++
++
++@app.post('/api/admin/copyright/check')
++def copyright_check(body: CopyrightCheckRequest,request: Request):
++    _require_upgrade_admin(request)
++    if body.lesson_id:
++        with closing(db_for('admin')) as conn:
++            if body.publication:
++                row=conn.execute("SELECT kind,data FROM public_lessons WHERE id=?",(body.lesson_id,)).fetchone() if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone() else None
++            else:row=conn.execute("SELECT kind,data FROM lessons WHERE id=?",(body.lesson_id,)).fetchone()
++        if not row:raise HTTPException(404,'Saved lesson not found.')
++        _,vid=copyright.source(row[0],json.loads(row[1]))
++    else:vid=copyright.video_id(body.url)
++    if not vid:raise HTTPException(422,'YouTube video only.')
++    return copyright.ensure(lambda:db_for('admin'),vid,force=body.force)
++
++
++@app.post('/api/admin/copyright/review')
++def copyright_review(body: CopyrightReviewRequest,request: Request):
++    _require_upgrade_admin(request)
++    return copyright.review(lambda:db_for('admin'),body.video_id,request.state.actor.owner,body.basis,body.evidence,body.attribution,body.confirmed)
++
++
+ app.include_router(chat_router)
+ if PUBLIC_ACCESS:
+     from public_feed import build_public_router
+diff --git a/public_feed.py b/public_feed.py
+index b305684..50e7348 100644
+--- a/public_feed.py
++++ b/public_feed.py
+@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
+ from fastapi.responses import JSONResponse
+ from community_feed import PublishLesson, KINDS, _check_json, _metadata
+ from lesson_topics import clean_topics, suggested_topics
++import copyright_checker_v1 as copyright
+~
+~
+ def init(conn):
+@@ -51,11 +52,15 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
+                 FROM public_lessons WHERE status='approved' OR owner=? OR ?='admin'
+                 ORDER BY published DESC LIMIT 500""",(a.owner,a.role)).fetchall()
+         items=[]
+-        for row in rows:
+-            item=_metadata(row[:7])
+-            item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
+-                        can_approve=a.role=="admin" and row[9]=="pending")
+-            items.append(item)
++        with closing(catalog_db()) as conn,conn:
++            for row in rows:
++                item=_metadata(row[:7])
++                try:mode,_=copyright.policy(conn,row[1],json.loads(row[3]))
++                except (ValueError,TypeError):mode='unavailable'
++                item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
++                            can_approve=a.role=="admin" and row[9]=="pending",preview_only=mode not in ('full','not_applicable'))
++                if mode=='unavailable' and a.role!='admin':item['youtube_id']=None
++                items.append(item)
+         return {"items":items,"limit":500}
+~
+     @router.get("/companion-topics")
+@@ -75,6 +80,9 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
+             try:
+                 data = json.loads(raw)
+                 if not isinstance(data, dict): continue
++                with closing(catalog_db()) as conn,conn:
++                    mode,_=copyright.policy(conn,'YouTube',data)
++                if mode not in ('full','not_applicable'):continue
+                 analysis = data.get("analysis")
+                 segments = data.get("segments")
+                 if not isinstance(analysis, dict) or not isinstance(segments, list): continue
+@@ -113,7 +121,14 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
+             raw=json.dumps(data,ensure_ascii=False)
+         except (ValueError,TypeError):
+             raise HTTPException(422,"Invalid saved lesson") from None
+-        if len(raw.encode())>8*1024*1024 or (source[3] and len(source[3])>25*1024*1024):
++        # A previously imported copy cannot be republished to bypass a restriction.
++        if a.role!='admin' and not copyright.imported_allowed(catalog_db,personal_db,a.owner,body.id,refresh=True):
++            raise HTTPException(403,'Publication permission required.')
++        copyright.refresh_for(catalog_db,source[0],data,force=a.role=='admin')
++        published_audio=None if copyright.source(source[0],data)[0] else source[3]
++        with closing(catalog_db()) as conn,conn:
++            mode,_=copyright.policy(conn,source[0],data)
++        if len(raw.encode())>8*1024*1024 or (published_audio and len(published_audio)>25*1024*1024):
+             raise HTTPException(413,"Lesson is too large to publish in this release")
+         status="approved" if a.role=="admin" else "pending"
+         rev=uuid.uuid4().hex
+@@ -129,8 +144,8 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
+                 data=excluded.data,audio=excluded.audio,topic=excluded.topic,status=excluded.status,
+                 revision=excluded.revision""",
+                 (body.id,a.owner,"Speaky Admin" if a.role=="admin" else a.name,body.id,source[0],
+-                 source[1] or "Untitled",raw,source[3],topics[0],time.time(),status,rev))
+-        return {"ok":True,"status":status}
++                 source[1] or "Untitled",raw,published_audio,topics[0],time.time(),status,rev))
++        return {"ok":True,"status":status,"preview_only":mode not in ("full","not_applicable")}
+~
+     @router.post("/topics")
+     def update_topics(request: Request, body: PublishLesson):
+@@ -150,6 +165,11 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
+     @router.post("/approve")
+     def approve(request: Request, body: PublishLesson):
+         actor(request,admin=True);_check_json(request)
++        with closing(catalog_db()) as conn,conn:
++            init(conn)
++            row=conn.execute("SELECT kind,data FROM public_lessons WHERE id=? AND status='pending'",(body.id,)).fetchone()
++        if not row:raise HTTPException(404,"Pending lesson not found")
++        copyright.refresh_for(catalog_db,row[0],json.loads(row[1]),force=True)
+         with closing(catalog_db()) as conn, conn:
+             conn.execute("BEGIN IMMEDIATE");init(conn)
+             res=conn.execute("UPDATE public_lessons SET status='approved' WHERE id=? AND status='pending'",(body.id,))
+@@ -176,8 +196,16 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
+         owner,source,kind,title,raw,audio,revision=row
+         data=json.loads(raw)
+         if not isinstance(data,dict):raise HTTPException(422,"Invalid published lesson")
++        copyright.refresh_for(catalog_db,kind,data)
++        with closing(catalog_db()) as conn,conn:
++            mode,rights=copyright.policy(conn,kind,data)
++        if a.role!='admin' and mode not in ('full','not_applicable'):
++            return copyright.preview(kind,title,data,mode,rights)
+         for key in ('usage','estimated_openai_usd'):
+             data.pop(key,None)
++        if copyright.source(kind,data)[0]:audio=None
++        attribution=copyright.public_attribution(rights)
++        if attribution:data['public_attribution']=attribution
+         with closing(personal_db(a.owner)) as db, db:
+             db.execute("BEGIN IMMEDIATE")
+             own=db.execute("SELECT id FROM lessons WHERE id=?",(source,)).fetchone() if owner==a.owner else None
+diff --git a/static/community-home.js b/static/community-home.js
+index f4bb853..d536dc3 100644
+--- a/static/community-home.js
++++ b/static/community-home.js
+@@ -32,7 +32,7 @@
+    v.opening=true;v.status.textContent=t('Opening saved lesson…','Đang mở bài học…');
+    try{
+      const lesson=await api('/api/community/open',{id},v.controller.signal);
+-     if(live(v)){closeLink();bridge.open(lesson,lesson.data?.history_id||id)}
++     if(live(v)){closeLink();if(lesson.restricted_preview){v.status.textContent='';window.SpeakyCopyright?.preview(lesson)}else bridge.open(lesson,lesson.data?.history_id||id)}
+    }catch(e){if(live(v)){v.status.textContent=e.message;closeLink()}}
+    finally{v.opening=false}
+  }
+@@ -70,7 +70,7 @@
+      const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
+      const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
+      title.title=item.title;
+-     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':''));
++     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':'')+(item.preview_only?' · '+t('Video only','Chỉ video'):''));
+      const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
+      const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
+        if(!allowed())return;
+@@ -101,6 +101,9 @@
+        }
+        actions.append(unpublish);
+      }
++     if(window.SpeakyAuth?.role?.()==='admin'&&item.kind==='YouTube'&&item.youtube_id){
++       const rights=btn(t('Copyright','Bản quyền'),'home-action',()=>window.SpeakyCopyright?.openLesson(item.id,true));actions.append(rights);
++     }
+      if(item.can_approve)actions.append(btn('Approve','home-action',async()=>{
+        if(!confirm('Approve this lesson for the public catalogue? Review its content first.'))return;
+        try{await api('/api/community/approve',{id:item.id});await load(v);v.status.textContent='Lesson approved.'}catch(e){v.status.textContent=e.message}
+@@ -160,7 +163,7 @@
+    const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
+    const title=n('h2','','Publish a saved lesson'),close=btn('×','home-icon-btn',()=>dialog.close());close.setAttribute('aria-label','Close');
+    const heading=n('div','home-dialog-heading');heading.append(title,close);
+-   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson title and thumbnail will be public after approval. Signed-in learners can open and save the whole lesson. Do not publish private information or content you do not have permission to share.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
++   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson metadata will be public after approval. YouTube lesson materials are shared only after an administrator records permission; otherwise viewers get a restricted video preview. Do not publish private information.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
+    const search=n('input');search.type='search';search.placeholder='Search saved lessons';search.setAttribute('aria-label','Search saved lessons');
+    const lessonLabel=n('label','','Lesson'),select=n('select');select.required=true;lessonLabel.append(select);
+    const picker=topicPicker(preset?.topics||[]);const topicLabel=picker.field;
+@@ -191,7 +194,7 @@
+          window.SpeakyDiscussion?.refresh(select.value);
+          filter='For you';category='All';$('homeSearch').value='';
+          if(fromHistory){
+-           status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):t('Published to Home.','Đã đăng lên Home.');
++           status.textContent=result.status==='pending'?t('Submitted for admin review.','Đã gửi để admin duyệt.'):(result.preview_only?t('Published as a restricted video preview.','Đã đăng dưới dạng xem video giới hạn.'):t('Published to Home.','Đã đăng lên Home.'));
+            submit.hidden=true;
+            const view=btn(t('View Home','Xem Home'),'home-primary',()=>{dialog.close();bridge.navigate('Home')});form.append(view);
+          }else{dialog.close();await load(v);if(result.status==='pending')v.status.textContent='Submitted for admin review.'}
+diff --git a/static/copyright-checker-v1.css b/static/copyright-checker-v1.css
+new file mode 100644
+index 0000000..77137ee
+--- /dev/null
++++ b/static/copyright-checker-v1.css
+@@ -0,0 +1,12 @@
++.copyright-dialog{box-sizing:border-box;width:min(640px,calc(100vw - 28px));max-height:90dvh;overflow:auto;border:1px solid #d8e4e9;border-radius:16px;padding:20px;color:#203a48;background:#fff}
++.copyright-dialog::backdrop{background:#172d3d80}
++.copyright-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
++.copyright-heading h2{margin:0;font-size:22px;line-height:1.35;overflow-wrap:anywhere}
++.copyright-status{background:#e7f3f7;padding:12px;border-radius:8px;font-weight:650;color:#175b70}
++.copyright-meta{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,2fr);gap:8px 14px;font-size:14px}
++.copyright-meta dt{font-weight:650;color:#526575}.copyright-meta dd{margin:0;overflow-wrap:anywhere}
++.copyright-form{display:grid;gap:10px;margin:12px 0}.copyright-form[hidden]{display:none!important}
++.copyright-form label{display:grid;gap:5px;font-size:14px;font-weight:600}.copyright-form textarea,.copyright-form select{width:100%;box-sizing:border-box}
++.copyright-form .copyright-ack{display:flex;align-items:flex-start;gap:9px;font-weight:400}.copyright-ack input{width:auto;flex:none}
++.copyright-preview-player{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;margin:10px 0;background:#151719}
++.copyright-credit{font-size:12px;line-height:1.5;color:#526575;overflow-wrap:anywhere;margin:8px 0}
+diff --git a/static/copyright-checker-v1.js b/static/copyright-checker-v1.js
+new file mode 100644
+index 0000000..bc2825f
+--- /dev/null
++++ b/static/copyright-checker-v1.js
+@@ -0,0 +1,97 @@
++/* Copyright controls are admin-only; previews contain no protected lesson data. */
++(() => {
++ 'use strict';
++ const vi=()=>document.documentElement.lang==='vi';
++ const t=(a,b)=>vi()?a:b;
++ const admin=()=>window.SpeakyAuth?.role?.()==='admin';
++ const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
++ const button=(text,fn)=>{const b=node('button',text);b.type='button';b.onclick=fn;return b};
++ async function api(path,body){
++  const res=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
++  const data=await res.json();if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed ('+res.status+')');return data;
++ }
++ function modal(title){
++  const d=node('dialog',undefined,'copyright-dialog'),head=node('div',undefined,'copyright-heading');
++  head.append(node('h2',title),button(t('Đóng','Close'),()=>d.close()));d.append(head);
++  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();return d;
++ }
++ const statusNames=()=>({full:t('Bài học đầy đủ được phép công khai','Full lesson sharing enabled'),embed_only:t('Chỉ nhúng video; tài liệu học chưa được phép chia sẻ','Embed only; lesson sharing not verified'),link_only:t('Chỉ mở trên YouTube','YouTube link only'),unavailable:t('Chưa xác minh hoặc video không công khai','Unverified or not public')});
++ async function manage(selection){
++  if(!admin())return;
++  const d=modal(t('Quản lý bản quyền','Copyright management')),status=node('p',t('Đang kiểm tra…','Checking…'),'copyright-status');
++  status.setAttribute('role','status');d.append(status);
++  const content=node('div',undefined,'copyright-content');d.append(content);
++  const refresh=button(t('Kiểm tra lại YouTube','Refresh YouTube check'),()=>load(true));d.append(refresh);
++  async function load(force=false){
++   refresh.disabled=true;status.textContent=t('Đang kiểm tra…','Checking…');
++   try{const info=await api('/api/admin/copyright/check',{...selection,force});if(d.isConnected)draw(info)}
++   catch(e){status.textContent=e.message}finally{refresh.disabled=false}
++  }
++  function draw(info){
++   content.replaceChildren();
++   status.textContent=statusNames()[info.scope]||'Unknown';
++   const meta=node('dl',undefined,'copyright-meta');
++   const entries=[
++    [t('Video','Video'),info.title||info.video_id],
++    [t('Kênh','Channel'),info.channel||'—'],
++    [t('Giấy phép','License'),info.license==='creativeCommon'?'Creative Commons (CC BY)':info.license==='youtube'?'Standard YouTube License':t('Chưa xác minh','Unknown')],
++    [t('Cho phép nhúng','Embedding'),info.embeddable===true?t('Có','Allowed'):info.embeddable===false?t('Không','Not allowed'):'—'],
++    [t('Trạng thái video','Visibility'),info.privacy||'—'],
++    [t('Kiểm tra gần nhất','Last checked'),info.checked_at?new Date(info.checked_at*1000).toLocaleString():'—'],
++   ];
++   for(const [label,value] of entries)meta.append(node('dt',label),node('dd',value));
++   if(info.state!=='ok')meta.append(node('dt',t('Trạng thái API','API status')),node('dd',info.state==='not_configured'?'YOUTUBE_DATA_API_KEY not configured':info.state));
++   content.append(meta);
++   const form=node('form',undefined,'copyright-form');
++   const basis=node('select');basis.required=true;
++   for(const [value,label] of [['restricted',t('Chưa xác nhận / thu hồi quyền chia sẻ','Not confirmed / revoke full sharing')],['cc_by','Creative Commons — CC BY'],['written_permission',t('Văn bản cấp phép từ chủ sở hữu','Written permission from rights holder')],['own_content',t('Nội dung do mình sở hữu','Own content')]]){
++    const option=node('option',label);option.value=value;basis.append(option);
++   }
++   basis.value=info.permission?.basis||'restricted';
++   const evidence=node('textarea');evidence.maxLength=2000;evidence.rows=3;evidence.value=info.permission?.evidence||'';
++   evidence.placeholder=t('Số tham chiếu/vị trí bằng chứng, phạm vi và điều kiện giấy phép. Không nhập mật khẩu hoặc API key.','Evidence reference, scope and license conditions. No passwords or API keys.');
++   const attribution=node('textarea');attribution.maxLength=500;attribution.rows=2;attribution.value=info.permission?.attribution||'';
++   attribution.placeholder=t('Ghi công công khai: tác giả/chủ sở hữu, nguồn và URL giấy phép CC BY nếu áp dụng','Public credit: author/rights holder, source and CC BY license URL if applicable');
++   const confirm=node('input');confirm.type='checkbox';
++   const ack=node('label',undefined,'copyright-ack');ack.append(confirm,node('span',t('Tôi đã kiểm tra quyền của người cấp phép, quyền sao chép, dịch/chuyển thể, chia sẻ công khai, sử dụng thương mại và các điều khoản nền tảng áp dụng.','I checked the rights holder, copying, translation/adaptation, public redistribution, commercial use and applicable platform terms.')));
++   const field=(name,control)=>{const l=node('label',name);l.append(control);return l};
++   const details=node('div',undefined,'copyright-form');
++   details.append(field(t('Bằng chứng (chỉ Admin)','Evidence (admin only)'),evidence),field(t('Ghi công (hiển thị công khai)','Attribution (public)'),attribution),ack);
++   const submit=node('button',t('Lưu quyết định','Save decision'),'primary');submit.type='submit';
++   function update(){const restricted=basis.value==='restricted';details.hidden=restricted;evidence.required=attribution.required=confirm.required=!restricted;submit.disabled=!restricted&&(!info.fresh||!info.embeddable||info.privacy!=='public')}
++   basis.onchange=update;update();
++   form.append(field(t('Cơ sở quyền sử dụng','Permission basis'),basis),details,submit);
++   form.onsubmit=async e=>{
++    e.preventDefault();if(!admin()||submit.disabled)return;
++    submit.disabled=true;try{
++     const saved=await api('/api/admin/copyright/review',{video_id:info.video_id,basis:basis.value,evidence:evidence.value,attribution:attribution.value,confirmed:confirm.checked});
++     if(d.isConnected){draw(saved);status.textContent=t('Đã lưu. ','Saved. ')+statusNames()[saved.scope]}
++    }catch(err){status.textContent=err.message;update()}
++   };
++   content.append(form);
++  }
++  await load();
++ }
++ function preview(lesson){
++  const d=modal(lesson.title||'YouTube');
++  const data=lesson.data||{},valid=/^[\w-]{11}$/.test(data.youtube_id||'');
++  d.append(node('p',t('Tài liệu học chưa được phép chia sẻ công khai. Nội dung gốc không được sao chép sang History.','Lesson materials are not currently cleared for public sharing. No copy is added to History.')));
++  if(valid&&data.can_embed===true){
++   const iframe=node('iframe',undefined,'copyright-preview-player');iframe.src='https://www.youtube.com/embed/'+data.youtube_id;
++   iframe.title=lesson.title||'YouTube';iframe.allowFullscreen=true;iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.setAttribute('allow','encrypted-media; picture-in-picture');d.append(iframe);
++  }
++  if(valid){
++   const source=node('a',t('Xem trên YouTube','Watch on YouTube'));source.href='https://www.youtube.com/watch?v='+data.youtube_id;source.target='_blank';source.rel='noopener noreferrer';d.append(source);
++  }
++ }
++ function credit(data){
++  const a=data?.public_attribution;if(!a||typeof a.source!=='string')return;
++  let u;try{u=new URL(a.source)}catch{return}
++  if(u.protocol!=='https:'||u.hostname!=='www.youtube.com')return;
++  const line=node('div',undefined,'copyright-credit'),link=node('a',a.title||'YouTube');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';
++  line.append(node('span',t('Nguồn: ','Source: ')),link,node('span',' · '+[a.creator,a.basis,a.credit,a.changes].filter(Boolean).join(' · ')));
++  if(typeof a.license_url==='string'&&/^https:\/\/creativecommons\.org\/licenses\/by\/\d+\.\d+\/?$/.test(a.license_url)){const license=node('a',' CC BY');license.href=a.license_url;license.target='_blank';license.rel='noopener noreferrer';line.append(license)}
++  return line;
++ }
++ window.SpeakyCopyright={openURL:url=>manage({url}),openLesson:(lesson_id,publication=false)=>manage({lesson_id,publication}),preview,credit};
++})();
+diff --git a/static/script.js b/static/script.js
+index 9f58d2e..ad5afec 100644
+--- a/static/script.js
++++ b/static/script.js
+@@ -14,7 +14,10 @@ function showResults(d){
+  const publish=el('button','Publish to Home','home-primary result-publish');publish.type='button';
+  publish.onclick=()=>window.SpeakyCommunityHome.publishFromHistory(out,{id:d.history_id,kind:'YouTube',title:d.title||'Untitled',topics:a.community_topics});
+  title.append(publish);
+- }if(timedLesson&&d.lesson_version&&window.SpeakyLessonVersion){const bar=el('div',null,'lesson-version-bar'),meta=el('div',null,'lesson-version-meta');meta.id='lessonVersionMeta';window.SpeakyLessonVersion.render(meta,d.lesson_version,lang);bar.append(meta);
++ }if(timedLesson&&window.SpeakyAuth?.role?.()==='admin'&&/^[a-f0-9]{32}$/.test(d.history_id||'')&&d.media_source!=='omny'){
++ const rights=el('button',lang==='vi'?'Bản quyền':'Copyright');rights.type='button';rights.onclick=()=>window.SpeakyCopyright?.openLesson(d.history_id);title.append(rights);
++ }const credit=window.SpeakyCopyright?.credit(d);if(credit)title.append(credit);
++ if(timedLesson&&d.lesson_version&&window.SpeakyLessonVersion){const bar=el('div',null,'lesson-version-bar'),meta=el('div',null,'lesson-version-meta');meta.id='lessonVersionMeta';window.SpeakyLessonVersion.render(meta,d.lesson_version,lang);bar.append(meta);
+  if(window.SpeakyAuth?.role?.()==='admin'&&/^[a-f0-9]{32}$/.test(d.history_id||'')){versionAction=el('div',null,'lesson-version-action');bar.append(versionAction);}
+  title.append(bar);}out.append(title);const tabs=el('nav',null,'result-tabs'),panel=el('div',null,'result-panel');out.append(tabs,panel);
+  function block(label,value,cls){const x=el('div',null,cls||'lesson-block');x.append(el('small',label),el('p',typeof value==='string'?value:'—'));return x}
+@@ -162,7 +165,7 @@ async function showHistory(){
+  remove.onclick=()=>erase([...selected]);
+  function draw(){cats.replaceChildren();area.replaceChildren();footer.replaceChildren();const kinds=[...new Set(['Audio','YouTube','say','reaction',...list.map(x=>x.kind)])];for(const k of ['All',...kinds]){const btn=el('button',null,'hm-cat');btn.append(el('strong',String(list.filter(x=>k==='All'||x.kind===k).length)),el('span',k==='All'?'All lessons':labels[k]||k));btn.classList.toggle('active',cat===k);btn.setAttribute('aria-pressed',String(cat===k));btn.onclick=()=>{cat=k;reset()};cats.append(btn)}
+  const rows=list.filter(x=>(cat==='All'||x.kind===cat)&&String(x.title||'').toLowerCase().includes(search.value.trim().toLowerCase())).sort((a,b)=>sort.value==='new'?b.created-a.created:a.created-b.created);const groups=new Map();for(const x of rows){const key=group?JSON.stringify([x.kind,String(x.title||'').trim()]):x.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x)}const entries=[...groups.entries()];page=Math.min(page,Math.max(0,Math.ceil(entries.length/20)-1));restore.disabled=restoring||deleting||!list.some(x=>x.kind==='YouTube'&&(!selected.size||selected.has(x.id)));remove.disabled=deleting||restoring||!selected.size;remove.textContent=selected.size?'Delete selected ('+selected.size+')':'Delete selected';let day='';
+- function row(x,items,key,child=false){const r=el('div',null,'hm-row'+(child?' hm-child':''));const cb=el('input');cb.type='checkbox';cb.setAttribute('aria-label','Select '+x.title);cb.checked=items.every(y=>selected.has(y.id));cb.indeterminate=!cb.checked&&items.some(y=>selected.has(y.id));cb.disabled=deleting||restoring;cb.onchange=()=>{for(const y of items)cb.checked?selected.add(y.id):selected.delete(y.id);draw()};const info=el('div',null,'hm-info');const title=el('button',x.title||'Untitled','hm-title');title.onclick=()=>openLesson(x);info.append(title,el('small',(labels[x.kind]||x.kind)+' · '+new Date(x.created*1000).toLocaleString()+(items.length>1?' · '+items.length+' attempts':'')));if(x.kind==='YouTube'){if(upgrade)upgrade.decorate(info,r,x);else if(x.lesson_version&&window.SpeakyLessonVersion){const meta=el('div',null,'lesson-version-meta');window.SpeakyLessonVersion.render(meta,x.lesson_version,lang,true);info.append(meta);}}r.prepend(cb,info);if(items.length>1){const toggle=el('button',expanded.has(key)?'▴':'▾');toggle.setAttribute('aria-label','Expand or collapse attempts');toggle.onclick=()=>{expanded.has(key)?expanded.delete(key):expanded.add(key);draw()};r.append(toggle)}const menu=el('details',null,'hm-menu');const summary=el('summary','⋯');summary.setAttribute('aria-label','Lesson actions');const del=el('button',items.length>1?'Delete group':'Delete');del.disabled=deleting||restoring;del.onclick=()=>erase(items.map(y=>y.id));const actions=el('div',null,'hm-action-list');menu.append(summary,actions);if(x.kind==='YouTube'){const share=el('button',lang==='vi'?'Đăng lên Home':'Publish to Home');share.disabled=deleting||restoring;share.onclick=()=>publishVideo(x,menu);actions.append(share)}actions.append(del);r.append(menu);area.append(r)}
++ function row(x,items,key,child=false){const r=el('div',null,'hm-row'+(child?' hm-child':''));const cb=el('input');cb.type='checkbox';cb.setAttribute('aria-label','Select '+x.title);cb.checked=items.every(y=>selected.has(y.id));cb.indeterminate=!cb.checked&&items.some(y=>selected.has(y.id));cb.disabled=deleting||restoring;cb.onchange=()=>{for(const y of items)cb.checked?selected.add(y.id):selected.delete(y.id);draw()};const info=el('div',null,'hm-info');const title=el('button',x.title||'Untitled','hm-title');title.onclick=()=>openLesson(x);info.append(title,el('small',(labels[x.kind]||x.kind)+' · '+new Date(x.created*1000).toLocaleString()+(items.length>1?' · '+items.length+' attempts':'')));if(x.kind==='YouTube'){if(upgrade)upgrade.decorate(info,r,x);else if(x.lesson_version&&window.SpeakyLessonVersion){const meta=el('div',null,'lesson-version-meta');window.SpeakyLessonVersion.render(meta,x.lesson_version,lang,true);info.append(meta);}}r.prepend(cb,info);if(items.length>1){const toggle=el('button',expanded.has(key)?'▴':'▾');toggle.setAttribute('aria-label','Expand or collapse attempts');toggle.onclick=()=>{expanded.has(key)?expanded.delete(key):expanded.add(key);draw()};r.append(toggle)}const menu=el('details',null,'hm-menu');const summary=el('summary','⋯');summary.setAttribute('aria-label','Lesson actions');const del=el('button',items.length>1?'Delete group':'Delete');del.disabled=deleting||restoring;del.onclick=()=>erase(items.map(y=>y.id));const actions=el('div',null,'hm-action-list');menu.append(summary,actions);if(x.kind==='YouTube'){const share=el('button',lang==='vi'?'Đăng lên Home':'Publish to Home');share.disabled=deleting||restoring;share.onclick=()=>publishVideo(x,menu);actions.append(share);if(window.SpeakyAuth?.role?.()==='admin'){const rights=el('button',lang==='vi'?'Bản quyền':'Copyright');rights.onclick=()=>{menu.open=false;window.SpeakyCopyright?.openLesson(x.id)};actions.append(rights)}}actions.append(del);r.append(menu);area.append(r)}
+  for(const [key,items] of entries.slice(page*20,page*20+20)){const x=items[0],date=new Date(x.created*1000).toLocaleDateString();if(date!==day){day=date;area.append(el('h3',date,'hm-date'))}row(x,items,key);if(items.length>1&&expanded.has(key))for(const y of items)row(y,[y],y.id,true)}if(!entries.length)area.append(el('p','No matching lessons.'));const prev=el('button','Previous'),next=el('button','Next');prev.disabled=page===0;next.disabled=(page+1)*20>=entries.length;prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};footer.append(prev,el('small',`${rows.length} lessons · Page ${page+1} / ${Math.max(1,Math.ceil(entries.length/20))}`),next)}draw();
+  }catch(e){panel.append(el('p',e.message))}
+ }
+@@ -220,6 +223,7 @@ function showYouTube(restored = null, discoverySelection = null) {
+  load.type = 'button';
+  const loadRow = el('div', null, 'youtube-clip-actions');
+  loadRow.append(input, load);
++ if(admin()){const checkCopyright=el('button',lang==='vi'?'Kiểm tra bản quyền':'Check copyright');checkCopyright.type='button';checkCopyright.onclick=()=>window.SpeakyCopyright?.openURL(input.value.trim());loadRow.append(checkCopyright);}
+~
+  const picker = el('section', null, 'youtube-clip-picker');
+  picker.hidden = true;
+diff --git a/tests/copyright_checker_v1_smoke.cjs b/tests/copyright_checker_v1_smoke.cjs
+new file mode 100644
+index 0000000..b3c81df
+--- /dev/null
++++ b/tests/copyright_checker_v1_smoke.cjs
+@@ -0,0 +1,23 @@
++const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
++class E{
++ constructor(tag){this.tag=tag;this.children=[];this.isConnected=true;this.attrs={}}
++ append(...children){this.children.push(...children)}
++ setAttribute(k,v){this.attrs[k]=v}
++ addEventListener(){}
++ showModal(){this.open=true}
++}
++const body=new E('body'),window={SpeakyAuth:{role:()=> 'member'}};
++let calls=0;
++const sandbox={window,document:{body,documentElement:{lang:'vi'},createElement:t=>new E(t)},fetch:async()=>{calls++;throw Error('Member must not call admin API')},URL};
++vm.runInNewContext(fs.readFileSync('static/copyright-checker-v1.js','utf8'),sandbox);
++(async()=>{
++ await window.SpeakyCopyright.openURL('https://youtu.be/aBcDeFG1234');
++ await window.SpeakyCopyright.openLesson('a'.repeat(32));
++ assert.equal(calls,0);assert.equal(body.children.length,0);
++ window.SpeakyCopyright.preview({title:'Video',data:{youtube_id:'aBcDeFG1234',can_embed:true,transcript:'PRIVATE'}});
++ const dialog=body.children[0];assert.ok(dialog.children.some(x=>x.tag==='iframe'&&x.src==='https://www.youtube.com/embed/aBcDeFG1234'));
++ assert.ok(!JSON.stringify(dialog).includes('PRIVATE'));
++ window.SpeakyCopyright.preview({title:'Unknown',data:{youtube_id:null,can_embed:false}});
++ assert.ok(!body.children[1].children.some(x=>x.tag==='iframe'||x.tag==='a'));
++ console.log('Copyright admin-only client checker, restricted preview and no caption rendering: PASS');
++})().catch(e=>{console.error(e);process.exitCode=1});
+diff --git a/tests/test_copyright_checker_v1.py b/tests/test_copyright_checker_v1.py
+new file mode 100644
+index 0000000..dc055f9
+--- /dev/null
++++ b/tests/test_copyright_checker_v1.py
+@@ -0,0 +1,91 @@
++import json,os,sqlite3,tempfile,time,unittest
++from pathlib import Path
++from types import SimpleNamespace
++from unittest.mock import patch
++from fastapi import FastAPI,HTTPException,Request
++from fastapi.testclient import TestClient
++import copyright_checker_v1 as cc
++from public_feed import build_public_router,init
++
++VID='aBcDeFG1234'
++LESSON='a'*32
++OTHER='b'*32
++class CopyrightTests(unittest.TestCase):
++    def setUp(self):
++        self.tmp=tempfile.TemporaryDirectory();self.path=Path(self.tmp.name)
++        self.env=patch.dict(os.environ,{'YOUTUBE_DATA_API_KEY':'secret-test-key'});self.env.start()
++        self.license='youtube';self.embed=True;self.privacy='public';self.api_status=200;self.calls=0
++        self.mock=patch.object(cc.requests,'get',side_effect=self.fetch);self.mock.start()
++        for owner in ('admin','member'):
++            with self.db(owner) as c:
++                c.execute('CREATE TABLE lessons(id TEXT PRIMARY KEY,kind TEXT,title TEXT,created REAL,data TEXT,audio BLOB)')
++        self.data={'youtube_id':VID,'title':'Video','transcript':'SECRET FULL TRANSCRIPT','segments':[{'text':'SECRET TEXT'}],'analysis':{'dialogue':['SECRET TRANSLATION'],'vocabulary':[]},'clip_start':0,'clip_end':20}
++        with self.db('admin') as c:c.execute('INSERT INTO lessons VALUES(?,?,?,?,?,?)',(LESSON,'YouTube','Video',time.time(),json.dumps(self.data),b'PRIVATE AUDIO'))
++        app=FastAPI()
++        @app.middleware('http')
++        async def actor(req:Request,call):
++            role=req.headers.get('x-role','member');req.state.actor=SimpleNamespace(role=role,owner=role,name=role)
++            return await call(req)
++        app.include_router(build_public_router(self.catalog,self.db,lambda *args:[]))
++        self.client=TestClient(app)
++    def tearDown(self):self.mock.stop();self.env.stop();self.tmp.cleanup()
++    def db(self,owner):return sqlite3.connect(self.path/(owner+'.db'))
++    def catalog(self):return self.db('admin')
++    def fetch(self,url,**kw):
++        self.calls+=1;self.assertEqual(url,cc.API);self.assertEqual(kw['params']['id'],VID)
++        return SimpleNamespace(status_code=self.api_status,json=lambda:{'items':[{'id':VID,'status':{'license':self.license,'embeddable':self.embed,'privacyStatus':self.privacy},'snippet':{'title':'Original title','channelTitle':'Original creator'}}]})
++    def req(self,path,role='member',body=None):
++        return self.client.post('/api/community/'+path,headers={'x-role':role},json=body or {'id':LESSON})
++    def confirm(self,basis='written_permission'):
++        return cc.review(self.catalog,VID,'admin',basis,'Written agreement ref #123','Original creator; documented license https://creativecommons.org/licenses/by/3.0/' if basis=='cc_by' else 'Original creator; documented license',True)
++    def test_standard_and_cc_need_attestation(self):
++        self.assertEqual(cc.ensure(self.catalog,VID)['scope'],'embed_only')
++        self.assertEqual(cc.ensure(self.catalog,VID)['scope'],'embed_only');self.assertEqual(self.calls,1)
++        with self.assertRaises(HTTPException):self.confirm('cc_by')
++        with self.assertRaises(HTTPException):cc.review(self.catalog,VID,'admin','written_permission','x','y',False)
++        self.license='creativeCommon'
++        self.assertEqual(cc.ensure(self.catalog,VID,True)['scope'],'embed_only')
++        self.assertEqual(self.confirm('cc_by')['scope'],'full')
++        self.license='youtube';self.assertEqual(cc.ensure(self.catalog,VID,True)['scope'],'embed_only')
++        self.assertEqual(self.confirm()['scope'],'full')
++        self.embed=False;self.assertEqual(cc.ensure(self.catalog,VID,True)['scope'],'link_only')
++        self.privacy='unlisted';self.assertEqual(cc.ensure(self.catalog,VID,True)['scope'],'unavailable')
++        self.api_status=403;self.assertEqual(cc.ensure(self.catalog,VID,True)['scope'],'unavailable')
++    def test_preview_never_imports_then_permission_and_revocation(self):
++        res=self.req('publish','admin');self.assertEqual(res.status_code,200);self.assertTrue(res.json()['preview_only'])
++        res=self.req('open');self.assertEqual(res.status_code,200)
++        info=res.json();self.assertTrue(info['restricted_preview']);self.assertTrue(info['data']['can_embed'])
++        self.assertNotIn('SECRET',res.text);self.assertNotIn('audio',info['data'])
++        with self.db('member') as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM lessons').fetchone()[0],0)
++        self.confirm()
++        res=self.req('open');self.assertEqual(res.status_code,200);self.assertIn('SECRET FULL TRANSCRIPT',res.text)
++        self.assertIn('Original creator',res.text);self.assertNotIn('Written agreement ref',res.text)
++        key=res.json()['data']['history_id']
++        self.assertTrue(cc.imported_allowed(self.catalog,self.db,'member',key))
++        self.assertTrue(cc.imported_youtube(self.db,'member',key))
++        with self.db('member') as c:self.assertIsNone(c.execute('SELECT audio FROM lessons WHERE id=?',(key,)).fetchone()[0])
++        cc.review(self.catalog,VID,'admin','restricted','','',False)
++        self.assertFalse(cc.imported_allowed(self.catalog,self.db,'member',key))
++        self.assertTrue(self.req('open').json()['restricted_preview'])
++        with self.db('member') as c:self.assertIn('SECRET FULL TRANSCRIPT',c.execute('SELECT data FROM lessons WHERE id=?',(key,)).fetchone()[0])
++        self.assertEqual(self.req('publish',body={'id':key}).status_code,403)
++        with self.catalog() as c:self.assertIn('SECRET FULL TRANSCRIPT',c.execute('SELECT data FROM lessons WHERE id=?',(LESSON,)).fetchone()[0])
++    def test_legacy_approved_and_unavailable(self):
++        with self.catalog() as c:
++            init(c);c.execute('INSERT INTO public_lessons VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(LESSON,'admin','admin',LESSON,'YouTube','Video',json.dumps(self.data),None,'General',time.time(),0,'approved','rev'))
++        self.api_status=403
++        data=self.req('open').json()
++        self.assertTrue(data['restricted_preview']);self.assertIsNone(data['data']['youtube_url'])
++        self.assertNotIn('transcript',data['data'])
++        feed=self.client.get('/api/community/feed').json()
++        self.assertIsNone(feed['items'][0]['youtube_id'])
++        self.assertTrue(feed['items'][0]['preview_only'])
++        self.assertEqual(self.req('approve').status_code,403)
++    def test_url_parsing_and_non_youtube(self):
++        self.assertEqual(cc.video_id('https://youtu.be/'+VID+'?x=3'),VID)
++        self.assertEqual(cc.video_id('https://www.youtube.com/watch?v='+VID),VID)
++        self.assertIsNone(cc.video_id('https://youtube.com.evil.test/watch?v='+VID))
++        self.assertEqual(cc.source('YouTube',{'media_source':'omny'}),(False,None))
++        self.assertTrue(cc.imported_allowed(self.catalog,self.db,'member',OTHER))
++
++if __name__=='__main__':unittest.main()

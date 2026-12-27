@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from community_feed import PublishLesson, KINDS, _check_json, _metadata
 from lesson_topics import clean_topics, suggested_topics
+import copyright_checker_v1 as copyright
 
 
 def init(conn):
@@ -51,11 +52,15 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
                 FROM public_lessons WHERE status='approved' OR owner=? OR ?='admin'
                 ORDER BY published DESC LIMIT 500""",(a.owner,a.role)).fetchall()
         items=[]
-        for row in rows:
-            item=_metadata(row[:7])
-            item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
-                        can_approve=a.role=="admin" and row[9]=="pending")
-            items.append(item)
+        with closing(catalog_db()) as conn,conn:
+            for row in rows:
+                item=_metadata(row[:7])
+                try:mode,_=copyright.policy(conn,row[1],json.loads(row[3]))
+                except (ValueError,TypeError):mode='unavailable'
+                item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
+                            can_approve=a.role=="admin" and row[9]=="pending",preview_only=mode not in ('full','not_applicable'))
+                if mode=='unavailable' and a.role!='admin':item['youtube_id']=None
+                items.append(item)
         return {"items":items,"limit":500}
 
     @router.get("/companion-topics")
@@ -75,6 +80,9 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
             try:
                 data = json.loads(raw)
                 if not isinstance(data, dict): continue
+                with closing(catalog_db()) as conn,conn:
+                    mode,_=copyright.policy(conn,'YouTube',data)
+                if mode not in ('full','not_applicable'):continue
                 analysis = data.get("analysis")
                 segments = data.get("segments")
                 if not isinstance(analysis, dict) or not isinstance(segments, list): continue
@@ -113,7 +121,14 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
             raw=json.dumps(data,ensure_ascii=False)
         except (ValueError,TypeError):
             raise HTTPException(422,"Invalid saved lesson") from None
-        if len(raw.encode())>8*1024*1024 or (source[3] and len(source[3])>25*1024*1024):
+        # A previously imported copy cannot be republished to bypass a restriction.
+        if a.role!='admin' and not copyright.imported_allowed(catalog_db,personal_db,a.owner,body.id,refresh=True):
+            raise HTTPException(403,'Publication permission required.')
+        copyright.refresh_for(catalog_db,source[0],data,force=a.role=='admin')
+        published_audio=None if copyright.source(source[0],data)[0] else source[3]
+        with closing(catalog_db()) as conn,conn:
+            mode,_=copyright.policy(conn,source[0],data)
+        if len(raw.encode())>8*1024*1024 or (published_audio and len(published_audio)>25*1024*1024):
             raise HTTPException(413,"Lesson is too large to publish in this release")
         status="approved" if a.role=="admin" else "pending"
         rev=uuid.uuid4().hex
@@ -129,8 +144,8 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
                 data=excluded.data,audio=excluded.audio,topic=excluded.topic,status=excluded.status,
                 revision=excluded.revision""",
                 (body.id,a.owner,"Speaky Admin" if a.role=="admin" else a.name,body.id,source[0],
-                 source[1] or "Untitled",raw,source[3],topics[0],time.time(),status,rev))
-        return {"ok":True,"status":status}
+                 source[1] or "Untitled",raw,published_audio,topics[0],time.time(),status,rev))
+        return {"ok":True,"status":status,"preview_only":mode not in ("full","not_applicable")}
 
     @router.post("/topics")
     def update_topics(request: Request, body: PublishLesson):
@@ -150,6 +165,11 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
     @router.post("/approve")
     def approve(request: Request, body: PublishLesson):
         actor(request,admin=True);_check_json(request)
+        with closing(catalog_db()) as conn,conn:
+            init(conn)
+            row=conn.execute("SELECT kind,data FROM public_lessons WHERE id=? AND status='pending'",(body.id,)).fetchone()
+        if not row:raise HTTPException(404,"Pending lesson not found")
+        copyright.refresh_for(catalog_db,row[0],json.loads(row[1]),force=True)
         with closing(catalog_db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE");init(conn)
             res=conn.execute("UPDATE public_lessons SET status='approved' WHERE id=? AND status='pending'",(body.id,))
@@ -176,8 +196,16 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
         owner,source,kind,title,raw,audio,revision=row
         data=json.loads(raw)
         if not isinstance(data,dict):raise HTTPException(422,"Invalid published lesson")
+        copyright.refresh_for(catalog_db,kind,data)
+        with closing(catalog_db()) as conn,conn:
+            mode,rights=copyright.policy(conn,kind,data)
+        if a.role!='admin' and mode not in ('full','not_applicable'):
+            return copyright.preview(kind,title,data,mode,rights)
         for key in ('usage','estimated_openai_usd'):
             data.pop(key,None)
+        if copyright.source(kind,data)[0]:audio=None
+        attribution=copyright.public_attribution(rights)
+        if attribution:data['public_attribution']=attribution
         with closing(personal_db(a.owner)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             own=db.execute("SELECT id FROM lessons WHERE id=?",(source,)).fetchone() if owner==a.owner else None
