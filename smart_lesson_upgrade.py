@@ -9,8 +9,8 @@ import uuid
 from copy import deepcopy
 from fastapi import HTTPException
 
-VERSION = 3
-MIGRATION = 'vocabulary-topics-v2'
+VERSION = 4
+MIGRATION = 'semantic-vocabulary-contextual-v2'
 
 
 def parts(data):

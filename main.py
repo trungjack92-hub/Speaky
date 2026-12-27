@@ -1520,7 +1520,7 @@ def youtube_thinking_complete(value, phrase):
     return bool(thinking and thinking['ordinary'] and thinking['ordinary_focus'] and thinking['source_focus'] and thinking['word_choices'])
 
 
-import vocabulary_topics
+import semantic_vocabulary_v2 as vocabulary_topics
 YOUTUBE_VOCABULARY_GUIDE += "\n" + vocabulary_topics.GUIDE
 
 def youtube_vocabulary_chunks(entries, segments, limit=30):
@@ -1572,6 +1572,7 @@ def missing_youtube_thinking(words, segments, limit=30):
     return list(dict.fromkeys(w['phrase'] for w in words
                if isinstance(w, dict) and isinstance(w.get('phrase'), str)
                and w['phrase'] in grounded
+               and not vocabulary_topics.is_extra(w)
                and not youtube_thinking_ready(w.get('thinking'), w['phrase'])))[:limit]
 
 
@@ -2017,7 +2018,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         if not isinstance(a,dict): raise ValueError()
         for k in ('vocabulary','grammar','tone','alternatives','segment_translations'):
             if not isinstance(a.get(k),list): a[k]=[]
-        a['vocabulary'] = youtube_vocabulary_chunks(a['vocabulary'], segs)
+        a['vocabulary'] = vocabulary_topics.prepare_initial(youtube_vocabulary_chunks(a['vocabulary'], segs))
         thinking_repair_attempted = False
         pending_thinking = missing_youtube_thinking(a['vocabulary'], segs)
         if not spec and pending_thinking:
@@ -2157,8 +2158,7 @@ def expand_youtube_vocabulary(key: str, lang: str = 'vi'):
                 raise ValueError('Invalid vocabulary response')
             new_items = youtube_vocabulary_chunks(parsed['vocabulary'], segments)
             # Keep previously saved useful items even if the new call returns fewer.
-            previous = youtube_vocabulary_chunks(existing, segments)
-            merged = youtube_vocabulary_chunks(new_items[:max(0, 30-len(previous))] + previous, segments)
+            merged = vocabulary_topics.append_new(existing, new_items)
             if not merged:
                 raise HTTPException(422, 'No source-grounded vocabulary was found.')
             with db() as conn:
@@ -2344,18 +2344,6 @@ def _upgrade_one(key, lang):
     except Exception as exc:
         error,_=_comparison_error(exc,lang)
         raise error from None
-    group_error=None
-    if topics['changed'] and topics['remaining']:
-        # One bounded recovery of a partial response, requesting only ungrouped IDs.
-        try:
-            extra=group_topics()
-            topics={'changed':True,'remaining':extra['remaining'],
-                    'added':topics['added']+extra['added'],'grouped':topics['grouped']+extra['grouped']}
-        except HTTPException as exc:
-            group_error=exc.detail
-        except Exception as exc:
-            error,_=_comparison_error(exc,lang)
-            group_error=error.detail
     try:
         outcome=_upgrade_comparisons(key,lang)
     except HTTPException as exc:
@@ -2369,7 +2357,6 @@ def _upgrade_one(key, lang):
                  'review_required':True,'error_detail':exc.detail}
     if topics['remaining']:
         outcome['review_required']=True
-        if group_error: outcome['error_detail']=str(group_error)+' '+str(outcome.get('error_detail',''))
     outcome['changed']=outcome['changed'] or topics['changed']
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']

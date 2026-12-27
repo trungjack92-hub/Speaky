@@ -58,7 +58,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   }else if(!result.available){
    status.textContent=t('Cần kiểm tra dữ liệu; chưa có bản nâng cấp tự động phù hợp.','Needs review; no automatic upgrade is available.');
   }else{
-   status.textContent=result.topics_pending?t('Cần phân nhóm và bổ sung từ vựng theo chủ đề.','Vocabulary needs topical grouping and enrichment.'):result.pending?t('Còn '+result.pending+' cụm cần bổ sung.','Pending '+result.pending+' comparisons.'):t('Có thể kiểm tra và cập nhật phiên bản.','Version can be validated and updated.');
+   status.textContent=result.topics_pending?t('Cần kiểm tra lại cách phân loại từ vựng theo ngữ cảnh.','Vocabulary needs contextual classification review.'):result.pending?t('Còn '+result.pending+' cụm cần bổ sung.','Pending '+result.pending+' comparisons.'):t('Có thể kiểm tra và cập nhật phiên bản.','Version can be validated and updated.');
   }
   ownJob=null;
  }
@@ -74,7 +74,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   try{
    result=await read();
    if(!result||result.job?.status==='running'||!result.available)return;
-   if(!confirm(result.topics_pending?t('Phân nhóm và bổ sung từ vựng từ phụ đề đã lưu, sau đó bổ sung so sánh còn thiếu nếu cần. Có thể phát sinh lượt AI. Tiếp tục?','Group and enrich vocabulary from saved captions, then fill missing comparisons if needed. AI charges may apply. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
+   if(!confirm(result.topics_pending?t('Kiểm tra lại toàn bộ nhóm từ vựng, bổ sung cụm còn thiếu từ phụ đề đã lưu và giữ cụm ít ưu tiên trong mục Cụm bổ sung. Có thể phát sinh lượt AI. Tiếp tục?','Review all vocabulary groups, enrich missing expressions from saved captions, and retain lower-priority items under Additional expressions. AI charges may apply. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
    const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
    result=await read();
   }catch(e){error=e.message;}
@@ -128,7 +128,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  refresh();
  return {decorate(info,row,x){const item=entries.get(x.id);const meta=el('div',null,'lesson-version-meta');renderLessonVersion(meta,item?.eligible?item:x.lesson_version,locale,true);if(meta.children.length)info.append(meta);const button=el('button',t('Nâng cấp','Upgrade'));button.type='button';
    button.disabled=!item?.available||starting||job?.status==='running';
-   if(item?.available){const hint=el('small',item.topics_pending?t('Cần phân nhóm từ vựng','Vocabulary topics needed'):item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):t('Có bản nâng cấp','Update available'));info.append(hint);}
+   if(item?.available){const hint=el('small',item.topics_pending?t('Cần kiểm tra phân loại từ vựng','Vocabulary classification review needed'):item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):t('Có bản nâng cấp','Update available'));info.append(hint);}
    else button.title=t('Không có bản nâng cấp tự động cần chạy.','No automatic upgrade is needed or available.');
    button.onclick=()=>start([x.id]);row.append(button);
 

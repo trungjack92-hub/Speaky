@@ -1,0 +1,4 @@
+.youtube-vocab-topics .youtube-vocab-extra:not([hidden]) {display:block;margin:8px 0 18px;padding:0}
+.youtube-vocab-topics .youtube-vocab-extra[hidden] {display:none!important}
+.youtube-vocab-extra>summary {cursor:pointer;padding:10px 12px;color:#526575;font-size:14px;font-weight:600;background:#f1f5f8;border-radius:8px;line-height:1.4}
+.youtube-vocab-extra[open]>summary {margin-bottom:8px}

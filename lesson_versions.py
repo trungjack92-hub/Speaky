@@ -7,10 +7,10 @@ raising DATA_TARGET. Never infer new data generation from a UI deployment.
 import hashlib
 import math
 import re
-from vocabulary_topics import missing as missing_topics
+from semantic_vocabulary_v2 import missing as missing_topics, is_extra
 
-RELEASE = '000000009'
-DATA_TARGET = '000000003'
+RELEASE = '000000010'
+DATA_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
 BASELINE = '000000001'
@@ -71,9 +71,10 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     overview_ready=_text(overview.get('summary')) and _text(overview.get('takeaway'))
     grammar=a.get('grammar');grammar_ready=isinstance(grammar,list) and all(isinstance(x,dict) for x in grammar)
     vocab_valid=isinstance(words,list) and all(isinstance(w,dict) and _text(w.get('phrase')) for w in words)
-    known={w['phrase'] for w in grounded(words,cues,limit=None)} if vocab_valid and cues else set()
-    missing=[w['phrase'] for w in words if w['phrase'] in known and not complete(w.get('thinking'),w['phrase'])] if vocab_valid else []
-    blocked=[w['phrase'] for w in words if w['phrase'] not in known] if vocab_valid else []
+    primary=[w for w in words if not is_extra(w)] if vocab_valid else []
+    known={w['phrase'] for w in grounded(primary,cues,limit=None)} if primary and cues else set()
+    missing=[w['phrase'] for w in primary if w['phrase'] in known and not complete(w.get('thinking'),w['phrase'])] if vocab_valid else []
+    blocked=[w['phrase'] for w in primary if w['phrase'] not in known] if vocab_valid else []
     vocab_ready=vocab_valid and bool(cues) and not missing and not blocked
     components={}
     def component(name,ready,target=BASELINE,reason='',status=None):
@@ -85,10 +86,10 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     component('listening_lab',timed,RELEASE,reason='missing_valid_timing',status='runtime' if timed else 'review')
     component('vocabulary',vocab_ready,COMPARISON_TARGET,reason='ungrounded_vocabulary' if blocked else 'missing_comparisons' if missing else 'missing_vocabulary',status='update' if missing and not blocked else None)
     if detailed and vocab_valid:
-        components['vocabulary']['optional_missing']=len({w['phrase'] for w in words if w['phrase'] in known and complete(w.get('thinking'),w['phrase']) and not detailed(w.get('thinking'),w['phrase'])})
+        components['vocabulary']['optional_missing']=len({w['phrase'] for w in primary if w['phrase'] in known and complete(w.get('thinking'),w['phrase']) and not detailed(w.get('thinking'),w['phrase'])})
     topics_pending=missing_topics(words if vocab_valid else [])
     topics_ready=vocab_valid and bool(cues) and topics_pending==0
-    component('vocabulary_topics',topics_ready,DATA_TARGET,reason='missing_vocabulary_topics',
+    component('vocabulary_topics',topics_ready,DATA_TARGET,reason='contextual_classification_required',
               status='update' if cues and not topics_ready else None)
     component('grammar',grammar_ready,reason='missing_grammar')
     component('discussion',True,RELEASE,status='runtime')

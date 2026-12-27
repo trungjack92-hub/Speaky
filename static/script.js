@@ -924,6 +924,11 @@ function youtubeVocabulary(host, data, words) {
  search.className = 'youtube-vocab-search';
  const groupHost=el('div',null,'youtube-vocab-topics');
  const topicGroups=new Map();
+ const extraSection=el('details',null,'youtube-vocab-group youtube-vocab-extra');
+ const extraSummary=el('summary',vi?'Cụm bổ sung':'Additional expressions');
+ extraSection.append(extraSummary);
+ const isExtra=word=>word.topic_classification_version===2&&word.topic_priority==='extra';
+ let previousQuery='';
  const groupLabel=word=>typeof word.topic_group==='string'&&word.topic_group.trim()?word.topic_group.trim():(vi?'Chưa phân nhóm':'Not grouped yet');
  function topicGroup(word){
   const label=groupLabel(word),key=label.toLocaleLowerCase();
@@ -992,13 +997,14 @@ function youtubeVocabulary(host, data, words) {
   right.append(compare);return right;
  }
  function draw(){
-  groupHost.replaceChildren();topicGroups.clear();
+  groupHost.replaceChildren();topicGroups.clear();extraSection.replaceChildren(extraSummary);
   items=words.map((word,index)=>{
    const cue = youtubeVocabularyCue(word, cues);
    const card = el('article', null, 'youtube-vocab-card');
    const left=el('div',null,'youtube-vocab-main');
    const top=el('div',null,'youtube-vocab-top');
-   if(word.category)top.append(el('small',word.category,'youtube-vocab-category'));
+   const category=word.topic_classification_version===2?word.topic_category||word.category:word.category;
+   if(category)top.append(el('small',category,'youtube-vocab-category'));
    top.append(youtubeVocabularyActions(word,cue,playback,false));
    left.append(top,el('h4', word.phrase));
    if (word.meaning) left.append(el('p', word.meaning));
@@ -1015,11 +1021,12 @@ function youtubeVocabulary(host, data, words) {
     missing.append(el('small',vi?'Phần so sánh đang chờ bổ sung.':'Wording comparison pending.'));
     card.append(missing);
    }
-   const group=topicGroup(word);
+   const group=isExtra(word)?extraSection:topicGroup(word);
    group.append(card);
-   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,groupLabel(word),word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
+   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,word.topic_category,groupLabel(word),word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
   });
   for(const section of [...topicGroups.values()].sort((a,b)=>Number(a.dataset.topicRank)-Number(b.dataset.topicRank)))groupHost.append(section);
+  groupHost.append(extraSection);
   expand.hidden=adminUpgrade||!data.history_id||data.vocabulary_expanded||words.length>=8;
   enrich.hidden=adminUpgrade||!data.history_id||!words.some(w=>!validThinking(w.thinking,w.phrase)&&youtubeVocabularyCue(w,cues));
   filter();
@@ -1028,6 +1035,12 @@ function youtubeVocabulary(host, data, words) {
   const query=search.value.trim().toLowerCase();
   for(const {card,searchable} of items)card.hidden=!searchable.includes(query);
   for(const group of topicGroups.values())group.hidden=!items.some(item=>item.group===group&&!item.card.hidden);
+  const extraCount=items.filter(item=>item.group===extraSection&&!item.card.hidden).length;
+  extraSection.hidden=!extraCount;
+  extraSummary.textContent=(vi?'Cụm bổ sung':'Additional expressions')+' ('+extraCount+')';
+  if(query)extraSection.open=extraCount>0;
+  else if(previousQuery)extraSection.open=false;
+  previousQuery=query;
   empty.hidden=items.some(item=>!item.card.hidden);
  }
  expand.onclick=async()=>{
@@ -1073,7 +1086,7 @@ function youtubeVocabulary(host, data, words) {
     upgradeTimer=setTimeout(refreshUpgrade,2000);
    }else{
     const error=result.job?.errors?.find(x=>x.id===data.history_id);
-    updateStatus.textContent=result.topics_pending?(error?error.detail:(vi?'Còn '+result.topics_pending+' cụm cần phân nhóm. Dùng Nâng cấp bài học.':'Use Upgrade lesson to group '+result.topics_pending+' items.')):result.pending?(error?error.detail:(vi?'Còn '+result.pending+' cụm cần bổ sung.':' '+result.pending+' comparisons still pending.')):(result.blocked?(vi?'Có '+result.blocked+' cụm chưa đối chiếu được với phụ đề đã lưu.':' '+result.blocked+' chunks could not be matched to saved captions.'):(changed||updating?(vi?'Đã cập nhật so sánh từ vựng.':'Vocabulary comparisons updated.') : ''));
+    updateStatus.textContent=result.topics_pending?(error?error.detail:(vi?'Cần kiểm tra lại phân loại theo ngữ cảnh. Dùng Nâng cấp bài học.':'Use Upgrade lesson to group '+result.topics_pending+' items.')):result.pending?(error?error.detail:(vi?'Còn '+result.pending+' cụm cần bổ sung.':' '+result.pending+' comparisons still pending.')):(result.blocked?(vi?'Có '+result.blocked+' cụm chưa đối chiếu được với phụ đề đã lưu.':' '+result.blocked+' chunks could not be matched to saved captions.'):(changed||updating?(vi?'Đã cập nhật so sánh từ vựng.':'Vocabulary comparisons updated.') : ''));
    }
   }catch(e){if(host.isConnected)updateStatus.textContent=(vi?'Chưa kiểm tra được nâng cấp. ':'Could not check upgrade. ')+e.message;}
   finally{upgradePolling=false;if(!upgradeTimer&&!updating){enrich.disabled=expand.disabled=false;}}
