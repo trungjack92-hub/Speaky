@@ -54,7 +54,9 @@ def reviewed(w):
     m=w.get(FIELD)
     return isinstance(m,dict) and m.get('version')==VERSION and m.get('signature')==signature(w) and m.get('decision') in ('keep','hide')
 def hidden(w):return reviewed(w) and w[FIELD]['decision']=='hide'
-def pending(entries):return sum(eligible(w) and not reviewed(w) for w in entries)
+def pending(entries):
+    from vocabulary_chunks_v52 import displayed_parent
+    return sum(eligible(w) and not reviewed(w) and not displayed_parent(w,entries) for w in entries)
 def fixed(w):
     p=norm(w['phrase'])
     if p in ROUTINE:return {'decision':'hide','method':'rule','reason':'Routine full question; retain in captions and listening.'}
@@ -115,7 +117,8 @@ def upgrade(key,lang,*,db_for,lock,request_json,backup,public_access):
             from visual_word_building_v4 import duplicate_target
             with closing(db_for('admin')) as conn,conn:
                 _,data=_lesson(conn,key);cues=data.get('segments')
-                entries=[w for w in words(data) if eligible(w)]
+                from vocabulary_chunks_v52 import displayed_parent
+                entries=[w for w in words(data) if eligible(w) and not displayed_parent(w,words(data))]
                 todo={signature(w):w for w in entries if not reviewed(w)}
                 rules={}
                 for sig,w in todo.items():

@@ -242,3 +242,25 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
  .youtube-vocab-navigator .visual-word-label strong{font-size:13px}
  .youtube-vocab-navigator .visual-word-label>span:not(.visual-word-operator){font-size:12px}
 }
+
+/* V5.2: two separate learning lanes, stable category colours and landscape rows. */
+.youtube-vocab-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:0 0 auto;padding:3px 0 7px}
+.youtube-vocab-lanes .youtube-vocab-lane{min-width:0;min-height:38px;padding:7px 9px;background:#f1f4f6;color:#435b6b;border:1px solid #dee6eb;border-radius:8px;font:inherit;font-weight:650;white-space:normal;line-height:1.3}
+.youtube-vocab-lanes .youtube-vocab-lane.active{color:#fff;background:#176e8b;border-color:#176e8b}
+.youtube-vocab-lanes .youtube-vocab-lane:focus-visible{outline:2px solid #176e8b;outline-offset:2px}
+.youtube-vocab-navigator .youtube-vocab-original{font-size:13px;color:#4b6574;margin-top:6px}
+.youtube-vocab-navigator .youtube-vocab-original summary{cursor:pointer;color:#176779;font-weight:600}
+.youtube-vocab-navigator .youtube-vocab-original p{margin:4px 0}
+.youtube-vocab-navigator .youtube-vocab-media-content .visual-word-strip-v2:not(.visual-word-count-1){max-width:none;width:100%}
+.youtube-vocab-navigator .visual-word-strip-v2:not(.visual-word-count-1) .visual-word-image{
+ width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;max-height:none;
+}
+.youtube-vocab-navigator .visual-word-count-2 .visual-word-labels{grid-template-columns:repeat(2,minmax(0,1fr))}
+.youtube-vocab-navigator .visual-word-count-3 .visual-word-labels{grid-template-columns:repeat(3,minmax(0,1fr))}
+.youtube-vocab-navigator .visual-word-count-4 .visual-word-labels{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container(min-width:540px){
+ .youtube-vocab-navigator .youtube-vocab-card[data-visual-count="1"][data-visual-shape="landscape"] .youtube-vocab-media-content{
+  grid-template-columns:minmax(0,55fr) minmax(0,45fr);
+ }
+ .youtube-vocab-navigator .youtube-vocab-card[data-visual-count="1"][data-visual-shape="landscape"] .youtube-vocab-media-content .visual-word-count-1{max-width:none}
+}

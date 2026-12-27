@@ -11,7 +11,7 @@ function renderLessonVersion(host,info,locale,compact=false){
  if(compact)return;
  const detail=el('details',null,'lesson-version-details');detail.open=!!expanded;
  detail.append(el('summary',t('Phiên bản hệ thống ','System release ')+info.release_code+' · '+t('Mục tiêu ','Target ')+info.target_version));
- const names={overview:'Overview',captions:t('Phụ đề','Captions'),listening_lab:'Listening Lab',vocabulary:t('Từ vựng','Vocabulary'),vocabulary_topics:t('Nhóm chủ đề từ vựng','Vocabulary topics'),vocabulary_quality:t('Chất lượng từ vựng','Vocabulary learning value'),visual_building:t('Hình ảnh & đánh giá ngữ nghĩa','Semantic visual review'),grammar:'Grammar',discussion:'Discussion'};
+ const names={overview:'Overview',captions:t('Phụ đề','Captions'),listening_lab:'Listening Lab',vocabulary:t('Từ vựng','Vocabulary'),vocabulary_topics:t('Nhóm chủ đề từ vựng','Vocabulary topics'),vocabulary_quality:t('Chất lượng từ vựng','Vocabulary learning value'),visual_building:t('Hình ảnh & đánh giá ngữ nghĩa','Semantic visual review'),vocabulary_chunks:t('Cụm từ ngắn dễ nhớ','Memorable vocabulary chunks'),grammar:'Grammar',discussion:'Discussion'};
  const labels={ready:t('Đạt kiểm tra','Validated'),runtime:t('Theo giao diện hiện tại','Current runtime'),update:t('Thiếu dữ liệu','Missing data'),review:t('Cần kiểm tra','Needs review')};
  for(const [key,part] of Object.entries(info.components||{})){
   const row=el('div',null,'lesson-version-component');
@@ -77,7 +77,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   try{
    result=await read();
    if(!result||result.job?.status==='running'||!result.available)return;
-   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, lọc chất lượng từ vựng, ẩn mục trùng lặp, đánh giá ảnh cũ, giữ ảnh tốt, dùng lại thư viện và chỉ tạo ảnh cần thiết theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, review learning value, hide redundant cards, review old art, keep good images, reuse the library and batch necessary tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
+   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, lọc chất lượng từ vựng, rút gọn cụm dài phù hợp, ẩn mục trùng lặp, đánh giá ảnh cũ, giữ ảnh tốt, dùng lại thư viện và chỉ tạo ảnh cần thiết theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, review learning value, shorten suitable long phrases, hide redundant cards, review old art, keep good images, reuse the library and batch necessary tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
    const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
    result=await read();
   }catch(e){error=e.message;}
@@ -122,7 +122,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  }
  async function start(ids){
   if(starting||job?.status==='running')return;
-  if(!confirm(t('Kiểm tra phiên bản, phân nhóm, bổ sung từ vựng, ẩn mục trùng, đánh giá ảnh cũ và chỉ tạo ảnh cần thiết. Có thể phát sinh phí AI. Tiếp tục?','Validate versions, group vocabulary, add missing items, review learning value, hide redundant cards, review old art and generate only necessary illustrations. AI charges may apply. Continue?')))return;
+  if(!confirm(t('Kiểm tra phiên bản, phân nhóm, bổ sung từ vựng, ẩn mục trùng, đánh giá ảnh cũ và chỉ tạo ảnh cần thiết. Có thể phát sinh phí AI. Tiếp tục?','Validate versions, group vocabulary, add missing items, review learning value, shorten suitable long phrases, hide redundant cards, review old art and generate only necessary illustrations. AI charges may apply. Continue?')))return;
   starting=true;lastError='';paint();
   let rejected='';
   try{job=await request('',{ids,lang:locale});}catch(e){rejected=e.message;}

@@ -25,9 +25,12 @@
  }
  function visibleWords(words){
   const seen=new Set(),available=new Set(words.map(w=>w?.phrase));
+  const learning=new Set(words.filter(w=>w?.phrase&&w.vocabulary_quality?.decision!=='hide').map(w=>canonical(w.phrase)));
   return words.filter(word=>{
    if(!word||typeof word.phrase!=='string')return false;
    if(word.vocabulary_quality?.version===1&&word.vocabulary_quality.decision==='hide')return false;
+   const chunks=word.chunk_review_v52;
+   if(chunks?.version===1&&chunks.decision==='split'&&Array.isArray(chunks.children)&&chunks.children.length&&chunks.children.every(p=>learning.has(canonical(p))))return false;
    if(duplicateTarget(word,words))return false;
    const review=word.visual_review;
    // Keep existing AI duplicate decisions when the canonical card remains.

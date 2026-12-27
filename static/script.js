@@ -929,7 +929,7 @@ function youtubeVocabulary(host, data, words) {
  const extraSummary=el('summary',vi?'Cụm bổ sung':'Additional expressions');
  extraSection.append(extraSummary);
  const isExtra=word=>(word.topic_classification_version===2&&word.topic_priority==='extra')||([3,4].includes(word.visual_review?.version)&&word.visual_review?.priority==='extra');
- const viewState=youtubeVocabularyViewState.get(data)||{key:null,list:false};
+ const viewState=youtubeVocabularyViewState.get(data)||{key:null,list:false,lane:'visual',keys:{},lists:{},laneChosen:false};
  youtubeVocabularyViewState.set(data,viewState);
  host.classList.add('youtube-vocab-navigator');
  let activeItem=null, matches=[], currentIndex=0;
@@ -977,9 +977,13 @@ function youtubeVocabulary(host, data, words) {
  next.setAttribute('aria-label',vi?'Cụm từ tiếp theo':'Next expression');
  navigation.append(previous,counter,next,mode);
  tools.append(expand,enrich,updateStatus);
+ const lanes=el('div',null,'youtube-vocab-lanes');
+ lanes.setAttribute('role','group');lanes.setAttribute('aria-label',vi?'Chế độ học từ vựng':'Vocabulary study modes');
+ const visualLane=el('button',null,'youtube-vocab-lane'),spokenLane=el('button',null,'youtube-vocab-lane');
+ visualLane.type=spokenLane.type='button';lanes.append(visualLane,spokenLane);
  const content=el('div',null,'youtube-vocab-scroll');
  content.append(groupHost,empty);
- host.append(tools,content,navigation);
+ host.append(tools,lanes,content,navigation);
  const playback = lessonPlayback(content, data,{manualRange:false});
  const cues = data.segments || [];
  let items=[], updating=false;
@@ -1050,6 +1054,13 @@ function youtubeVocabulary(host, data, words) {
     form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(studyForm));
     left.append(form);
    }
+   const source=word.chunk_source_v52;
+   if(source&&typeof source.phrase==='string'&&source.phrase!==word.phrase){
+    const original=el('details',null,'youtube-vocab-original');
+    original.append(el('summary',vi?'Cụm gốc trong video':'Original phrase in video'),el('p',source.phrase));
+    if(source.meaning)original.append(el('p',source.meaning));
+    left.append(original);
+   }
    card.append(left);
    const visual=window.SpeakyVisualWordBuilding?.mount(word,left,card,lang);
    const thinking=thinkingPanel(word);
@@ -1064,7 +1075,7 @@ function youtubeVocabulary(host, data, words) {
    }
    const group=isExtra(word)?extraSection:topicGroup(word);
    group.append(card);
-   return {card,group,key:JSON.stringify([word.phrase,word.meaning||''])};
+   return {card,group,visual:!!visual,key:JSON.stringify([word.phrase,word.meaning||''])};
   });
   const ordered=[...topicGroups.values()].sort((a,b)=>Number(a.dataset.topicRank)-Number(b.dataset.topicRank));
   ordered.forEach((section,index)=>{paintTopic(section,index);groupHost.append(section);});
@@ -1081,7 +1092,7 @@ function youtubeVocabulary(host, data, words) {
   const selected=matches[currentIndex]||null;
   if(activeItem&&activeItem!==selected)playback.stopCardRepeat(activeItem.card);
   activeItem=selected;
-  if(selected)viewState.key=selected.key;
+  if(selected){viewState.key=selected.key;viewState.keys[viewState.lane]=selected.key;}
   const listed=viewState.list;
   host.classList.toggle('youtube-vocab-list-mode',listed);
   const matching=new Set(matches);
@@ -1101,8 +1112,17 @@ function youtubeVocabulary(host, data, words) {
   if(resetScroll)content.scrollTop=0;
  }
  function filter(){
-  matches=items.slice();
-  const kept=matches.findIndex(item=>item.key===viewState.key);
+  const counts={visual:items.filter(item=>item.visual).length,spoken:items.filter(item=>!item.visual).length};
+  if(!viewState.laneChosen&&!counts[viewState.lane])viewState.lane=counts.visual?'visual':counts.spoken?'spoken':viewState.lane;
+  visualLane.textContent=(vi?'Từ vựng hình ảnh':'Visual Vocabulary')+' · '+counts.visual;
+  spokenLane.textContent=(vi?'Cách diễn đạt':'Spoken English')+' · '+counts.spoken;
+  for(const [button,lane] of [[visualLane,'visual'],[spokenLane,'spoken']]){
+   button.setAttribute('aria-pressed',String(viewState.lane===lane));
+   button.classList.toggle('active',viewState.lane===lane);
+  }
+  matches=items.filter(item=>item.visual===(viewState.lane==='visual'));
+  empty.textContent=vi?(viewState.lane==='visual'?'Chưa có cụm từ kèm hình ảnh.':'Chưa có cụm từ không kèm hình ảnh.'):(viewState.lane==='visual'?'No illustrated vocabulary yet.':'No text-only expressions yet.');
+  const kept=matches.findIndex(item=>item.key===viewState.keys[viewState.lane]);
   currentIndex=kept>=0?kept:Math.min(currentIndex,Math.max(0,matches.length-1));
   showSelection();
  }
@@ -1112,10 +1132,18 @@ function youtubeVocabulary(host, data, words) {
   if(index<0||index>=matches.length)return;
   currentIndex=index;showSelection(true);
  }
+ function selectLane(lane){
+  if(lane===viewState.lane)return;
+  viewState.lists[viewState.lane]=viewState.list;
+  viewState.lane=lane;viewState.laneChosen=true;viewState.list=!!viewState.lists[lane];
+  currentIndex=0;filter();content.scrollTop=0;
+ }
+ visualLane.onclick=()=>selectLane('visual');
+ spokenLane.onclick=()=>selectLane('spoken');
  previous.onclick=()=>move(-1);
  next.onclick=()=>move(1);
  mode.onclick=()=>{
-  viewState.list=!viewState.list;
+  viewState.list=!viewState.list;viewState.lists[viewState.lane]=viewState.list;
   if(viewState.list)extraSection.open=false;
   showSelection(true);
  };

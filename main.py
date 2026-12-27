@@ -11,6 +11,7 @@ import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
 import visual_word_building_v4 as visual_building_v4
 import vocabulary_quality_v42 as vocabulary_quality
+import vocabulary_chunks_v52 as vocabulary_chunks
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -1449,7 +1450,7 @@ def youtube_timeline(req: YouTubeVideoRequest, prefer_player: bool = False):
     raise HTTPException(422,'Could not determine the duration from the YouTube player. Reload the video or try another playable link.')
 
 
-YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the entire selected transcript, not just the first topic. Select useful, distinct items across: verb + object, phrasal verbs, natural collocations (including noun + adjective and noun phrases), common spoken expressions, idioms/slang where genuinely present, reusable sentence patterns, and high-value single words when appropriate. Never require a verb in every item. For a 15–30 second clip aim for 4–8 useful items, 30–60 seconds aim for 8–14, 60–180 seconds aim for 12–20, and 180–300 seconds aim for 20–30 if the transcript supports them. These are targets, not quotas: omit fillers, redundant near-duplicates, and invented expressions. A creative metaphor is not automatically a conventional idiom; classify it according to actual usage. For phrase, copy the shortest meaningful contiguous excerpt ACTUALLY PRESENT in the captions, even when split across adjacent caption lines; preserve inflections and wording. Do not silently correct missing articles, stutters or auto-caption wording. Optionally give study_form as a separate natural reusable form (base verb or grammatically natural example), clearly distinct from the actual quote; use an empty string when no normalization is needed. Include a concise meaning, context, example, ipa, workplace, casual, related (array of strings), category (one of Verb + object, Phrasal verb, Collocation, Spoken expression, Idiom, Slang, Sentence pattern, Key vocabulary). Preserve the original phrase, and keep descriptions concise. Order the three highest-value items first; cover the remaining captions. Do not fabricate source phrases or pad to a quota."""
+YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the entire selected transcript, not just the first topic. Select useful, distinct items across: verb + object, phrasal verbs, natural collocations (including noun + adjective and noun phrases), common spoken expressions, idioms/slang where genuinely present, reusable sentence patterns, and high-value single words when appropriate. Never require a verb in every item. For a 15–30 second clip aim for 4–8 useful items, 30–60 seconds aim for 8–14, 60–180 seconds aim for 12–20, and 180–300 seconds aim for 20–30 if the transcript supports them. These are targets, not quotas: omit fillers, redundant near-duplicates, and invented expressions. A creative metaphor is not automatically a conventional idiom; classify it according to actual usage. Prefer 1–5 words (up to 6 normally). Break long clauses into distinct reusable chunks, not disconnected grammar; keep longer expressions only for genuinely useful indivisible patterns. For example fundamental breakthrough / life multiplanetary (study_form make life multiplanetary). For phrase, copy the shortest meaningful contiguous excerpt ACTUALLY PRESENT in the captions, even when split across adjacent caption lines; preserve inflections and wording. Do not silently correct missing articles, stutters or auto-caption wording. Optionally give study_form as a separate natural reusable form (base verb or grammatically natural example), clearly distinct from the actual quote; use an empty string when no normalization is needed. Include a concise meaning, context, example, ipa, workplace, casual, related (array of strings), category (one of Verb + object, Phrasal verb, Collocation, Spoken expression, Idiom, Slang, Sentence pattern, Key vocabulary). Preserve the original phrase, and keep descriptions concise. Order the three highest-value items first; cover the remaining captions. Do not fabricate source phrases or pad to a quota."""
 
 
 # Learning explanations are interpretations of wording, never claims about a
@@ -1580,6 +1581,7 @@ def missing_youtube_thinking(words, segments, limit=30):
                and w['phrase'] in grounded
                and not vocabulary_topics.is_extra(w)
                and not vocabulary_quality.hidden(w)
+               and not vocabulary_chunks.displayed_parent(w,words)
                and not visual_building.hidden_duplicate(w,words)
                and not visual_building_v4.duplicate_target(w,words)
                and not youtube_thinking_ready(w.get('thinking'), w['phrase'])))[:limit]
@@ -2355,6 +2357,8 @@ def _upgrade_one(key, lang):
     except Exception as exc:
         error,_=_comparison_error(exc,lang)
         raise error from None
+    chunks=vocabulary_chunks.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
+        request_json=comparison_response,ground=youtube_vocabulary_chunks,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     quality=vocabulary_quality.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
         request_json=comparison_response,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     try:
@@ -2368,7 +2372,8 @@ def _upgrade_one(key, lang):
                  'review_required':True,'error_detail':exc.detail}
     if topics['remaining']:
         outcome['review_required']=True
-    outcome['changed']=outcome['changed'] or topics['changed'] or quality['changed']
+    outcome['changed']=outcome['changed'] or topics['changed'] or quality['changed'] or chunks['changed']
+    if chunks.get('error_detail'):outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),chunks['error_detail']]))
     if quality.get('error_detail'):
         outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),quality['error_detail']]))
     outcome['topics_pending']=topics['remaining']
@@ -2392,7 +2397,7 @@ def _upgrade_one(key, lang):
     outcome['visual_generated']=visuals['generated']
     outcome['visual_reused']=visuals['reused']
     outcome['visual_batches']=visuals['batches']
-    outcome['visual_pending']=visuals['remaining']
+    outcome['visual_pending']=max(visuals['remaining'],chunks['remaining'])
     if visuals.get('error_detail'):
         outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),visuals['error_detail']]))
     return outcome
@@ -2469,7 +2474,8 @@ def _save_upgrade_updates(key,cues,updates):
         if PUBLIC_ACCESS:
             for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
                 public=json.loads(raw)
-                count=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
+                count=int(vocabulary_chunks.propagate(latest,public))
+                count+=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
                 count+=int(vocabulary_topics.propagate(latest,public))
                 count+=int(visual_building.propagate(latest,public))
                 public_certified=(video_version_info(key,latest)['ready'] and latest_cues==smart_upgrade.parts(public)[1] and lesson_versions.stored_version(latest)==lesson_versions.DATA_TARGET and
@@ -2503,6 +2509,7 @@ def sync_imported_upgrade(key,data):
         for source in sources:
             if source:
                 public=json.loads(source[0])
+                changed+=int(vocabulary_chunks.propagate(public,latest))
                 changed+=smart_upgrade.propagate(public,latest,youtube_thinking_ready,apply_youtube_thinking)
                 changed+=int(vocabulary_topics.propagate(public,latest))
                 changed+=int(visual_building.propagate(public,latest))

@@ -44,3 +44,17 @@ assert.equal(get(laterHost,'youtube-vocab-counter').textContent,'2 / 5');
 assert.equal(JSON.stringify(words),before);
 assert.ok(stopped>0);
 console.log('Vocabulary navigation, group colors, bottom controls, list mode, selection retention and original data: PASS');
+
+const mixed=words.slice(0,4).map((w,i)=>({...w,illustrated:i<2}));
+sandbox.window.SpeakyVisualWordBuilding.mount=(w)=>w.illustrated?new Node('figure'):undefined;
+const h=new Node('div');sandbox.youtubeVocabulary(h,{segments:[]},mixed);
+const lane=walk(h,'youtube-vocab-lane'),count=get(h,'youtube-vocab-counter');
+assert.equal(count.textContent,'1 / 2');
+assert.equal(lane[0].attrs['aria-pressed'],'true');
+get(h,'youtube-vocab-next').onclick();assert.equal(count.textContent,'2 / 2');
+lane[1].onclick();assert.equal(count.textContent,'1 / 2');
+get(h,'youtube-vocab-view-mode').onclick();assert.equal(walk(h,'youtube-vocab-card').filter(x=>!x.hidden).length,2);
+lane[0].onclick();assert.equal(count.textContent,'2 / 2');
+assert.equal(walk(h,'youtube-vocab-card').filter(x=>!x.hidden).length,1);
+lane[1].onclick();assert.equal(walk(h,'youtube-vocab-card').filter(x=>!x.hidden).length,2);
+console.log('Independent visual/text-only lanes, counts and list state: PASS');

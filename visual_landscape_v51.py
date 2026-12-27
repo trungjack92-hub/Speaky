@@ -21,6 +21,13 @@ def fits(word,labels):
 def fixed_plan(word):
     need=required(word)
     if not need:
+        phrase=normalize(word.get('phrase',''))
+        if phrase in ('fundamental breakthrough','life multiplanetary','make life multiplanetary'):
+            if phrase=='fundamental breakthrough':
+                tile=dict(label='fundamental breakthrough',vi='bước đột phá nền tảng',en='major advance that changes what is possible',scene='A realistic educational photograph of a fictional inventor at a workbench, surrounded by several clearly failed experimental prototypes, looking delighted as a new working prototype finally lights up; no readable text.',sense='fundamental major advance',variant='inventor successful prototype after failures')
+            else:
+                tile=dict(label='life multiplanetary',vi='sự sống trên nhiều hành tinh',en='life existing on multiple planets',scene='A clearly hypothetical photorealistic educational space illustration with blue Earth and red Mars both visible, futuristic small greenhouses and a human habitat on Mars in the foreground, landscape composition, no text.',sense='life on multiple planets',variant='hypothetical mars habitat and earth')
+            return dict(decision='replace',priority='core',reason='Meaning-first illustration of a compact learning chunk.',mode='single',tiles=[tile])
         if normalize(word.get('phrase','')) in ('rockets don t have to be single use','rockets do not have to be single use'):
             return dict(decision='replace',priority='core',reason='Concrete meaning of single-use versus reusable.',mode='single',tiles=[dict(label='single-use',vi='chỉ dùng một lần',en='designed to be used once',scene='A discarded disposable paper coffee cup beside a durable reusable ceramic mug on a tabletop, a clear horizontal comparison, no text.',sense='intended for one use only',variant='disposable cup beside durable mug')])
         return None
