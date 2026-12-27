@@ -6,6 +6,7 @@ import video_titles
 import unified_video
 import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
+import visual_word_building as visual_building
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -81,6 +82,7 @@ async def protect(request: Request, call_next):
             return JSONResponse({'detail':'Invalid origin'}, status_code=403)
     actor = Actor("admin", "admin", USER) if not AUTH or valid_session(request.cookies.get(COOKIE,'')) else GUEST
     public_discussion_read = method in ('GET','HEAD') and re.fullmatch(r'/api/discussion/thread/[a-f0-9]{32}', path) is not None
+    public_visual_read = method in ('GET','HEAD') and re.fullmatch(r'/api/visual-word-building/[a-f0-9]{32}', path) is not None
     # Public browsing is the Railway default; all non-allowlisted operations still fail closed.
     if PUBLIC_ACCESS and actor.role != "admin" and path.startswith('/api/') and path not in ("/api/chat/public-messages","/api/auth/admin-login"):
         try:
@@ -92,7 +94,7 @@ async def protect(request: Request, call_next):
                 else:
                     request.state.suspended = True
         except HTTPException as exc:
-            if not public_discussion_read and path not in ('/api/community/feed','/api/discovery','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
+            if not public_discussion_read and not public_visual_read and path not in ('/api/community/feed','/api/discovery','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
                 return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
     request.state.actor = actor
     if actor.role != "admin":
@@ -103,7 +105,7 @@ async def protect(request: Request, call_next):
                 return RedirectResponse('/login', status_code=303)
         else:
             guest_get = method in ('GET','HEAD') and (
-                not path.startswith('/api/') or public_discussion_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
+                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
             guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login','/api/native-ads/event')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
@@ -2237,6 +2239,7 @@ def enrich_youtube_vocabulary_thinking(key: str, lang: str = 'vi', auto: bool = 
 # Smart Upgrade V1: additive, source-grounded comparison migration only.
 # Explicit admin operations; no background AI on opening History or a lesson.
 _upgrade_jobs = smart_upgrade.UpgradeJobs()
+_visual_upgrade_lock = threading.Lock()
 
 
 def _upgrade_plan(conn, key, data):
@@ -2250,9 +2253,10 @@ def _upgrade_plan(conn, key, data):
             target = json.loads(row[0])
             sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_ready,apply_youtube_thinking))
             sync = vocabulary_topics.propagate(data,target) or sync
+            sync = visual_building.propagate(data,target) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
     return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,
-            'available':bool(pending or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
+            'available':bool(pending or info['visual_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
 
 def _upgrade_catalog():
@@ -2347,13 +2351,11 @@ def _upgrade_one(key, lang):
     try:
         outcome=_upgrade_comparisons(key,lang)
     except HTTPException as exc:
-        if not topics['changed']:
-            raise
-        # Topic metadata already committed; do not report the entire job as lost.
+        # Preserve any completed stages; missing images can still be added.
         with closing(db_for('admin')) as conn:
             row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
         info=video_version_info(key,json.loads(row[0])) if row else {}
-        outcome={'changed':True,'updated':0,'remaining':info.get('pending',0),
+        outcome={'changed':bool(topics['changed']),'updated':0,'remaining':info.get('pending',0),
                  'review_required':True,'error_detail':exc.detail}
     if topics['remaining']:
         outcome['review_required']=True
@@ -2361,6 +2363,25 @@ def _upgrade_one(key, lang):
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']
     outcome['vocabulary_added']=topics['added']
+    visuals=visual_building.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
+        request_json=comparison_response,
+        render=lambda plan:visual_building.generate_image(OpenAI(timeout=180,max_retries=0),plan),
+        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
+    # Recheck the current lesson after the visual stage. Only certify if every
+    # required data component is actually ready; do not regenerate comparisons.
+    with youtube_vocabulary_lock:
+        with closing(db_for('admin')) as conn:
+            row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if not row: raise HTTPException(404,'Lesson not found.')
+        latest=json.loads(row[0])
+        final=_save_upgrade_updates(key,smart_upgrade.parts(latest)[1],{})
+    outcome['changed']=bool(outcome['changed'] or visuals['changed'] or final['changed'])
+    outcome['review_required']=final['review_required']
+    outcome['remaining']=final['remaining']
+    outcome['visual_generated']=visuals['generated']
+    outcome['visual_pending']=visuals['remaining']
+    if visuals.get('error_detail'):
+        outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),visuals['error_detail']]))
     return outcome
 
 
@@ -2437,6 +2458,7 @@ def _save_upgrade_updates(key,cues,updates):
                 public=json.loads(raw)
                 count=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
                 count+=int(vocabulary_topics.propagate(latest,public))
+                count+=int(visual_building.propagate(latest,public))
                 public_certified=(video_version_info(key,latest)['ready'] and latest_cues==smart_upgrade.parts(public)[1] and lesson_versions.stored_version(latest)==lesson_versions.DATA_TARGET and
                     lesson_versions.stamp_if_ready(public,video_version_info(pub_id,public)))
                 if count or public_certified:
@@ -2470,6 +2492,7 @@ def sync_imported_upgrade(key,data):
                 public=json.loads(source[0])
                 changed+=smart_upgrade.propagate(public,latest,youtube_thinking_ready,apply_youtube_thinking)
                 changed+=int(vocabulary_topics.propagate(public,latest))
+                changed+=int(visual_building.propagate(public,latest))
                 if lesson_versions.stored_version(public)==lesson_versions.DATA_TARGET and video_version_info(key,public)['ready'] and smart_upgrade.parts(public)[1]==smart_upgrade.parts(latest)[1]:
                     certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest)) or certified
         if changed or certified:
@@ -2519,8 +2542,24 @@ def lesson_upgrade_detail(key: str,request: Request):
             from public_feed import init
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
-    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'blocked':plan['blocked'],'available':plan['available'],
+    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'visual_pending':plan['visual_pending'],'blocked':plan['blocked'],'available':plan['available'],
             'lesson_version':lesson_versions.summary(plan),'job':job}
+
+
+@app.get('/api/visual-word-building/{asset}')
+def get_visual_word_asset(asset: str, request: Request):
+    # A read is free. A guest only sees illustrations referenced in approved
+    # publications; a signed-in member can also see their own imported copies.
+    actor=request.state.actor
+    with closing(db_for('admin')) as conn:
+        raw=visual_building.load_asset(conn,asset)
+        if raw is None: raise HTTPException(404,'Illustration not found.')
+        permitted=actor.role=='admin' or (PUBLIC_ACCESS and visual_building.referenced(conn,asset,public=True))
+    if not permitted and actor.role=='member':
+        with closing(db_for(actor.owner)) as conn:
+            permitted=visual_building.referenced(conn,asset)
+    if not permitted: raise HTTPException(404,'Illustration not found.')
+    return Response(raw,media_type='image/png',headers={'X-Content-Type-Options':'nosniff'})
 
 
 @app.post('/api/admin/lesson-upgrade/stop')

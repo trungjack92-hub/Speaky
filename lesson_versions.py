@@ -8,9 +8,11 @@ import hashlib
 import math
 import re
 from semantic_vocabulary_v2 import missing as missing_topics, is_extra
+from visual_word_building import pending as missing_visuals
 
-RELEASE = '000000010'
-DATA_TARGET = '000000004'
+RELEASE = '000000011'
+DATA_TARGET = '000000005'
+TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
 BASELINE = '000000001'
@@ -89,15 +91,18 @@ def inspect_video(key,data,grounded,complete,detailed=None):
         components['vocabulary']['optional_missing']=len({w['phrase'] for w in primary if w['phrase'] in known and complete(w.get('thinking'),w['phrase']) and not detailed(w.get('thinking'),w['phrase'])})
     topics_pending=missing_topics(words if vocab_valid else [])
     topics_ready=vocab_valid and bool(cues) and topics_pending==0
-    component('vocabulary_topics',topics_ready,DATA_TARGET,reason='contextual_classification_required',
+    component('vocabulary_topics',topics_ready,TOPICS_TARGET,reason='contextual_classification_required',
               status='update' if cues and not topics_ready else None)
+    visual_pending=missing_visuals(words if vocab_valid else [])
+    component('visual_building',vocab_valid and visual_pending==0,DATA_TARGET,
+              reason='missing_visual_illustrations',status='update' if visual_pending else None)
     component('grammar',grammar_ready,reason='missing_grammar')
     component('discussion',True,RELEASE,status='runtime')
     ready=all(x['status'] in ('ready','runtime') for x in components.values())
     version=stored_version(data)
     return {'lesson_code':lesson_code(key),'data_version':version,'release_code':RELEASE,'target_version':DATA_TARGET,
             'components':components,'ready':ready,'pending':len(set(missing)),'blocked':len(set(blocked)),
-            'topics_pending':topics_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or (cues and topics_pending) else 'review'}
+            'topics_pending':topics_pending,'visual_pending':visual_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or visual_pending or (cues and topics_pending) else 'review'}
 
 
 def stamp_if_ready(data,info):

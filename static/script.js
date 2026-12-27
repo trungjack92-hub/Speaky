@@ -1013,6 +1013,7 @@ function youtubeVocabulary(host, data, words) {
     form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(word.study_form));
     left.append(form);
    }
+   window.SpeakyVisualWordBuilding?.mount(word,left,card,lang);
    card.append(left);
    const thinking=thinkingPanel(word);
    if(thinking){card.className+=' has-thinking';card.append(thinking);}

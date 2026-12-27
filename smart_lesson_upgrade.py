@@ -9,8 +9,8 @@ import uuid
 from copy import deepcopy
 from fastapi import HTTPException
 
-VERSION = 4
-MIGRATION = 'semantic-vocabulary-contextual-v2'
+VERSION = 5
+MIGRATION = 'visual-word-building-v1'
 
 
 def parts(data):
@@ -70,10 +70,10 @@ class UpgradeJobs:
                     try:
                         outcome = context.run(worker, key)
                         with self.lock:
-                            if isinstance(outcome,dict) and (outcome['remaining'] or outcome.get('topics_pending') or outcome.get('review_required')):
+                            if isinstance(outcome,dict) and (outcome['remaining'] or outcome.get('topics_pending') or outcome.get('visual_pending') or outcome.get('review_required')):
                                 job['partial'] += 1
                                 if len(job['errors']) < 100:
-                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending. Grouped {outcome.get('topics_grouped',0)}; added {outcome.get('vocabulary_added',0)}; {outcome.get('topics_pending',0)} still need grouping." + (" Other components need review; version retained." if outcome.get('review_required') else "") + (" "+outcome['error_detail'] if outcome.get('error_detail') else "")})
+                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending. Grouped {outcome.get('topics_grouped',0)}; added {outcome.get('vocabulary_added',0)}; {outcome.get('topics_pending',0)} still need grouping. Images created {outcome.get('visual_generated',0)}; {outcome.get('visual_pending',0)} still missing." + (" Other components need review; version retained." if outcome.get('review_required') else "") + (" "+outcome['error_detail'] if outcome.get('error_detail') else "")})
                             else:
                                 changed=outcome.get('changed') if isinstance(outcome,dict) else outcome
                                 job['upgraded' if changed else 'skipped'] += 1
