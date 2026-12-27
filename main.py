@@ -10,6 +10,7 @@ import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
 import visual_word_building_v4 as visual_building_v4
+import vocabulary_quality_v42 as vocabulary_quality
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -1578,6 +1579,7 @@ def missing_youtube_thinking(words, segments, limit=30):
                if isinstance(w, dict) and isinstance(w.get('phrase'), str)
                and w['phrase'] in grounded
                and not vocabulary_topics.is_extra(w)
+               and not vocabulary_quality.hidden(w)
                and not visual_building.hidden_duplicate(w,words)
                and not visual_building_v4.duplicate_target(w,words)
                and not youtube_thinking_ready(w.get('thinking'), w['phrase'])))[:limit]
@@ -2353,6 +2355,8 @@ def _upgrade_one(key, lang):
     except Exception as exc:
         error,_=_comparison_error(exc,lang)
         raise error from None
+    quality=vocabulary_quality.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
+        request_json=comparison_response,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     try:
         outcome=_upgrade_comparisons(key,lang)
     except HTTPException as exc:
@@ -2364,14 +2368,16 @@ def _upgrade_one(key, lang):
                  'review_required':True,'error_detail':exc.detail}
     if topics['remaining']:
         outcome['review_required']=True
-    outcome['changed']=outcome['changed'] or topics['changed']
+    outcome['changed']=outcome['changed'] or topics['changed'] or quality['changed']
+    if quality.get('error_detail'):
+        outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),quality['error_detail']]))
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']
     outcome['vocabulary_added']=topics['added']
     visuals=visual_building_v4.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
         request_review=lambda model,task,images:visual_building_v4.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
         render=lambda tiles:visual_building_v4.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
-        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
+        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS,quality_gate=True)
     # Recheck the current lesson after the visual stage. Only certify if every
     # required data component is actually ready; do not regenerate comparisons.
     with youtube_vocabulary_lock:

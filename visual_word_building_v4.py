@@ -348,14 +348,15 @@ def _attach(conn,key,cues,entries,backup,public_access):
                 conn.execute('UPDATE public_lessons SET data=? WHERE id=?',(json.dumps(public,ensure_ascii=False),pub_id))
     return changed
 
-def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access):
+def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,quality_gate=False):
+    import vocabulary_quality_v42 as quality
     vi=lang=='vi';generated=reused=batches=changed=0;error=''
     with lock:
         try:
             with closing(db_for('admin')) as conn,conn:
                 _,data=v1._lesson(conn,key);cues=data.get('segments');init(conn)
                 all_words=[w for w in v1.words(data) if v1.eligible(w)]
-                missing={v1.signature(w):w for w in all_words if not v1.reviewed_v4(w,all_words) or (duplicate_target(w,all_words) and not v1.hidden_duplicate(w,all_words))}
+                missing={v1.signature(w):w for w in all_words if (not quality_gate or (quality.reviewed(w) and not quality.hidden(w))) and (not v1.reviewed_v4(w,all_words) or (duplicate_target(w,all_words) and not v1.hidden_duplicate(w,all_words)))}
                 entries={sig:(w,p) for sig,w in missing.items() if (p:=_load_plan(conn,key,w)) and (p.get('decision')!='duplicate' or allowed_duplicate(w,p.get('duplicate_of'),all_words))}
                 for sig,w in missing.items():
                     plan=fixed_decision(w,all_words)
@@ -410,7 +411,8 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access):
             suffix=f' (HTTP {status})' if isinstance(status,int) else ''
             error=('Chưa hoàn tất đánh giá hoặc tạo ảnh'+suffix+'. Ảnh cũ vẫn được giữ; nâng cấp lại phần còn thiếu.' if vi else 'Review or generation incomplete'+suffix+'. Existing images retained; retry missing work.')
         with closing(db_for('admin')) as conn:_,latest=v1._lesson(conn,key)
-        remaining=v1.review_pending_v4(v1.words(latest))
+        remaining=(sum(v1.eligible(w) and (not quality.reviewed(w) or (not quality.hidden(w) and not v1.reviewed_v4(w,v1.words(latest)))) for w in v1.words(latest))
+                   if quality_gate else v1.review_pending_v4(v1.words(latest)))
         if remaining and not error:error='AI chưa trả về đủ quyết định hợp lệ; ảnh chưa duyệt được giữ nguyên.' if vi else 'Incomplete valid review decisions; unreviewed art retained.'
         return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error}
 

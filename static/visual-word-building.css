@@ -44,3 +44,33 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
  }
 }
 .visual-word-strip .visual-word-operator{display:none!important}
+
+/* V4.2 option 1: full-width phrase and meaning above the photo row.
+   Keep photo dimensions restrained; click opens full-resolution art. */
+.youtube-vocab-card.has-visual-building .visual-word-body{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.youtube-vocab-card.has-visual-building .visual-word-text{width:100%;min-width:0}
+.youtube-vocab-card.has-visual-building .visual-word-strip{width:100%;box-sizing:border-box;align-self:start}
+.visual-word-strip-v2 .visual-word-image{height:clamp(96px,22cqw,168px);aspect-ratio:auto;object-fit:contain}
+.visual-word-count-1.visual-word-strip-v2{max-width:390px}
+.visual-word-count-1.visual-word-strip-v2 .visual-word-image{height:auto;max-height:200px;aspect-ratio:4/3;object-fit:contain}
+.visual-word-count-4.visual-word-strip-v2 .visual-word-labels{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@container(max-width:350px){.visual-word-strip-v2 .visual-word-image{height:clamp(65px,24cqw,110px)}}
+.visual-word-strip:not(.visual-word-strip-v2) .visual-word-image{height:auto;max-height:180px;object-fit:contain}
+
+/* Vocabulary focus: reclaim unused desktop space without deleting chat,
+   sidebar, discussion or any other tab. A visible companion panel flows
+   on its own row; its controls remain available. */
+@media(min-width:1101px){
+ body.speaky-hub-ui:has(#workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > div > .youtube-vocab-tools)) > main{
+  max-width:none;width:100%;padding-inline:clamp(12px,1.2vw,22px);
+ }
+ body.speaky-hub-ui #speakyShell:has(> #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > div > .youtube-vocab-tools)){
+  grid-template-columns:minmax(0,1fr);width:100%;max-width:none;gap:14px;
+ }
+ body.speaky-hub-ui #speakyShell:has(> #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > div > .youtube-vocab-tools)) > #workspace{
+  grid-column:1/-1;width:100%;max-width:none;min-width:0;box-sizing:border-box;
+ }
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > div > .youtube-vocab-tools){
+  grid-template-columns:minmax(0,40fr) minmax(0,60fr);
+ }
+}

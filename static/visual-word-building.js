@@ -27,6 +27,7 @@
   const seen=new Set(),available=new Set(words.map(w=>w?.phrase));
   return words.filter(word=>{
    if(!word||typeof word.phrase!=='string')return false;
+   if(word.vocabulary_quality?.version===1&&word.vocabulary_quality.decision==='hide')return false;
    if(duplicateTarget(word,words))return false;
    const review=word.visual_review;
    // Keep existing AI duplicate decisions when the canonical card remains.
@@ -58,7 +59,7 @@
   if(!v.tiles.every(t=>t&&typeof t.label==='string'&&typeof t.vi==='string'&&typeof t.en==='string'))return;
   if(v.version!==1&&!v.tiles.every(t=>typeof t.asset==='string'&&/^[a-f0-9]{32}$/.test(t.asset)))return;
   const vi=locale==='vi';
-  const strip=make('figure','visual-word-strip');
+  const strip=make('figure','visual-word-strip visual-word-count-'+v.tiles.length);
   const imageFor=(asset,alt,tiles)=>{
    const link=make('button','visual-word-image-link');link.type='button';
    link.onclick=()=>openImage(word,asset,tiles,vi);
@@ -85,8 +86,7 @@
    labels.append(tile);
   });
   strip.append(labels);
-  // The action row retains its full width. The phrase and image strip share
-  // one row on wide screens, and stack inside narrow split-view panels.
+  // V4.2: full-width title and meaning first, images below, comparisons last.
   const top=main.querySelector('.youtube-vocab-top');
   const body=make('div','visual-word-body');
   const text=make('div','visual-word-text');

@@ -114,7 +114,8 @@ def propagate(source,target):
         return False
     source_words=words(source);target_words=words(target)
     known={signature(w):w for w in source_words if eligible(w) and (valid(w.get(FIELD)) or reviewed_v4(w,source_words))}
-    changed=False
+    from vocabulary_quality_v42 import propagate as propagate_quality
+    changed=propagate_quality(source,target)
     for w in words(target):
         if not eligible(w):continue
         other=known.get(signature(w))
