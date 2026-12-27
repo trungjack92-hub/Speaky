@@ -124,10 +124,10 @@ def _gutter(im,axis,expected,span):
     while hi<pos_hi and hi-best<15 and score(hi+1)>=.60:hi+=1
     return lo,hi+1
 
-def split_batch(raw,count):
+def split_batch(raw,count,grid=None):
     if not isinstance(raw,bytes) or not raw.startswith(b'\x89PNG\r\n\x1a\n') or len(raw)>v1.MAX_BYTES:
         raise ValueError('Invalid image response')
-    cols,rows=layout(count)
+    cols,rows=grid or layout(count)
     with Image.open(io.BytesIO(raw)) as source:
         if source.format!='PNG' or source.size!=(1536,1024):raise ValueError('Incorrect sheet size')
         im=source.convert('RGB')

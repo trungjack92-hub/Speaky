@@ -19,8 +19,8 @@ def tile(label,sense=None,variant=None):
     return {'label':label,'vi':'nghĩa '+label,'en':sense or label,'sense':sense or label,
             'variant':variant or 'object '+label,'scene':'a distinct object '+label}
 
-def sheet(n):
-    cols,rows=v2.layout(n)
+def sheet(n,grid=None):
+    cols,rows=grid or v2.layout(n)
     im=Image.new('RGB',(1536,1024),'white')
     draw=ImageDraw.Draw(im)
     for i in range(n):
@@ -129,7 +129,7 @@ class VisualV2Tests(unittest.TestCase):
         self.assertEqual(output['generated'],3)
         self.assertEqual(v1.words(self.saved('a'))[0][v1.FIELD],legacy)
         with self.db('admin') as c:self.assertIsNotNone(v1.load_asset(c,'a'*32))
-        self.assertEqual(lesson_versions.DATA_TARGET,'000000009')
+        self.assertEqual(lesson_versions.DATA_TARGET,'000000010')
     def test_sheet_bad_grid_and_quality(self):
         self.assertEqual(len(v2.split_batch(sheet(9),9)),9)
         with self.assertRaises(ValueError):v2.split_batch(sheet(1),9)

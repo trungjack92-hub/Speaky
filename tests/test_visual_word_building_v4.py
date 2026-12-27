@@ -44,7 +44,7 @@ class V4Tests(unittest.TestCase):
     def render(self,tiles):
         self.renders.append(tiles)
         if self.fail:raise RuntimeError('temporary')
-        return sheet(len(tiles))
+        return sheet(len(tiles),v4.wide.grid(len(tiles)))
     def job(self):
         return v4.upgrade('a','vi',db_for=self.db,lock=threading.Lock(),request_review=self.request,render=self.render,backup=lambda *a:self.backups.append(a[1:]),public_access=True)
     def test_upgrade_good_tiles_duplicate_and_emotion(self):

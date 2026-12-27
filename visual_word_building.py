@@ -85,7 +85,7 @@ def reviewed(word):
 def review_pending(entries):
     return sum(eligible(w) and not reviewed(w) for w in entries)
 
-def reviewed_v4(word,entries=()):
+def reviewed_previous_v4(word,entries=()):
     meta=word.get(REVIEW_FIELD) if eligible(word) else None
     if not (isinstance(meta,dict) and meta.get('version')==4 and meta.get('priority') in ('core','extra')
             and meta.get('descriptor_hash')==visual_digest(word)):return False
@@ -100,6 +100,15 @@ def reviewed_v4(word,entries=()):
         from visual_storytelling_v1 import should_revisit
         if should_revisit(word,meta):return False
     return True
+
+def reviewed_v4(word,entries=()):
+    if not reviewed_previous_v4(word,entries):return False
+    meta=word[REVIEW_FIELD]
+    if meta.get('duplicate_of'):return True
+    art=word[FIELD]
+    from visual_landscape_v51 import fits,normalize
+    if not fits(word,[normalize(t['label']) for t in art['tiles']]):return False
+    return art.get('mode')=='none' or meta.get('landscape_revision')==1
 
 def review_pending_v4(entries):
     return sum(eligible(w) and not reviewed_v4(w,entries) for w in entries)

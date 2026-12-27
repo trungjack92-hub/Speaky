@@ -18,6 +18,7 @@ from PIL import Image,ImageOps
 import visual_word_building as v1
 import visual_word_building_v2 as v2
 import visual_storytelling_v1 as story
+import visual_landscape_v51 as wide
 from fastapi import HTTPException
 
 GUIDE="""You are an English vocabulary teacher reviewing real visual learning cards.
@@ -57,6 +58,17 @@ be legible in face, posture and action. No forced video setting. Do not split
 stop, yourself, believing, there is, just or no into separate photographs.
 Label the complete reusable semantic unit, not isolated grammatical pieces.
 For abstract concepts without a clear, faithful scene, retain text only.
+LANDSCAPE ONLY: every new image is a landscape 3:2 photo, never a portrait.
+Decompose a phrase when it contains independently meaningful visual concepts:
+returned safely back to Earth = return safely / back to Earth; with pinpoint
+perfection = pinpoint / perfection. Each concept gets a distinct landscape
+image, with short labels. Two is the MINIMUM for decomposable phrases, not a
+fixed count; use three or four when another independent concept or complete
+combined meaning improves understanding (e.g. a pile / rubbish / a pile of rubbish). Do not collapse these into generic space or robot
+photos. Use the minimum meaningful components, never grammatical fragments.
+A single concept or inseparable abstract expression remains one scene or text.
+old_tile_landscape contains booleans in original tile order (true = not portrait);
+retain good landscape old tiles and replace portrait tiles without cropping.
 Goal: aid semantic memory, NOT illustrate every token. A useful expression
 can have ZERO images. Use one picture for one strong concrete concept, two
 for two meaningful components; three or four only if needed for a real
@@ -108,7 +120,7 @@ def bad_label(label):
 
 def plan_key(word):
     # A prior decision is only reusable for the identical old descriptor.
-    return "story-v1:"+v1.visual_digest(word)
+    return "landscape-v51:"+v1.visual_digest(word)
 
 # Narrow, meaning-preserving wrappers. Never use substring overlap alone.
 # Keep clauses adding negation, comparisons, conditions or lexical actions.
@@ -222,6 +234,7 @@ def pile_labels(labels):
 
 def labels_fit(word,labels):
     p=v2.canonical(word['phrase'])
+    if not wide.fits(word,{wide.normalize(x) for x in labels}):return False
     if 'soggy patch' in p:return labels=={'soggy','patch'}
     if p in ('looks stunning','look stunning'):return labels=={'stunning'}
     if p=='good and crusty':return labels=={'crusty'}
@@ -283,7 +296,7 @@ def _response(response):
     except (TypeError,ValueError,AttributeError):return {}
 
 def _new_key(t):
-    return hashlib.sha256(('visual-tile-v4:'+v2.tile_key(t)).encode()).hexdigest()
+    return hashlib.sha256(('visual-tile-v51:'+v2.tile_key(t)).encode()).hexdigest()
 
 def rejected_ids(word,plan):
     old=word.get(v1.FIELD)
@@ -294,19 +307,19 @@ def rejected_ids(word,plan):
 def target_key(conn,word,plan,t):
     key=_new_key(t)
     rejected=rejected_ids(word,plan)
-    while (asset:=v2._lookup(conn,key)) and asset in rejected:
+    while (asset:=v2._lookup(conn,key)) and (asset in rejected or not wide.landscape(v1.load_asset(conn,asset))):
         key=hashlib.sha256((key+':repair:'+asset).encode()).hexdigest()
     return key
 
 def lookup(conn,word,plan,t):
-    if 'old_tile' in t:return t['asset'] if v1.load_asset(conn,t['asset']) else None
+    if 'old_tile' in t:return t['asset'] if wide.landscape(v1.load_asset(conn,t['asset'])) else None
     rejected=rejected_ids(word,plan)
     # Reuse only V2 assets positively reviewed as good, or V3 shared assets.
-    for prior_key in (v2.tile_key(t),hashlib.sha256(('visual-tile-v3:'+v2.tile_key(t)).encode()).hexdigest()):
+    for prior_key in (v2.tile_key(t),hashlib.sha256(('visual-tile-v3:'+v2.tile_key(t)).encode()).hexdigest(),hashlib.sha256(('visual-tile-v4:'+v2.tile_key(t)).encode()).hexdigest()):
         old=v2._lookup(conn,prior_key)
-        if old and old not in rejected and conn.execute('SELECT 1 FROM visual_approved_tiles_v4 WHERE asset_id=?',(old,)).fetchone():return old
+        if old and old not in rejected and wide.landscape(v1.load_asset(conn,old)) and (prior_key==hashlib.sha256(('visual-tile-v4:'+v2.tile_key(t)).encode()).hexdigest() or conn.execute('SELECT 1 FROM visual_approved_tiles_v4 WHERE asset_id=?',(old,)).fetchone()):return old
     key=target_key(conn,word,plan,t);asset=v2._lookup(conn,key)
-    if asset and asset not in rejected:return asset
+    if asset and asset not in rejected and wide.landscape(v1.load_asset(conn,asset)):return asset
     return None
 
 def _save_plan(conn,key,word,plan):
@@ -319,6 +332,20 @@ def _load_plan(conn,key,word):
     if not row:return None
     try:return json.loads(row[0])
     except (TypeError,ValueError):return None
+
+def old_landscape(conn,word):
+    old=word.get(v1.FIELD)
+    if not v1.valid(old) or not old['tiles']:return []
+    if old['version']==1:return [wide.landscape(v1.load_asset(conn,old['asset']))]
+    return [wide.landscape(v1.load_asset(conn,t['asset'])) for t in old['tiles']]
+
+def suitable_plan(conn,word,plan):
+    if not plan:return False
+    flags=old_landscape(conn,word)
+    if plan['decision']=='keep':return bool(flags) and all(flags)
+    for t in plan.get('tiles',[]):
+        if 'old_tile' in t and not wide.landscape(v1.load_asset(conn,t['asset'])):return False
+    return True
 
 def _attach(conn,key,cues,entries,backup,public_access):
     prior,latest=v1._lesson(conn,key)
@@ -334,7 +361,7 @@ def _attach(conn,key,cues,entries,backup,public_access):
         if plan['decision']=='duplicate':
             if not allowed_duplicate(w,plan.get('duplicate_of'),v1.words(latest)):continue
         elif plan['decision']=='keep':
-            if not card_image(conn,w):continue
+            if not suitable_plan(conn,w,plan):continue
             if w[v1.FIELD]['version']!=1:
                 for t in w[v1.FIELD]['tiles']:
                     conn.execute('INSERT OR IGNORE INTO visual_approved_tiles_v4 VALUES(?)',(t['asset'],))
@@ -350,7 +377,7 @@ def _attach(conn,key,cues,entries,backup,public_access):
             for t in plan['tiles']:
                 if 'old_tile' in t:conn.execute('INSERT OR IGNORE INTO visual_approved_tiles_v4 VALUES(?)',(t['asset'],))
             w[v1.FIELD]={'version':3,'mode':plan['mode'],'tiles':tiles}
-        w[v1.REVIEW_FIELD]={'version':4,'priority':plan['priority'],'reason':plan['reason'],'descriptor_hash':v1.visual_digest(w),'story_revision':1}
+        w[v1.REVIEW_FIELD]={'version':4,'priority':plan['priority'],'reason':plan['reason'],'descriptor_hash':v1.visual_digest(w),'story_revision':1,'landscape_revision':1}
         for field in ('duplicate_of','study_form'):
             if field in plan:w[v1.REVIEW_FIELD][field]=plan[field]
         changed+=1
@@ -377,8 +404,25 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
                 entries={sig:(w,p) for sig,w in missing.items() if (p:=_load_plan(conn,key,w)) and (p.get('decision')!='duplicate' or allowed_duplicate(w,p.get('duplicate_of'),all_words))}
                 for sig,w in missing.items():
                     plan=fixed_decision(w,all_words)
+                    art=w.get(v1.FIELD)
+                    flags=old_landscape(conn,w)
+                    has_good_labels=v1.valid(art) and wide.fits(w,[wide.normalize(t['label']) for t in art['tiles']])
+                    if not (plan and plan['decision']=='duplicate'):
+                        if wide.required(w) and not (flags and all(flags) and has_good_labels):
+                            plan=wide.fixed_plan(w)
+                        elif flags and not all(flags) and wide.fixed_plan(w):
+                            plan=wide.fixed_plan(w)
+                        elif v1.reviewed_previous_v4(w,all_words) and flags and all(flags) and has_good_labels and not plan:
+                            meta=w[v1.REVIEW_FIELD]
+                            plan={'decision':'keep','priority':meta['priority'],'reason':meta.get('reason') or 'Previously approved landscape artwork.'}
                     if sig in entries and not (plan and plan['decision']=='duplicate'):continue
-                    if plan:
+                    if plan and plan['decision']=='replace' and wide.required(w) and v1.reviewed_previous_v4(w,all_words) and v1.valid(art) and art['version']!=1:
+                        for i,t in enumerate(plan['tiles']):
+                            for j,old in enumerate(art['tiles']):
+                                if flags[j] and wide.normalize(old['label'])==wide.normalize(t['label']):
+                                    plan['tiles'][i]={'old_tile':j+1,'asset':old['asset'],**{k:old[k] for k in ('label','vi','en')}}
+                                    break
+                    if suitable_plan(conn,w,plan):
                         _save_plan(conn,key,w,plan);entries[sig]=(w,plan)
                 changed+=_attach(conn,key,cues,entries,backup,public_access)
             needs=[(sig,w) for sig,w in missing.items() if sig not in entries]
@@ -392,13 +436,17 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
                         old=w.get(v1.FIELD)
                         task['items'].append({'id':i,'phrase':w['phrase'],'meaning':w.get('meaning',''),
                           'context':v1.context_excerpt(w,cues),'old_visual':old if v1.valid(old) else None,
-                          'has_image':bool(image),'topic_priority':w.get('topic_priority','core')})
+                          'has_image':bool(image),'old_tile_landscape':old_landscape(conn,w),'topic_priority':w.get('topic_priority','core')})
                 model=os.getenv('SPEAKY_VISUAL_REVIEW_MODEL') or os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
                 parsed=_response(request_review(model,task,images));seen={i for i,_ in images}
                 with closing(db_for('admin')) as conn,conn:
                     for i,(sig,w) in enumerate(batch,1):
                         plan=validate_plan(parsed.get(i),w,i in seen,all_words)
-                        if plan:
+                        if suitable_plan(conn,w,plan):
+                            flags=old_landscape(conn,w)
+                            if flags and any(flags) and not all(flags) and v1.reviewed_previous_v4(w,all_words):
+                                retained={t.get('old_tile') for t in plan.get('tiles',[])}
+                                if not {j+1 for j,good in enumerate(flags) if good}<=retained:continue
                             _save_plan(conn,key,w,plan);entries[sig]=(w,plan)
                     changed+=_attach(conn,key,cues,entries,backup,public_access)
             unique={}
@@ -419,7 +467,8 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
             for batch in render_groups:
                 if not os.getenv('OPENAI_API_KEY'):raise RuntimeError('missing provider key')
                 batches+=1
-                parts=v2.split_batch(render([t for _,t in batch]),len(batch))
+                parts=v2.split_batch(render([t for _,t in batch]),len(batch),grid=wide.grid(len(batch)))
+                if not all(wide.landscape(raw) for raw in parts):raise ValueError('Portrait cell rejected')
                 with closing(db_for('admin')) as conn,conn:
                     conn.execute('BEGIN IMMEDIATE')
                     for (k,t),raw in zip(batch,parts):
@@ -439,9 +488,9 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
         return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error}
 
 def generate_batch(client,tiles):
-    cols,rows=v2.layout(len(tiles))
+    cols,rows=wide.grid(len(tiles))
     cells=[{'row':i//cols+1,'column':i%cols+1,'scene':t['scene']} for i,t in enumerate(tiles)]
-    prompt=(f"Educational realistic photo contact sheet, exactly {cols} columns by {rows} rows, row-major equally sized rectangular cells. "
+    prompt=(f"Educational realistic photo contact sheet, exactly {cols} columns by {rows} rows, row-major equally sized 3:2 landscape rectangular cells, never portrait. "
         "Pure white straight gutters approximately 6-10 pixels wide at exact grid boundaries, running the whole height/width. "
         "No outer margin or extra panels. Each cell depicts its assigned distinct concept directly and legibly, centered entirely inside the cell. "
         "Use a neutral studio background for objects or a clear everyday environment for a fictional person's action or emotion. "
