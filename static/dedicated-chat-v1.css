@@ -1,0 +1,70 @@
+/* Persistent community chat is shown exclusively in its dedicated route. */
+body.speaky-app.speaky-dedicated-chat #speakyShell{
+ grid-template-columns:minmax(0,1fr)!important;width:100%;max-width:none;min-width:0;
+}
+body.speaky-app.speaky-dedicated-chat #speakyShell > #workspace{grid-column:1/-1;min-width:0;width:100%;max-width:none}
+body.speaky-app.speaky-dedicated-chat:not(.chat-page) #communitySidebar,
+body.speaky-app.speaky-dedicated-chat #communitySidebar[hidden]{display:none!important}
+body.speaky-app.speaky-dedicated-chat.chat-page #speakyShell > #workspace{display:none!important}
+body.speaky-app.speaky-dedicated-chat.chat-page > main{
+ max-width:none;width:100%;padding-bottom:12px;
+}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar{
+ display:block;position:relative;inset:auto;grid-column:1/-1;width:100%;min-width:0;max-width:none;
+ border:0;box-shadow:none;background:transparent;border-radius:0;
+}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .home-chat-top{display:none}
+body.speaky-app.speaky-dedicated-chat.chat-page #communityChatHost{width:100%;min-width:0}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-heading{
+ display:flex;justify-content:space-between;align-items:center;padding:0 3px 10px;margin:0;border:none;gap:10px;
+}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-heading>div{display:block}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-title{font-size:clamp(20px,2vw,26px);margin:0}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-lead{display:none}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-ranks-button{font-size:13px!important;padding:8px 12px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-layout.cr-ranks-open{grid-template-columns:minmax(0,1fr) minmax(245px,304px)}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-chat{
+ height:clamp(350px,calc(100dvh - var(--speaky-split-top,84px) - 100px),1000px);
+ max-height:none;display:flex;min-height:0;border:1px solid #dce6ee;border-radius:13px;box-shadow:0 2px 8px #16334c0b;
+}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-header{padding:12px 18px;gap:12px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-group strong{font-size:16px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-connection{font-size:12px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-feed{flex:1;min-height:0;overflow:auto;padding:16px clamp(12px,2.4vw,32px);background:#f5f7fb}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-message{gap:10px;margin-bottom:14px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-message-body{max-width:min(76%,730px)}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-avatar{width:38px;height:38px;flex-basis:38px;font-size:14px;border-radius:50%}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-bubble{padding:10px 14px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-root .cr-message-text{font-size:15px;line-height:1.55}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-actions{gap:8px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-action{font-size:12px!important;padding:4px 6px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding:12px 16px;flex:0 0 auto}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-send{font-size:14px;min-height:42px;padding:9px 15px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-ranks{position:static;inset:auto;max-height:calc(100dvh - 170px);width:auto;border:1px solid #dce6ee;border-radius:13px;overflow:auto}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-auth{max-width:520px;margin:16px auto;border:1px solid #dce6ee;border-radius:13px;padding:20px}
+.dedicated-chat-notice{font-size:13px;color:#176b9c;margin:4px 0 8px;overflow-wrap:anywhere}
+/* Use actual space available, not fixed desktop card counts on mobile. */
+body.speaky-app.speaky-dedicated-chat.community-home-page #workspace .home-grid{
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));
+}
+@media(min-width:1450px){
+ body.speaky-app.speaky-dedicated-chat.community-home-page #workspace .home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:850px){
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-layout.cr-ranks-open{grid-template-columns:minmax(0,1fr)}
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-ranks{position:fixed;top:10%;right:3%;width:min(320px,94%);max-height:80dvh;z-index:100;box-shadow:0 12px 40px #142b4035}
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-message-body{max-width:calc(100% - 45px)}
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-avatar{width:31px;height:31px;flex-basis:31px}
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-root .cr-message-text{font-size:14px}
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding:10px}
+}
+/* Keep the floating assistant usable without sitting on the send button. */
+body.speaky-app.speaky-dedicated-chat.chat-page #ask-ai-root:not(:has(.ask-panel:not([hidden]))){bottom:14px;right:16px}
+body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding-right:clamp(12px,9vw,140px)}
+@media(max-width:600px){
+ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding-right:10px}
+ body.speaky-app.speaky-dedicated-chat.chat-page #ask-ai-root:not(:has(.ask-panel:not([hidden]))){bottom:90px;right:10px}
+}
+body.speaky-app:not(.chat-page) #communitySidebar{display:none!important}
+body.speaky-app.speaky-hub-ui.speaky-dedicated-chat.chat-page > main{width:auto;min-width:0}

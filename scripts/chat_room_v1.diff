@@ -1,0 +1,386 @@
+diff --git a/lesson_versions.py b/lesson_versions.py
+index 92e3600..8deb7cc 100644
+--- a/lesson_versions.py
++++ b/lesson_versions.py
+@@ -12,7 +12,7 @@ from visual_word_building import reviewed_v4, hidden_duplicate
+ import vocabulary_quality_v42 as quality
+ from visual_word_building_v4 import duplicate_target
+~
+-RELEASE = '000000019'
++RELEASE = '000000020'
+ DATA_TARGET = '000000009'
+ TOPICS_TARGET = '000000004'
+ COMPARISON_TARGET = '000000002'
+diff --git a/static/community-home.js b/static/community-home.js
+index f5235fe..f4bb853 100644
+--- a/static/community-home.js
++++ b/static/community-home.js
+@@ -79,9 +79,9 @@
+      const share=btn('↗','home-icon-btn',async()=>{
+        if(!allowed())return;
+        const message=item.title+'\n'+link(item.id);
+-       if(chatHidden)toggleChat();
+-       if(window.SpeakyChatRoom?.prepareShare?.(message)){v.status.textContent='Lesson added to chat draft. Press Send to share.';return}
+-       try{await navigator.clipboard.writeText(link(item.id));v.status.textContent='Lesson link copied.'}catch{v.status.textContent=link(item.id)}
++       // Keep the existing chat draft/session, but bring it into view first.
++       if(bridge.navigate('Chat Room')&&window.SpeakyChatRoom?.prepareShare?.(message))return;
++       try{await navigator.clipboard.writeText(link(item.id));const info=t('Lesson link copied.','Đã sao chép liên kết bài học.');if(live(v))v.status.textContent=info;else window.SpeakyDedicatedChat?.notice(info)}catch{if(live(v))v.status.textContent=link(item.id);else window.SpeakyDedicatedChat?.notice(link(item.id))}
+      });share.setAttribute('aria-label','Share lesson');share.title='Share lesson';
+      const unpublish=btn('⋯','home-icon-btn',async()=>{
+        if(!confirm('Remove this lesson from Community Feed? It will remain in History.'))return;
+@@ -247,8 +247,8 @@
+    if(!panel?.isConnected||!lesson||lesson.kind!=='YouTube'||panel.querySelector('dialog[open]'))return;
+    return publishDialog({root:panel},lesson);
+  },focusChatLogin(){
+-   if(chatHidden)toggleChat();
+-   const host=$('communityChatHost');host?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
++   if(!bridge.navigate('Chat Room'))return;
++   const host=$('communityChatHost');
+    window.SpeakyChatRoom?.requestLogin?.();
+    host?.querySelector('input')?.focus();
+  },openPublished(id){if(!idPattern.test(id))return;if(!current&&!bridge.navigate('Home'))return;if(current)open(current,id)},openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};
+diff --git a/static/dedicated-chat-v1.css b/static/dedicated-chat-v1.css
+new file mode 100644
+index 0000000..61cd8f2
+--- /dev/null
++++ b/static/dedicated-chat-v1.css
+@@ -0,0 +1,70 @@
++/* Persistent community chat is shown exclusively in its dedicated route. */
++body.speaky-app.speaky-dedicated-chat #speakyShell{
++ grid-template-columns:minmax(0,1fr)!important;width:100%;max-width:none;min-width:0;
++}
++body.speaky-app.speaky-dedicated-chat #speakyShell > #workspace{grid-column:1/-1;min-width:0;width:100%;max-width:none}
++body.speaky-app.speaky-dedicated-chat:not(.chat-page) #communitySidebar,
++body.speaky-app.speaky-dedicated-chat #communitySidebar[hidden]{display:none!important}
++body.speaky-app.speaky-dedicated-chat.chat-page #speakyShell > #workspace{display:none!important}
++body.speaky-app.speaky-dedicated-chat.chat-page > main{
++ max-width:none;width:100%;padding-bottom:12px;
++}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar{
++ display:block;position:relative;inset:auto;grid-column:1/-1;width:100%;min-width:0;max-width:none;
++ border:0;box-shadow:none;background:transparent;border-radius:0;
++}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .home-chat-top{display:none}
++body.speaky-app.speaky-dedicated-chat.chat-page #communityChatHost{width:100%;min-width:0}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-heading{
++ display:flex;justify-content:space-between;align-items:center;padding:0 3px 10px;margin:0;border:none;gap:10px;
++}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-heading>div{display:block}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-title{font-size:clamp(20px,2vw,26px);margin:0}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-lead{display:none}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-ranks-button{font-size:13px!important;padding:8px 12px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-layout.cr-ranks-open{grid-template-columns:minmax(0,1fr) minmax(245px,304px)}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-chat{
++ height:clamp(350px,calc(100dvh - var(--speaky-split-top,84px) - 100px),1000px);
++ max-height:none;display:flex;min-height:0;border:1px solid #dce6ee;border-radius:13px;box-shadow:0 2px 8px #16334c0b;
++}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-header{padding:12px 18px;gap:12px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-group strong{font-size:16px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-connection{font-size:12px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-feed{flex:1;min-height:0;overflow:auto;padding:16px clamp(12px,2.4vw,32px);background:#f5f7fb}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-message{gap:10px;margin-bottom:14px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-message-body{max-width:min(76%,730px)}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-avatar{width:38px;height:38px;flex-basis:38px;font-size:14px;border-radius:50%}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-bubble{padding:10px 14px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-root .cr-message-text{font-size:15px;line-height:1.55}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-actions{gap:8px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-action{font-size:12px!important;padding:4px 6px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding:12px 16px;flex:0 0 auto}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-send{font-size:14px;min-height:42px;padding:9px 15px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-ranks{position:static;inset:auto;max-height:calc(100dvh - 170px);width:auto;border:1px solid #dce6ee;border-radius:13px;overflow:auto}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-auth{max-width:520px;margin:16px auto;border:1px solid #dce6ee;border-radius:13px;padding:20px}
++.dedicated-chat-notice{font-size:13px;color:#176b9c;margin:4px 0 8px;overflow-wrap:anywhere}
++/* Use actual space available, not fixed desktop card counts on mobile. */
++body.speaky-app.speaky-dedicated-chat.community-home-page #workspace .home-grid{
++ grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));
++}
++@media(min-width:1450px){
++ body.speaky-app.speaky-dedicated-chat.community-home-page #workspace .home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
++}
++@media(max-width:850px){
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-layout.cr-ranks-open{grid-template-columns:minmax(0,1fr)}
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-ranks{position:fixed;top:10%;right:3%;width:min(320px,94%);max-height:80dvh;z-index:100;box-shadow:0 12px 40px #142b4035}
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-message-body{max-width:calc(100% - 45px)}
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-avatar{width:31px;height:31px;flex-basis:31px}
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-root .cr-message-text{font-size:14px}
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding:10px}
++}
++/* Keep the floating assistant usable without sitting on the send button. */
++body.speaky-app.speaky-dedicated-chat.chat-page #ask-ai-root:not(:has(.ask-panel:not([hidden]))){bottom:14px;right:16px}
++body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding-right:clamp(12px,9vw,140px)}
++@media(max-width:600px){
++ body.speaky-app.speaky-dedicated-chat.chat-page #communitySidebar .cr-composer{padding-right:10px}
++ body.speaky-app.speaky-dedicated-chat.chat-page #ask-ai-root:not(:has(.ask-panel:not([hidden]))){bottom:90px;right:10px}
++}
++body.speaky-app:not(.chat-page) #communitySidebar{display:none!important}
++body.speaky-app.speaky-hub-ui.speaky-dedicated-chat.chat-page > main{width:auto;min-width:0}
+diff --git a/static/dedicated-chat-v1.js b/static/dedicated-chat-v1.js
+new file mode 100644
+index 0000000..5afc121
+--- /dev/null
++++ b/static/dedicated-chat-v1.js
+@@ -0,0 +1,43 @@
++/* One persistent chat instance; the legacy sidebar becomes the full page.
++   Navigation never recreates the chat host or sends a message automatically. */
++(()=>{
++ 'use strict';
++ let open=null,active=false,installed=false;
++ const chatKey='.hub-nav-item[data-hub-key="Chat Room"],.hub-nav-item[data-hub-key="Community Chat"]';
++ function sync(visible){
++  active=Boolean(visible);
++  const sidebar=document.getElementById('communitySidebar');
++  const host=document.getElementById('communityChatHost');
++  const shell=document.getElementById('speakyShell');
++  if(sidebar){
++   sidebar.hidden=!active;
++   sidebar.setAttribute('aria-label','English Community');
++  }
++  if(active&&host)host.hidden=false;
++  if(shell)shell.classList.remove('speaky-chat-collapsed');
++  window.SpeakyChatRoom?.setVisible(active);
++  for(const item of document.querySelectorAll(chatKey)){
++   item.classList.toggle('is-active',active);
++   if(active)item.setAttribute('aria-current','page');
++   else item.removeAttribute('aria-current');
++  }
++ }
++ function bind(navigate){
++  open=navigate;
++  if(installed)return;installed=true;
++  // Hub sidebar versions may route Chat Room to the old side panel.
++  // Intercept only that single navigation control; other routes remain native.
++  document.addEventListener('click',event=>{
++   if(!event.target.closest?.(chatKey)||!open)return;
++   event.preventDefault();event.stopImmediatePropagation();open();
++  },true);
++ }
++ function notice(message){
++  const host=document.getElementById('communityChatHost');
++  if(!host||!active)return;
++  let status=host.querySelector('.dedicated-chat-notice');
++  if(!status){status=document.createElement('p');status.className='dedicated-chat-notice';status.setAttribute('role','status');host.prepend(status);}
++  status.textContent=message;
++ }
++ window.SpeakyDedicatedChat={sync,bind,notice};
++})();
+diff --git a/static/script.js b/static/script.js
+index 443bc2c..08c0f08 100644
+--- a/static/script.js
++++ b/static/script.js
+@@ -1,5 +1,5 @@
+ function speakyFetch(path,options={}){const headers=new Headers(options.headers||{});headers.set('X-Speaky-Engine',['gemini','luna'].includes(localStorage.getItem('speakyEngine'))?localStorage.getItem('speakyEngine'):'openai');return fetch(path,{...options,headers});}
+-const $=id=>document.getElementById(id);let lang='vi',mode=window.SpeakyNavigation.initialMode(),url;const modes=['⌂ Home','▶ YouTube','💭 Say it Right','😮 Reaction'];const original=$('workspace').innerHTML;let chosen=null;let trimOriginal=null;let historyAudio=null;let busy=false;let last=null;let saved=[];function render({fromHistory=false}={}){window.SpeakyNavigation.sync(mode,{replace:fromHistory});window.SpeakyCommunityHome?.dispose();window.SpeakyChatRoom?.setLocale(lang);document.body.classList.toggle('community-home-page',mode==='Home');window.SpeakyListeningLab?.dispose();document.body.classList.toggle('chat-page',mode==='Chat Room');for(const [id,target] of [['book','Vocabulary'],['topHistory','History'],['topDashboard','Dashboard']]){$(id).classList.toggle('active',mode===target);$(id).setAttribute('aria-pressed',String(mode===target));}document.body.classList.toggle('say-page',mode==='Say it Right');document.documentElement.lang=lang;$('vi').classList.toggle('active',lang==='vi');$('en').classList.toggle('active',lang==='en');$('headline').innerHTML=lang==='vi'?'Nói tự nhiên hơn,<br>tự tin hơn mỗi ngày.':'Speak naturally.<br>Sound like yourself.';$('lead').textContent=lang==='vi'?'Học tiếng Anh từ những cuộc hội thoại thực tế. Khám phá cách người bản xứ diễn đạt, từ vựng và sắc thái giao tiếp.':'Learn English from real conversations. Discover natural expressions, vocabulary and tone.';$('explore').textContent=lang==='vi'?'Khám phá tiếng Anh hằng ngày':'Explore everyday English';if(!$('modes').children.length){for(const m of modes){const b=document.createElement('button');b.type='button';b.textContent=m;b.dataset.mode=m.split(' ').slice(1).join(' ');b.onclick=()=>{if(!busy&&mode!==b.dataset.mode&&(b.dataset.mode==='Home'||window.SpeakyAuth.require())){mode=b.dataset.mode;render();window.scrollTo(0,0)}};$('modes').append(b)}}for(const b of $('modes').children){const selected=b.dataset.mode===mode;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));}if(mode==='Home'){window.SpeakyCommunityHome.mount($('workspace'),lang)}else if(mode==='Audio'){$('workspace').innerHTML=original;$('uploadTitle').textContent=lang==='vi'?'Tải lên audio của bạn':'Upload your audio';$('choose').textContent=lang==='vi'?'Chọn file audio':'Choose audio';$('analyse').textContent=lang==='vi'?'Phân tích audio':'Analyse audio';$('status').textContent=lang==='vi'?'Audio sẽ được gửi tới OpenAI khi bạn nhấn phân tích.':'Audio is sent to OpenAI when you start analysis.';function show(f){if(!f||busy)return;if(f.size>100000000){$('filename').textContent='File exceeds 100 MB local limit';return}if(chosen!==f||historyAudio){historyAudio=null;last=null;$('results')?.remove()}chosen=f;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('filename').textContent=f.name;$('player').src=url;$('player').hidden=false;$('analyse').disabled=busy||f.size>25000000;trimOriginal=f;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));window.mountAudioTrim(f,$('player'),selected=>{if(!document.getElementById('audioTrim')||busy)return;if(chosen!==selected){last=null;$('results')?.remove();chosen=selected;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(selected);$('player').src=url;$('filename').textContent=selected.name}$('analyse').disabled=selected.size>25000000;$('status').textContent=selected.size>25000000?'Select and apply a shorter clip (25 MB max)':''},lang)} $('file').onchange=e=>show(e.target.files[0]);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();show(e.dataTransfer.files[0])};if(historyAudio){const player=$('player');$('filename').textContent=historyAudio.title;player.hidden=false;player.src=historyAudio.src;$('analyse').disabled=true;$('status').textContent=lang==='vi'?'Bài học đã lưu':'Saved lesson'}else if(chosen)show(chosen);$('player').onerror=()=>{$('status').textContent=lang==='vi'?'Không phát được audio. Hãy kiểm tra định dạng hoặc mở lại bài học.':'Audio playback failed. Check the format or reopen the lesson.'};if(last)showResults(last);$('analyse').onclick=async()=>{if(!chosen||busy||chosen.size>25000000)return;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));busy=true;const btn=$('analyse'), status=$('status'), workspace=$('workspace');btn.disabled=true;const controls=[...document.querySelectorAll('#modes button,#vi,#en,#book,#topHistory,#topDashboard,#file,#accent,#audioMode,#audioTrim button,#audioTrim input,#audioTrim select')];controls.forEach(x=>x.disabled=true);status.textContent=lang==='vi'?'Đang chuyển audio và phân tích…':'Transcribing and analysing…';$('results')?.remove();try{const form=new FormData();form.append('file',chosen);form.append('lang',lang);form.append('accent',$('accent').value);form.append('audio_mode',$('audioMode').value);const r=await speakyFetch('/api/analyse',{method:'POST',body:form});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');last=d;const out=showResults(d);status.textContent=lang==='vi'?'Hoàn tất':'Complete';out.scrollIntoView({behavior:'smooth'});}catch(e){status.textContent=e.message;}finally{busy=false;btn.disabled=false;controls.forEach(x=>x.disabled=false)}}}else if(mode==='Current Affairs'){showNews()}else if(mode==='YouTube'){showYouTube()}else if(mode==='Conversation'){showConversation()}else if(mode==='Grammar Practice'){showGrammar()}else if(mode==='History'){showHistory()}else if(mode==='Flashcards'||mode==='Dashboard'){showReview()}else if(mode==='Vocabulary'){showBook()}else if(mode==='Say it Right'||mode==='Reaction'||mode==='Mind Map'){showEveryday()}else{$('workspace').innerHTML='<div class="everyday-panel placeholder-panel"><h2></h2><p></p></div>';$('workspace').querySelector('h2').textContent=mode;$('workspace').querySelector('p').textContent=lang==='vi'?'Chức năng sẽ được phát triển trong giai đoạn tiếp theo.':'Coming in a later development stage.'} $('topics').replaceChildren();for(const [a,b,c] of [['💼 Workplace','Giao tiếp công sở','English at work'],['☕ Casual talk','Trò chuyện với bạn bè','Chat with friends'],['🌏 Current affairs','Tin tức và xã hội','News and society'],['💡 Express yourself','Phát triển ý tưởng','Develop your ideas']]){const d=document.createElement('div');d.className='topic';const s=document.createElement('strong');s.textContent=a;const t=document.createElement('span');t.textContent=lang==='vi'?b:c;d.append(s,t);if(a.includes('Current affairs')){d.tabIndex=0;d.setAttribute('role','button');d.onclick=()=>{if(!busy&&window.SpeakyAuth.require()){mode='Current Affairs';render();$('workspace').scrollIntoView({behavior:'smooth'})}};d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click()}}}$('topics').append(d)}}$('vi').onclick=()=>{if(!busy){lang='vi';render()}};$('en').onclick=()=>{if(!busy){lang='en';render()}};$('book').onclick=()=>{if(!busy&&mode!=='Vocabulary'&&window.SpeakyAuth.require()){mode='Vocabulary';render();window.scrollTo(0,0)}};$('topHistory').onclick=()=>{if(!busy&&mode!=='History'&&window.SpeakyAuth.require()){mode='History';render();window.scrollTo(0,0)}};$('topDashboard').onclick=()=>{if(!busy&&mode!=='Dashboard'&&window.SpeakyAuth.require()){mode='Dashboard';render();window.scrollTo(0,0)}};window.SpeakyAuth.ready.then(()=>{window.SpeakyCommunityHome.setup({navigate(target){if(busy)return false;if(target!=='Home'&&!window.SpeakyAuth.require())return false;if(mode!==target){mode=target;render();window.scrollTo(0,0)}return true},open:openStoredLesson,openDiscovery(selection){if(busy||window.SpeakyAuth.role()!=='admin')return;mode='YouTube';render();showYouTube(null,selection);window.scrollTo(0,0);}});window.SpeakyNavigation.listen(target=>{if(busy){window.SpeakyNavigation.sync(mode);return}if(target!=='Home'&&!window.SpeakyAuth.require()){mode='Home';render({fromHistory:true});return}if(mode!==target){mode=target;render({fromHistory:true});window.scrollTo(0,0)}});if(mode!=='Home'&&window.SpeakyAuth.role()==='guest')mode='Home';render();window.SpeakyCommunityHome.openLinkedLesson();if(window.SpeakyAuth.role()!=='guest')refreshBook()});
++const $=id=>document.getElementById(id);let lang='vi',mode=window.SpeakyNavigation.initialMode(),url;const modes=['⌂ Home','▶ YouTube','💭 Say it Right','😮 Reaction','💬 Chat Room'];const original=$('workspace').innerHTML;let chosen=null;let trimOriginal=null;let historyAudio=null;let busy=false;let last=null;let saved=[];function render({fromHistory=false}={}){window.SpeakyNavigation.sync(mode,{replace:fromHistory});window.SpeakyCommunityHome?.dispose();window.SpeakyChatRoom?.setLocale(lang);document.body.classList.add('speaky-dedicated-chat');document.body.classList.toggle('community-home-page',mode==='Home');window.SpeakyListeningLab?.dispose();document.body.classList.toggle('chat-page',mode==='Chat Room');window.SpeakyDedicatedChat?.sync(mode==='Chat Room');for(const [id,target] of [['book','Vocabulary'],['topHistory','History'],['topDashboard','Dashboard']]){$(id).classList.toggle('active',mode===target);$(id).setAttribute('aria-pressed',String(mode===target));}document.body.classList.toggle('say-page',mode==='Say it Right');document.documentElement.lang=lang;$('vi').classList.toggle('active',lang==='vi');$('en').classList.toggle('active',lang==='en');$('headline').innerHTML=lang==='vi'?'Nói tự nhiên hơn,<br>tự tin hơn mỗi ngày.':'Speak naturally.<br>Sound like yourself.';$('lead').textContent=lang==='vi'?'Học tiếng Anh từ những cuộc hội thoại thực tế. Khám phá cách người bản xứ diễn đạt, từ vựng và sắc thái giao tiếp.':'Learn English from real conversations. Discover natural expressions, vocabulary and tone.';$('explore').textContent=lang==='vi'?'Khám phá tiếng Anh hằng ngày':'Explore everyday English';if(!$('modes').children.length){for(const m of modes){const b=document.createElement('button');b.type='button';b.textContent=m;b.dataset.mode=m.split(' ').slice(1).join(' ');b.onclick=()=>{if(!busy&&mode!==b.dataset.mode&&(['Home','Chat Room'].includes(b.dataset.mode)||window.SpeakyAuth.require())){mode=b.dataset.mode;render();window.scrollTo(0,0)}};$('modes').append(b)}}for(const b of $('modes').children){const selected=b.dataset.mode===mode;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));}if(mode==='Home'){window.SpeakyCommunityHome.mount($('workspace'),lang)}else if(mode==='Chat Room'){$('workspace').replaceChildren();}else if(mode==='Audio'){$('workspace').innerHTML=original;$('uploadTitle').textContent=lang==='vi'?'Tải lên audio của bạn':'Upload your audio';$('choose').textContent=lang==='vi'?'Chọn file audio':'Choose audio';$('analyse').textContent=lang==='vi'?'Phân tích audio':'Analyse audio';$('status').textContent=lang==='vi'?'Audio sẽ được gửi tới OpenAI khi bạn nhấn phân tích.':'Audio is sent to OpenAI when you start analysis.';function show(f){if(!f||busy)return;if(f.size>100000000){$('filename').textContent='File exceeds 100 MB local limit';return}if(chosen!==f||historyAudio){historyAudio=null;last=null;$('results')?.remove()}chosen=f;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('filename').textContent=f.name;$('player').src=url;$('player').hidden=false;$('analyse').disabled=busy||f.size>25000000;trimOriginal=f;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));window.mountAudioTrim(f,$('player'),selected=>{if(!document.getElementById('audioTrim')||busy)return;if(chosen!==selected){last=null;$('results')?.remove();chosen=selected;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(selected);$('player').src=url;$('filename').textContent=selected.name}$('analyse').disabled=selected.size>25000000;$('status').textContent=selected.size>25000000?'Select and apply a shorter clip (25 MB max)':''},lang)} $('file').onchange=e=>show(e.target.files[0]);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();show(e.dataTransfer.files[0])};if(historyAudio){const player=$('player');$('filename').textContent=historyAudio.title;player.hidden=false;player.src=historyAudio.src;$('analyse').disabled=true;$('status').textContent=lang==='vi'?'Bài học đã lưu':'Saved lesson'}else if(chosen)show(chosen);$('player').onerror=()=>{$('status').textContent=lang==='vi'?'Không phát được audio. Hãy kiểm tra định dạng hoặc mở lại bài học.':'Audio playback failed. Check the format or reopen the lesson.'};if(last)showResults(last);$('analyse').onclick=async()=>{if(!chosen||busy||chosen.size>25000000)return;document.getElementById('audioTrim')?.dispatchEvent(new Event('trimdispose'));busy=true;const btn=$('analyse'), status=$('status'), workspace=$('workspace');btn.disabled=true;const controls=[...document.querySelectorAll('#modes button,#vi,#en,#book,#topHistory,#topDashboard,#file,#accent,#audioMode,#audioTrim button,#audioTrim input,#audioTrim select')];controls.forEach(x=>x.disabled=true);status.textContent=lang==='vi'?'Đang chuyển audio và phân tích…':'Transcribing and analysing…';$('results')?.remove();try{const form=new FormData();form.append('file',chosen);form.append('lang',lang);form.append('accent',$('accent').value);form.append('audio_mode',$('audioMode').value);const r=await speakyFetch('/api/analyse',{method:'POST',body:form});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');last=d;const out=showResults(d);status.textContent=lang==='vi'?'Hoàn tất':'Complete';out.scrollIntoView({behavior:'smooth'});}catch(e){status.textContent=e.message;}finally{busy=false;btn.disabled=false;controls.forEach(x=>x.disabled=false)}}}else if(mode==='Current Affairs'){showNews()}else if(mode==='YouTube'){showYouTube()}else if(mode==='Conversation'){showConversation()}else if(mode==='Grammar Practice'){showGrammar()}else if(mode==='History'){showHistory()}else if(mode==='Flashcards'||mode==='Dashboard'){showReview()}else if(mode==='Vocabulary'){showBook()}else if(mode==='Say it Right'||mode==='Reaction'||mode==='Mind Map'){showEveryday()}else{$('workspace').innerHTML='<div class="everyday-panel placeholder-panel"><h2></h2><p></p></div>';$('workspace').querySelector('h2').textContent=mode;$('workspace').querySelector('p').textContent=lang==='vi'?'Chức năng sẽ được phát triển trong giai đoạn tiếp theo.':'Coming in a later development stage.'} $('topics').replaceChildren();for(const [a,b,c] of [['💼 Workplace','Giao tiếp công sở','English at work'],['☕ Casual talk','Trò chuyện với bạn bè','Chat with friends'],['🌏 Current affairs','Tin tức và xã hội','News and society'],['💡 Express yourself','Phát triển ý tưởng','Develop your ideas']]){const d=document.createElement('div');d.className='topic';const s=document.createElement('strong');s.textContent=a;const t=document.createElement('span');t.textContent=lang==='vi'?b:c;d.append(s,t);if(a.includes('Current affairs')){d.tabIndex=0;d.setAttribute('role','button');d.onclick=()=>{if(!busy&&window.SpeakyAuth.require()){mode='Current Affairs';render();$('workspace').scrollIntoView({behavior:'smooth'})}};d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();d.click()}}}$('topics').append(d)}}$('vi').onclick=()=>{if(!busy){lang='vi';render()}};$('en').onclick=()=>{if(!busy){lang='en';render()}};$('book').onclick=()=>{if(!busy&&mode!=='Vocabulary'&&window.SpeakyAuth.require()){mode='Vocabulary';render();window.scrollTo(0,0)}};$('topHistory').onclick=()=>{if(!busy&&mode!=='History'&&window.SpeakyAuth.require()){mode='History';render();window.scrollTo(0,0)}};$('topDashboard').onclick=()=>{if(!busy&&mode!=='Dashboard'&&window.SpeakyAuth.require()){mode='Dashboard';render();window.scrollTo(0,0)}};window.SpeakyAuth.ready.then(()=>{window.SpeakyCommunityHome.setup({navigate(target){if(busy)return false;if(!['Home','Chat Room'].includes(target)&&!window.SpeakyAuth.require())return false;if(mode!==target){mode=target;render();window.scrollTo(0,0)}return true},open:openStoredLesson,openDiscovery(selection){if(busy||window.SpeakyAuth.role()!=='admin')return;mode='YouTube';render();showYouTube(null,selection);window.scrollTo(0,0);}});window.SpeakyDedicatedChat?.bind(()=>{if(busy)return false;if(mode!=='Chat Room'){mode='Chat Room';render();window.scrollTo(0,0)}return true});window.SpeakyNavigation.listen(target=>{if(busy){window.SpeakyNavigation.sync(mode);return}if(!['Home','Chat Room'].includes(target)&&!window.SpeakyAuth.require()){mode='Home';render({fromHistory:true});return}if(mode!==target){mode=target;render({fromHistory:true});window.scrollTo(0,0)}});if(!['Home','Chat Room'].includes(mode)&&window.SpeakyAuth.role()==='guest')mode='Home';render();window.SpeakyCommunityHome.openLinkedLesson();if(window.SpeakyAuth.role()!=='guest')refreshBook()});
+~
+ function el(tag,text,cls){const x=document.createElement(tag);if(text!=null)x.textContent=text;if(cls)x.className=cls;return x}
+ async function refreshBook(){try{const r=await speakyFetch('/api/vocabulary');if(!r.ok)throw Error();saved=await r.json();$('book').textContent='📚 Vocab · '+saved.length;if(mode==='Vocabulary')showBook()}catch(e){$('book').textContent='📚 Vocab · !'}}
+@@ -922,18 +922,12 @@ function youtubeVocabularyActions(word, cue, playback, fullLabel = false) {
+ const youtubeVocabularyViewState=new WeakMap();
+ function youtubeVocabulary(host, data, words) {
+  const vi = lang === 'vi';
+- const search = el('input');
+- search.type = 'search';
+- search.placeholder = vi ? 'Tìm cụm từ hoặc nghĩa…' : 'Search chunks or meanings…';
+- search.setAttribute('aria-label', search.placeholder);
+- search.className = 'youtube-vocab-search';
+  const groupHost=el('div',null,'youtube-vocab-topics');
+  const topicGroups=new Map();
+  const extraSection=el('details',null,'youtube-vocab-group youtube-vocab-extra');
+  const extraSummary=el('summary',vi?'Cụm bổ sung':'Additional expressions');
+  extraSection.append(extraSummary);
+  const isExtra=word=>(word.topic_classification_version===2&&word.topic_priority==='extra')||([3,4].includes(word.visual_review?.version)&&word.visual_review?.priority==='extra');
+- let previousQuery='';
+  const viewState=youtubeVocabularyViewState.get(data)||{key:null,list:false};
+  youtubeVocabularyViewState.set(data,viewState);
+  host.classList.add('youtube-vocab-navigator');
+@@ -959,7 +953,7 @@ function youtubeVocabulary(host, data, words) {
+   section.dataset.topicRank=String(Math.min(Number(section.dataset.topicRank||100),rank));
+   return section;
+  }
+- const empty = el('p', vi ? 'Không có cụm từ phù hợp.' : 'No matching chunks.');
++ const empty = el('p', vi ? 'Chưa có từ vựng.' : 'No vocabulary yet.');
+  empty.setAttribute('role', 'status');
+  const tools=el('div',null,'youtube-vocab-tools');
+  const expand=el('button',vi?'Bổ sung từ vựng (AI)':'Expand vocabulary (AI)');
+@@ -981,9 +975,11 @@ function youtubeVocabulary(host, data, words) {
+  previous.setAttribute('aria-label',vi?'Cụm từ trước':'Previous expression');
+  next.setAttribute('aria-label',vi?'Cụm từ tiếp theo':'Next expression');
+  navigation.append(previous,counter,next,mode);
+- tools.append(search,expand,enrich,navigation,updateStatus);
+- host.append(tools,groupHost,empty);
+- const playback = lessonPlayback(host, data);
++ tools.append(expand,enrich,updateStatus);
++ const content=el('div',null,'youtube-vocab-scroll');
++ content.append(groupHost,empty);
++ host.append(tools,content,navigation);
++ const playback = lessonPlayback(content, data);
+  const cues = data.segments || [];
+  let items=[], updating=false;
+  const adminUpgrade=window.SpeakyAuth?.role?.()==='admin'&&/^[a-f0-9]{32}$/.test(data.history_id||'');
+@@ -1064,7 +1060,7 @@ function youtubeVocabulary(host, data, words) {
+    }
+    const group=isExtra(word)?extraSection:topicGroup(word);
+    group.append(card);
+-   return {card,group,key:JSON.stringify([word.phrase,word.meaning||'']),searchable:[word.phrase,word.meaning,word.study_form,word.category,word.topic_category,groupLabel(word),word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
++   return {card,group,key:JSON.stringify([word.phrase,word.meaning||''])};
+   });
+   const ordered=[...topicGroups.values()].sort((a,b)=>Number(a.dataset.topicRank)-Number(b.dataset.topicRank));
+   ordered.forEach((section,index)=>{paintTopic(section,index);groupHost.append(section);});
+@@ -1098,18 +1094,13 @@ function youtubeVocabulary(host, data, words) {
+   counter.textContent=listed?(matches.length+(vi?' cụm':' expressions')):((selected?currentIndex+1:0)+' / '+matches.length);
+   mode.textContent=listed?(vi?'Từng cụm':'One at a time'):(vi?'Danh sách':'List');
+   mode.setAttribute('aria-pressed',String(listed));
+-  if(resetScroll)host.scrollTop=0;
++  if(resetScroll)content.scrollTop=0;
+  }
+  function filter(){
+-  const query=search.value.trim().toLowerCase();
+-  matches=items.filter(item=>item.searchable.includes(query));
+-  const oldIndex=currentIndex;
++  matches=items.slice();
+   const kept=matches.findIndex(item=>item.key===viewState.key);
+-  currentIndex=query!==previousQuery?0:kept>=0?kept:Math.min(oldIndex,Math.max(0,matches.length-1));
+-  const changedQuery=query!==previousQuery;
+-  if(viewState.list&&changedQuery)extraSection.open=Boolean(query)&&matches.some(item=>item.group===extraSection);
+-  previousQuery=query;
+-  showSelection(changedQuery);
++  currentIndex=kept>=0?kept:Math.min(currentIndex,Math.max(0,matches.length-1));
++  showSelection();
+  }
+  function move(delta){
+   if(viewState.list||!matches.length)return;
+@@ -1121,7 +1112,7 @@ function youtubeVocabulary(host, data, words) {
+  next.onclick=()=>move(1);
+  mode.onclick=()=>{
+   viewState.list=!viewState.list;
+-  if(viewState.list)extraSection.open=Boolean(previousQuery)&&matches.some(item=>item.group===extraSection);
++  if(viewState.list)extraSection.open=false;
+   showSelection(true);
+  };
+  expand.onclick=async()=>{
+@@ -1206,7 +1197,6 @@ function youtubeVocabulary(host, data, words) {
+   }finally{updating=false;expand.disabled=enrich.disabled=false;}
+  }
+  enrich.onclick=()=>fillThinking(false);
+- search.oninput=filter;
+  draw();
+  // Read persisted comparisons and watch an already-running job, without AI.
+  if(adminUpgrade){enrich.disabled=true;refreshUpgrade();}
+diff --git a/static/speaky-navigation.js b/static/speaky-navigation.js
+index ca6d3a4..29063b4 100644
+--- a/static/speaky-navigation.js
++++ b/static/speaky-navigation.js
+@@ -2,7 +2,7 @@
+ (() => {
+  'use strict';
+  const routes=Object.freeze({
+-   Home:'home',YouTube:'youtube','Say it Right':'say-it-right',Reaction:'reaction',
++   Home:'home',YouTube:'youtube','Say it Right':'say-it-right',Reaction:'reaction','Chat Room':'chat-room',
+    History:'history',Vocabulary:'vocab',Dashboard:'dashboard',Audio:'audio',
+    'Mind Map':'mind-map','Current Affairs':'current-affairs',Conversation:'conversation',
+    'Grammar Practice':'grammar',Flashcards:'flashcards'
+diff --git a/static/visual-word-building.css b/static/visual-word-building.css
+index 5a7d7f7..76f5558 100644
+--- a/static/visual-word-building.css
++++ b/static/visual-word-building.css
+@@ -147,3 +147,28 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
+  .youtube-vocab-navigator .youtube-vocab-navigation button{padding:7px 5px;font-size:11px}
+  .youtube-vocab-navigator .youtube-vocab-counter{font-size:11px}
+ }
++
++/* V4.5: title/photos first; independent scrolling content and bottom pager.
++   Keep .youtube-vocab-tools as the existing study-layout anchor. */
++.youtube-vocab-navigator{
++ display:flex;flex-direction:column;min-height:0;overflow:hidden!important;
++}
++.youtube-vocab-navigator>.youtube-vocab-tools{
++ position:static!important;flex:0 0 auto;padding:0!important;margin:0!important;border:0!important;gap:5px;
++}
++.youtube-vocab-navigator>.youtube-vocab-tools:not(:has(button:not([hidden]),.youtube-vocab-update-status:not(:empty))){
++ display:none!important;
++}
++.youtube-vocab-navigator>.youtube-vocab-scroll{
++ flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-gutter:stable;
++}
++.youtube-vocab-navigator>.youtube-vocab-navigation{
++ flex:0 0 auto;position:relative;z-index:2;margin:0;box-sizing:border-box;padding:9px 0 2px;background:#fff;border-top:1px solid #dce7eb;
++}
++.youtube-vocab-navigator>.youtube-vocab-navigation button{
++ background:#eaf4fa;color:#176b9c;border:1px solid #bad7e6;font-size:13px;white-space:nowrap;
++}
++.youtube-vocab-navigator>.youtube-vocab-navigation .youtube-vocab-view-mode{background:#fff;color:#526575;border-color:#d8e1e7}
++@container(max-width:350px){
++ .youtube-vocab-navigator>.youtube-vocab-navigation button{font-size:11px}
++}
+diff --git a/tests/dedicated_chat_v1_smoke.cjs b/tests/dedicated_chat_v1_smoke.cjs
+new file mode 100644
+index 0000000..0defb40
+--- /dev/null
++++ b/tests/dedicated_chat_v1_smoke.cjs
+@@ -0,0 +1,29 @@
++const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
++const element=()=>({hidden:false,attrs:{},classes:new Set(),setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},querySelector(){return this.status},prepend(n){this.status=n},classList:{toggle(k,on){if(on)this[k]=true;else delete this[k]},remove(k){delete this[k]}}});
++const sidebar=element(),host=element(),shell=element(),nav=element(),calls=[],listeners={};
++const document={getElementById:id=>({communitySidebar:sidebar,communityChatHost:host,speakyShell:shell}[id]),querySelectorAll:()=>[nav],addEventListener:(k,cb,capture)=>listeners[k]={cb,capture},createElement:element};
++let route='Home',opened=0;
++const window={SpeakyChatRoom:{setVisible:v=>calls.push(v)}};
++const location={hash:'#chat-room',pathname:'/',search:''},history={replaceState(){},pushState(){}};
++vm.runInNewContext(fs.readFileSync('static/dedicated-chat-v1.js','utf8'),{window,document});
++const api=window.SpeakyDedicatedChat;
++api.bind(()=>{opened++;route='Chat Room';api.sync(true);return true});
++api.sync(false);assert.equal(sidebar.hidden,true);assert.equal(calls.at(-1),false);
++let prevented=0;
++listeners.click.cb({target:{closest:()=>null},preventDefault:()=>prevented++,stopImmediatePropagation:()=>prevented++});assert.equal(opened,0);
++listeners.click.cb({target:{closest:()=>nav},preventDefault:()=>prevented++,stopImmediatePropagation:()=>prevented++});
++assert.equal(route,'Chat Room');assert.equal(sidebar.hidden,false);assert.equal(host.hidden,false);assert.equal(calls.at(-1),true);assert.equal(prevented,2);assert.equal(nav.attrs['aria-current'],'page');
++api.notice('Lesson link copied.');assert.equal(host.status.textContent,'Lesson link copied.');
++api.sync(false);assert.equal(sidebar.hidden,true);assert.equal(nav.attrs['aria-current'],undefined);
++api.sync(true);assert.equal(host.status.textContent,'Lesson link copied.');
++vm.runInNewContext(fs.readFileSync('static/speaky-navigation.js','utf8'),{window,location,history,URLSearchParams});
++assert.equal(window.SpeakyNavigation.initialMode(),'Chat Room');
++const source=fs.readFileSync('static/script.js','utf8');
++assert.ok(source.includes("if(!['Home','Chat Room'].includes(mode)&&window.SpeakyAuth.role()==='guest')"));
++assert.ok(source.includes("else if(mode==='Chat Room'){$('workspace').replaceChildren();}"));
++assert.ok(source.includes('window.SpeakyDedicatedChat?.sync(mode==='));
++const home=fs.readFileSync('static/community-home.js','utf8');
++assert.ok(home.includes("bridge.navigate('Chat Room')&&window.SpeakyChatRoom?.prepareShare?.(message)"));
++assert.ok(home.includes("if(!bridge.navigate('Chat Room'))return"));
++assert.equal((home.match(/SpeakyChatRoom.mount\(/g)||[]).length,1);
++console.log('Dedicated chat route, guest navigation, single existing host, visibility, share/login integration: PASS');
+diff --git a/tests/vocabulary_navigation_v44_smoke.cjs b/tests/vocabulary_navigation_v44_smoke.cjs
+index aeabcae..c267219 100644
+--- a/tests/vocabulary_navigation_v44_smoke.cjs
++++ b/tests/vocabulary_navigation_v44_smoke.cjs
+@@ -23,19 +23,19 @@ const before=JSON.stringify(words),data={segments:[]},host=new Node('div');
+ const redraw=sandbox.youtubeVocabulary(host,data,words);
+ const cards=()=>walk(host,'youtube-vocab-card').filter(c=>!c.hidden);
+ const phrase=()=>cards()[0]?.children[0].children.find(c=>c.tag==='h4')?.textContent;
+-const next=get(host,'youtube-vocab-next'),prev=get(host,'youtube-vocab-previous'),search=get(host,'youtube-vocab-search'),mode=get(host,'youtube-vocab-view-mode'),counter=get(host,'youtube-vocab-counter');
++const next=get(host,'youtube-vocab-next'),prev=get(host,'youtube-vocab-previous'),mode=get(host,'youtube-vocab-view-mode'),counter=get(host,'youtube-vocab-counter');
+ assert.equal(phrase(),'pile of rubbish');assert.equal(cards().length,1);assert.equal(counter.textContent,'1 / 5');assert.equal(prev.disabled,true);
+ const group=cards()[0].parent;const color=group.props['--vocab-topic-ink'];
+-host.scrollTop=145;next.onclick();assert.equal(phrase(),'looks stunning');assert.equal(host.scrollTop,0);assert.equal(cards()[0].parent.props['--vocab-topic-ink'],color);
++const content=get(host,'youtube-vocab-scroll');content.scrollTop=145;next.onclick();assert.equal(phrase(),'looks stunning');assert.equal(content.scrollTop,0);assert.equal(cards()[0].parent.props['--vocab-topic-ink'],color);
+ next.onclick();assert.equal(phrase(),'flustered');assert.notEqual(cards()[0].parent.props['--vocab-topic-ink'],color);
+ redraw();assert.equal(phrase(),'flustered');assert.equal(counter.textContent,'3 / 5');
+ next.onclick();next.onclick();assert.equal(phrase(),'supplementary');assert.equal(next.disabled,true);assert.equal(cards()[0].parent.open,true);
+ next.onclick();assert.equal(phrase(),'supplementary');
+ prev.onclick();assert.equal(phrase(),'not a soggy patch');
+-search.value='đánh giá';search.oninput();assert.equal(phrase(),'pile of rubbish');assert.equal(counter.textContent,'1 / 2');
+-next.onclick();assert.equal(phrase(),'looks stunning');assert.equal(next.disabled,true);
+-search.value='not found';search.oninput();assert.equal(cards().length,0);assert.equal(counter.textContent,'0 / 0');assert.equal(next.disabled,true);
+-search.value='';search.oninput();assert.equal(phrase(),'pile of rubbish');
++assert.equal(get(host,'youtube-vocab-search'),undefined);
++assert.equal(host.children[host.children.length-1],get(host,'youtube-vocab-navigation'));
++assert.equal(content.children[0],get(host,'youtube-vocab-topics'));
++prev.onclick();prev.onclick();prev.onclick();assert.equal(phrase(),'pile of rubbish');
+ mode.onclick();assert.equal(cards().length,5);assert.equal(next.hidden,true);assert.equal(get(host,'youtube-vocab-extra').open,false);
+ mode.onclick();assert.equal(phrase(),'pile of rubbish');assert.equal(cards().length,1);
+ next.onclick();get(cards()[0],'actions').onclick();assert.equal(actions,1);
+@@ -43,4 +43,4 @@ const laterHost=new Node('div');sandbox.youtubeVocabulary(laterHost,data,words);
+ assert.equal(get(laterHost,'youtube-vocab-counter').textContent,'2 / 5');
+ assert.equal(JSON.stringify(words),before);
+ assert.ok(stopped>0);
+-console.log('Vocabulary navigation, group colors, search, list mode, selection retention and original data: PASS');
++console.log('Vocabulary navigation, group colors, bottom controls, list mode, selection retention and original data: PASS');

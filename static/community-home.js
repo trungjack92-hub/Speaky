@@ -79,9 +79,9 @@
      const share=btn('↗','home-icon-btn',async()=>{
        if(!allowed())return;
        const message=item.title+'\n'+link(item.id);
-       if(chatHidden)toggleChat();
-       if(window.SpeakyChatRoom?.prepareShare?.(message)){v.status.textContent='Lesson added to chat draft. Press Send to share.';return}
-       try{await navigator.clipboard.writeText(link(item.id));v.status.textContent='Lesson link copied.'}catch{v.status.textContent=link(item.id)}
+       // Keep the existing chat draft/session, but bring it into view first.
+       if(bridge.navigate('Chat Room')&&window.SpeakyChatRoom?.prepareShare?.(message))return;
+       try{await navigator.clipboard.writeText(link(item.id));const info=t('Lesson link copied.','Đã sao chép liên kết bài học.');if(live(v))v.status.textContent=info;else window.SpeakyDedicatedChat?.notice(info)}catch{if(live(v))v.status.textContent=link(item.id);else window.SpeakyDedicatedChat?.notice(link(item.id))}
      });share.setAttribute('aria-label','Share lesson');share.title='Share lesson';
      const unpublish=btn('⋯','home-icon-btn',async()=>{
        if(!confirm('Remove this lesson from Community Feed? It will remain in History.'))return;
@@ -247,8 +247,8 @@
    if(!panel?.isConnected||!lesson||lesson.kind!=='YouTube'||panel.querySelector('dialog[open]'))return;
    return publishDialog({root:panel},lesson);
  },focusChatLogin(){
-   if(chatHidden)toggleChat();
-   const host=$('communityChatHost');host?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+   if(!bridge.navigate('Chat Room'))return;
+   const host=$('communityChatHost');
    window.SpeakyChatRoom?.requestLogin?.();
    host?.querySelector('input')?.focus();
  },openPublished(id){if(!idPattern.test(id))return;if(!current&&!bridge.navigate('Home'))return;if(current)open(current,id)},openLinkedLesson(){const id=new URLSearchParams(location.search).get('lesson');if(id&&idPattern.test(id)&&current)open(current,id)}};

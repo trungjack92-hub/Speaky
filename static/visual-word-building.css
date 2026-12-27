@@ -147,3 +147,28 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
  .youtube-vocab-navigator .youtube-vocab-navigation button{padding:7px 5px;font-size:11px}
  .youtube-vocab-navigator .youtube-vocab-counter{font-size:11px}
 }
+
+/* V4.5: title/photos first; independent scrolling content and bottom pager.
+   Keep .youtube-vocab-tools as the existing study-layout anchor. */
+.youtube-vocab-navigator{
+ display:flex;flex-direction:column;min-height:0;overflow:hidden!important;
+}
+.youtube-vocab-navigator>.youtube-vocab-tools{
+ position:static!important;flex:0 0 auto;padding:0!important;margin:0!important;border:0!important;gap:5px;
+}
+.youtube-vocab-navigator>.youtube-vocab-tools:not(:has(button:not([hidden]),.youtube-vocab-update-status:not(:empty))){
+ display:none!important;
+}
+.youtube-vocab-navigator>.youtube-vocab-scroll{
+ flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-gutter:stable;
+}
+.youtube-vocab-navigator>.youtube-vocab-navigation{
+ flex:0 0 auto;position:relative;z-index:2;margin:0;box-sizing:border-box;padding:9px 0 2px;background:#fff;border-top:1px solid #dce7eb;
+}
+.youtube-vocab-navigator>.youtube-vocab-navigation button{
+ background:#eaf4fa;color:#176b9c;border:1px solid #bad7e6;font-size:13px;white-space:nowrap;
+}
+.youtube-vocab-navigator>.youtube-vocab-navigation .youtube-vocab-view-mode{background:#fff;color:#526575;border-color:#d8e1e7}
+@container(max-width:350px){
+ .youtube-vocab-navigator>.youtube-vocab-navigation button{font-size:11px}
+}

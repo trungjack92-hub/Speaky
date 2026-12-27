@@ -2,7 +2,7 @@
 (() => {
  'use strict';
  const routes=Object.freeze({
-   Home:'home',YouTube:'youtube','Say it Right':'say-it-right',Reaction:'reaction',
+   Home:'home',YouTube:'youtube','Say it Right':'say-it-right',Reaction:'reaction','Chat Room':'chat-room',
    History:'history',Vocabulary:'vocab',Dashboard:'dashboard',Audio:'audio',
    'Mind Map':'mind-map','Current Affairs':'current-affairs',Conversation:'conversation',
    'Grammar Practice':'grammar',Flashcards:'flashcards'
