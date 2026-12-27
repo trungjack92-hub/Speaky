@@ -843,6 +843,9 @@ function lessonPlayback(host, data) {
  host.append(controls, status);
  return {
   run,
+  stopCardRepeat(card) {
+   if(active&&card?.contains(active)){clear();controller?.stopRepeat();}
+  },
   repeat(cue, button) {
    if ((data.native_cue_timing || data.transcript_source==='gemini_audio' || data.media_source==='omny') && cue.end - cue.start <= 20) run(cue.start, cue.end, true, button);
    else {
@@ -915,6 +918,8 @@ function youtubeVocabularyActions(word, cue, playback, fullLabel = false) {
  return actions;
 }
 
+// Remember the active expression and reading mode while changing lesson tabs.
+const youtubeVocabularyViewState=new WeakMap();
 function youtubeVocabulary(host, data, words) {
  const vi = lang === 'vi';
  const search = el('input');
@@ -929,6 +934,19 @@ function youtubeVocabulary(host, data, words) {
  extraSection.append(extraSummary);
  const isExtra=word=>(word.topic_classification_version===2&&word.topic_priority==='extra')||([3,4].includes(word.visual_review?.version)&&word.visual_review?.priority==='extra');
  let previousQuery='';
+ const viewState=youtubeVocabularyViewState.get(data)||{key:null,list:false};
+ youtubeVocabularyViewState.set(data,viewState);
+ host.classList.add('youtube-vocab-navigator');
+ let activeItem=null, matches=[], currentIndex=0;
+ // A palette indexed by semantic group, independent of search and card type.
+ // Colors are unique within a lesson; an extended palette handles more groups.
+ const hues=[190,33,264,143,335,216,52,174,7,290,100,237];
+ function paintTopic(section,index){
+  const hue=index<hues.length?hues[index]:(index*137.508)%360;
+  section.style.setProperty('--vocab-topic-ink','hsl('+hue+' 58% 29%)');
+  section.style.setProperty('--vocab-topic-bg','hsl('+hue+' 62% 94%)');
+  section.style.setProperty('--vocab-topic-border','hsl('+hue+' 52% 76%)');
+ }
  const groupLabel=word=>typeof word.topic_group==='string'&&word.topic_group.trim()?word.topic_group.trim():(vi?'Chưa phân nhóm':'Not grouped yet');
  function topicGroup(word){
   const label=groupLabel(word),key=label.toLocaleLowerCase();
@@ -952,7 +970,18 @@ function youtubeVocabulary(host, data, words) {
  enrich.title=vi?'Dùng một lượt AI để bổ sung so sánh cách diễn đạt từ phụ đề đã lưu.':'Use one AI request to explain missing chunks from saved captions.';
  const updateStatus=el('small',null,'youtube-vocab-update-status');
  updateStatus.setAttribute('role','status');
- tools.append(search,expand,enrich,updateStatus);
+ const navigation=el('nav',null,'youtube-vocab-navigation');
+ navigation.setAttribute('aria-label',vi?'Điều hướng từ vựng':'Vocabulary navigation');
+ const previous=el('button',vi?'‹ Trước':'‹ Previous','youtube-vocab-previous');
+ const next=el('button',vi?'Tiếp theo ›':'Next ›','youtube-vocab-next');
+ const counter=el('span',null,'youtube-vocab-counter');
+ counter.setAttribute('role','status');counter.setAttribute('aria-live','polite');
+ const mode=el('button',null,'youtube-vocab-view-mode');
+ for(const button of [previous,next,mode])button.type='button';
+ previous.setAttribute('aria-label',vi?'Cụm từ trước':'Previous expression');
+ next.setAttribute('aria-label',vi?'Cụm từ tiếp theo':'Next expression');
+ navigation.append(previous,counter,next,mode);
+ tools.append(search,expand,enrich,navigation,updateStatus);
  host.append(tools,groupHost,empty);
  const playback = lessonPlayback(host, data);
  const cues = data.segments || [];
@@ -997,6 +1026,8 @@ function youtubeVocabulary(host, data, words) {
   right.append(compare);return right;
  }
  function draw(){
+  if(activeItem)playback.stopCardRepeat(activeItem.card);
+  activeItem=null;
   groupHost.replaceChildren();topicGroups.clear();extraSection.replaceChildren(extraSummary);
   const seen=new Set();
   const availablePhrases=new Set(words.map(w=>w.phrase));
@@ -1033,26 +1064,66 @@ function youtubeVocabulary(host, data, words) {
    }
    const group=isExtra(word)?extraSection:topicGroup(word);
    group.append(card);
-   return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,word.topic_category,groupLabel(word),word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
+   return {card,group,key:JSON.stringify([word.phrase,word.meaning||'']),searchable:[word.phrase,word.meaning,word.study_form,word.category,word.topic_category,groupLabel(word),word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
   });
-  for(const section of [...topicGroups.values()].sort((a,b)=>Number(a.dataset.topicRank)-Number(b.dataset.topicRank)))groupHost.append(section);
+  const ordered=[...topicGroups.values()].sort((a,b)=>Number(a.dataset.topicRank)-Number(b.dataset.topicRank));
+  ordered.forEach((section,index)=>{paintTopic(section,index);groupHost.append(section);});
+  paintTopic(extraSection,ordered.length);
   groupHost.append(extraSection);
+  // Navigate in the same category order used for the visible list.
+  const ranks=new Map([...ordered,extraSection].map((group,index)=>[group,index]));
+  items.sort((a,b)=>ranks.get(a.group)-ranks.get(b.group));
   expand.hidden=adminUpgrade||!data.history_id||data.vocabulary_expanded||words.length>=8;
   enrich.hidden=adminUpgrade||!data.history_id||!words.some(w=>!validThinking(w.thinking,w.phrase)&&youtubeVocabularyCue(w,cues));
   filter();
  }
+ function showSelection(resetScroll=false){
+  const selected=matches[currentIndex]||null;
+  if(activeItem&&activeItem!==selected)playback.stopCardRepeat(activeItem.card);
+  activeItem=selected;
+  if(selected)viewState.key=selected.key;
+  const listed=viewState.list;
+  host.classList.toggle('youtube-vocab-list-mode',listed);
+  const matching=new Set(matches);
+  for(const item of items)item.card.hidden=listed?!matching.has(item):item!==selected;
+  for(const group of topicGroups.values())group.hidden=!items.some(item=>item.group===group&&!item.card.hidden);
+  const extraCount=matches.filter(item=>item.group===extraSection).length;
+  extraSection.hidden=listed?!extraCount:selected?.group!==extraSection;
+  extraSummary.textContent=(vi?'Cụm bổ sung':'Additional expressions')+' ('+extraCount+')';
+  if(!listed)extraSection.open=selected?.group===extraSection;
+  empty.hidden=matches.length>0;
+  previous.hidden=next.hidden=listed;
+  previous.disabled=!selected||currentIndex===0;
+  next.disabled=!selected||currentIndex===matches.length-1;
+  counter.textContent=listed?(matches.length+(vi?' cụm':' expressions')):((selected?currentIndex+1:0)+' / '+matches.length);
+  mode.textContent=listed?(vi?'Từng cụm':'One at a time'):(vi?'Danh sách':'List');
+  mode.setAttribute('aria-pressed',String(listed));
+  if(resetScroll)host.scrollTop=0;
+ }
  function filter(){
   const query=search.value.trim().toLowerCase();
-  for(const {card,searchable} of items)card.hidden=!searchable.includes(query);
-  for(const group of topicGroups.values())group.hidden=!items.some(item=>item.group===group&&!item.card.hidden);
-  const extraCount=items.filter(item=>item.group===extraSection&&!item.card.hidden).length;
-  extraSection.hidden=!extraCount;
-  extraSummary.textContent=(vi?'Cụm bổ sung':'Additional expressions')+' ('+extraCount+')';
-  if(query)extraSection.open=extraCount>0;
-  else if(previousQuery)extraSection.open=false;
+  matches=items.filter(item=>item.searchable.includes(query));
+  const oldIndex=currentIndex;
+  const kept=matches.findIndex(item=>item.key===viewState.key);
+  currentIndex=query!==previousQuery?0:kept>=0?kept:Math.min(oldIndex,Math.max(0,matches.length-1));
+  const changedQuery=query!==previousQuery;
+  if(viewState.list&&changedQuery)extraSection.open=Boolean(query)&&matches.some(item=>item.group===extraSection);
   previousQuery=query;
-  empty.hidden=items.some(item=>!item.card.hidden);
+  showSelection(changedQuery);
  }
+ function move(delta){
+  if(viewState.list||!matches.length)return;
+  const index=currentIndex+delta;
+  if(index<0||index>=matches.length)return;
+  currentIndex=index;showSelection(true);
+ }
+ previous.onclick=()=>move(-1);
+ next.onclick=()=>move(1);
+ mode.onclick=()=>{
+  viewState.list=!viewState.list;
+  if(viewState.list)extraSection.open=Boolean(previousQuery)&&matches.some(item=>item.group===extraSection);
+  showSelection(true);
+ };
  expand.onclick=async()=>{
   if(updating||expand.disabled||!data.history_id||data.vocabulary_expanded)return;
   updating=true;expand.disabled=enrich.disabled=true;updateStatus.textContent=vi?'Đang bổ sung từ phụ đề đã lưu…':'Analysing saved captions…';

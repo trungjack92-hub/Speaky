@@ -98,3 +98,52 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
  .visual-word-strip-v2:not(.visual-word-count-1) .visual-word-labels{gap:5px;padding:5px}
  .visual-word-strip-v2:not(.visual-word-count-1) .visual-word-image{height:clamp(60px,24cqw,110px)}
 }
+
+/* V4.4: fixed navigation within the vocabulary panel, semantic topic tint.
+   Keep native cards, grouping, search, actions and optional scrolling list. */
+.youtube-vocab-navigator>.youtube-vocab-tools{position:sticky;top:0;z-index:2;background:#fff}
+.youtube-vocab-navigator .youtube-vocab-navigation{
+ display:grid;grid-template-columns:auto minmax(48px,1fr) auto auto;align-items:center;gap:7px;width:100%;flex:1 1 100%;min-width:0;
+}
+.youtube-vocab-navigator .youtube-vocab-navigation button{
+ min-width:0;min-height:38px;padding:7px 11px;line-height:1.2;border-radius:8px;
+}
+.youtube-vocab-navigator .youtube-vocab-navigation .youtube-vocab-next:not(:disabled){
+ color:#fff;background:#176e8b;border-color:#176e8b;font-weight:650;
+}
+.youtube-vocab-navigator .youtube-vocab-navigation button:disabled{
+ opacity:.48;cursor:default;
+}
+.youtube-vocab-navigator .youtube-vocab-navigation button:focus-visible{
+ outline:2px solid #176e8b;outline-offset:2px;
+}
+.youtube-vocab-navigator .youtube-vocab-navigation .youtube-vocab-view-mode{
+ background:#fff;color:#526575;border:1px solid #d8e1e7;
+}
+.youtube-vocab-navigator .youtube-vocab-counter{
+ color:#526575;white-space:nowrap;font-size:13px;font-weight:650;text-align:center;font-variant-numeric:tabular-nums;
+}
+.youtube-vocab-navigator.youtube-vocab-list-mode .youtube-vocab-navigation{
+ grid-template-columns:minmax(0,1fr) auto;
+}
+.youtube-vocab-navigator.youtube-vocab-list-mode .youtube-vocab-counter{text-align:left}
+.youtube-vocab-navigator .youtube-vocab-group>h3,
+.youtube-vocab-navigator .youtube-vocab-group>summary{
+ color:var(--vocab-topic-ink,#126c82);background:var(--vocab-topic-bg,#edf5fa);
+ border-left:4px solid var(--vocab-topic-border,#bad7e6);
+}
+.youtube-vocab-navigator .youtube-vocab-group .youtube-vocab-card{
+ border-color:var(--vocab-topic-border,#dce7eb);
+}
+.youtube-vocab-navigator .youtube-vocab-group .youtube-vocab-main h4,
+.youtube-vocab-navigator .youtube-vocab-group .youtube-vocab-category{
+ color:var(--vocab-topic-ink,#166e8a);
+}
+.youtube-vocab-navigator .youtube-vocab-card[hidden],
+.youtube-vocab-navigator .youtube-vocab-group[hidden],
+.youtube-vocab-navigator .youtube-vocab-navigation [hidden]{display:none!important}
+@container(max-width:350px){
+ .youtube-vocab-navigator .youtube-vocab-navigation{gap:4px;grid-template-columns:auto minmax(32px,1fr) auto auto}
+ .youtube-vocab-navigator .youtube-vocab-navigation button{padding:7px 5px;font-size:11px}
+ .youtube-vocab-navigator .youtube-vocab-counter{font-size:11px}
+}
