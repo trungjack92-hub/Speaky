@@ -74,3 +74,27 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
   grid-template-columns:minmax(0,40fr) minmax(0,60fr);
  }
 }
+
+/* V4.3: center the complete visual and preserve each photo's proportions.
+   Single-photo cards have a natural ratio determined from the loaded asset;
+   no fixed 4:3 canvas, letterboxing, or stretched photo. */
+.youtube-vocab-card.has-visual-building .visual-word-strip{align-self:center}
+.youtube-vocab-card.has-visual-building .visual-word-count-1.visual-word-strip-v2{
+ max-width:min(100%,var(--visual-natural-width,360px));width:100%;
+}
+.visual-word-count-1.visual-word-strip-v2 .visual-word-labels{display:block;padding:0 0 7px}
+.visual-word-count-1.visual-word-strip-v2 .visual-word-label{padding:0 0 3px}
+.visual-word-count-1.visual-word-strip-v2 .visual-word-image{
+ display:block;width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0 auto 7px;border-radius:0;background:transparent;
+}
+.visual-word-strip-v2:not(.visual-word-count-1) .visual-word-labels{
+ align-items:start;gap:8px;padding:6px;
+}
+.visual-word-strip-v2:not(.visual-word-count-1) .visual-word-label{padding:0 0 4px}
+.visual-word-strip-v2:not(.visual-word-count-1) .visual-word-image{
+ width:100%;height:clamp(80px,22cqw,168px);object-fit:contain;object-position:center;border-radius:6px;background:transparent;
+}
+@container(max-width:350px){
+ .visual-word-strip-v2:not(.visual-word-count-1) .visual-word-labels{gap:5px;padding:5px}
+ .visual-word-strip-v2:not(.visual-word-count-1) .visual-word-image{height:clamp(60px,24cqw,110px)}
+}

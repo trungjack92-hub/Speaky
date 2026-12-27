@@ -9,8 +9,8 @@ import uuid
 from copy import deepcopy
 from fastapi import HTTPException
 
-VERSION = 9
-MIGRATION = 'visual-word-building-v42'
+VERSION = 10
+MIGRATION = 'visual-word-building-v43'
 
 
 def parts(data):

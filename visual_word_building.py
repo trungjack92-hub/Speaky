@@ -92,7 +92,14 @@ def reviewed_v4(word,entries=()):
     target=meta.get('duplicate_of')
     if target:
         return isinstance(target,str) and target!=word['phrase'] and any(eligible(w) and w['phrase']==target for w in entries)
-    return valid(word.get(FIELD))
+    art=word.get(FIELD)
+    if not valid(art):return False
+    # Keep approved artwork/duplicates intact. Revisit text-only core units
+    # once under the new meaning-first storytelling policy.
+    if art.get('mode')=='none' and not meta.get('story_revision'):
+        from visual_storytelling_v1 import should_revisit
+        if should_revisit(word,meta):return False
+    return True
 
 def review_pending_v4(entries):
     return sum(eligible(w) and not reviewed_v4(w,entries) for w in entries)

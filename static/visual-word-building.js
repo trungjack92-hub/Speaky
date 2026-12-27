@@ -80,6 +80,18 @@
    const tile=make('div','visual-word-label');
    if(v.version!==1){
     const item=imageFor(t.asset,t.label+' — '+(vi?t.vi:t.en),[t]);
+    if(v.tiles.length===1){
+     // Size the outer frame to the actual image aspect ratio; preserve the
+     // whole picture, including portrait and before/after storytelling art.
+     const fit=()=>{
+      if(item.image.naturalWidth>0&&item.image.naturalHeight>0){
+       const width=Math.min(440,240*item.image.naturalWidth/item.image.naturalHeight);
+       strip.style.setProperty('--visual-natural-width',width+'px');
+      }
+     };
+     item.image.addEventListener('load',fit,{once:true});
+     if(item.image.complete)fit();
+    }
     tile.append(item.link);images.push(item.image);
    }
    tile.append(make('strong','',t.label),make('span','',vi?t.vi:t.en));

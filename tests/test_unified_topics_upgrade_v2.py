@@ -54,7 +54,7 @@ class UpgradeTests(unittest.TestCase):
             self.assertFalse(info['ready'])
             self.assertEqual(info['topics_pending'],2)
             self.assertEqual(info['status'],'update')
-            self.assertEqual(lesson_versions.DATA_TARGET,'000000008')
+            self.assertEqual(lesson_versions.DATA_TARGET,'000000009')
             revised=lesson_versions.inspect_video('x',saved,ground,lambda t,p:True)
             self.assertFalse(revised['ready']) # Legacy grouping must be reviewed under V2.
             self.assertFalse(lesson_versions.stamp_if_ready(saved,revised))
