@@ -1520,6 +1520,9 @@ def youtube_thinking_complete(value, phrase):
     return bool(thinking and thinking['ordinary'] and thinking['ordinary_focus'] and thinking['source_focus'] and thinking['word_choices'])
 
 
+import vocabulary_topics
+YOUTUBE_VOCABULARY_GUIDE += "\n" + vocabulary_topics.GUIDE
+
 def youtube_vocabulary_chunks(entries, segments, limit=30):
     import unicodedata
 
@@ -2429,6 +2432,7 @@ def sync_imported_upgrade(key,data):
             if source:
                 public=json.loads(source[0])
                 changed+=smart_upgrade.propagate(public,latest,youtube_thinking_ready,apply_youtube_thinking)
+                changed+=int(vocabulary_topics.propagate(public,latest))
                 if lesson_versions.stored_version(public)==lesson_versions.DATA_TARGET and video_version_info(key,public)['ready'] and smart_upgrade.parts(public)[1]==smart_upgrade.parts(latest)[1]:
                     certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest)) or certified
         if changed or certified:
@@ -2444,6 +2448,14 @@ class SmartUpgradeRequest(BaseModel):
 
 def _require_upgrade_admin(request):
     if request.state.actor.role!='admin': raise HTTPException(403,'Administrator only')
+
+
+@app.post('/api/admin/lesson-upgrade/lesson/{key}/vocabulary-topics')
+def admin_vocabulary_topics(key: str, request: Request, lang: str = 'vi'):
+    _require_upgrade_admin(request)
+    return vocabulary_topics.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
+        ground=youtube_vocabulary_chunks,client=OpenAI,thinking_guide=YOUTUBE_THINKING_GUIDE,
+        thinking_shape=YOUTUBE_THINKING_SHAPE,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
 
 
 @app.get('/api/admin/lesson-upgrade')

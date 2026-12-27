@@ -1,0 +1,12 @@
+/* Hide the study rail without deleting local notes or progress records. */
+body.speaky-hub-ui #workspace.hub-study-layout > .hub-study-rail {display:none!important}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):not(:has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list, > #results > .result-panel > div > .youtube-vocab-tools)) {
+  grid-template-columns:minmax(0,1fr);
+}
+body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):not(:has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list, > #results > .result-panel > div > .youtube-vocab-tools)) > :is(.hub-study-creator,#results) {
+  grid-column:1/-1;
+}
+.youtube-vocab-topics {min-width:0}
+.youtube-vocab-topics .youtube-vocab-group {margin:0 0 18px;min-width:0}
+.youtube-vocab-topics .youtube-vocab-group > h3 {font-size:16px;color:#126c82;background:#edf5fa;border-radius:7px;padding:10px 12px;margin:0 0 8px;line-height:1.45;overflow-wrap:anywhere}
+.youtube-vocab-topics .youtube-vocab-group[hidden],.youtube-vocab-topics .youtube-vocab-card[hidden],.youtube-vocab-tools [hidden] {display:none!important}
