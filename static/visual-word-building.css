@@ -35,3 +35,12 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
 /* V4: simple separate image panels, without visual operators. */
 .visual-word-strip-v2 .visual-word-labels{gap:3px}
 .visual-word-operator{display:none!important}
+
+/* V4.1: vocabulary-only split. Keep the native iframe, sticky position and
+   mobile stack; give the vocabulary cards more space on desktop. */
+@media(min-width:1101px){
+ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > div > .youtube-vocab-tools){
+  grid-template-columns:minmax(0,44fr) minmax(0,56fr);
+ }
+}
+.visual-word-strip .visual-word-operator{display:none!important}

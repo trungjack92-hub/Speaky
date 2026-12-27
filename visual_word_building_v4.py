@@ -97,24 +97,39 @@ def plan_key(word):
     # A prior decision is only reusable for the identical old descriptor.
     return v1.visual_digest(word)
 
+# Narrow, meaning-preserving wrappers. Never use substring overlap alone.
+# Keep clauses adding negation, comparisons, conditions or lexical actions.
+_WRAPPER_PREFIXES={
+    'i think it probably looks like','i think it looks like',
+    'i think it is','i think it s',"i think it's",
+    'it probably looks like','it looks like','it was','it is',
+}
+_SUBJECT_WRAPPER=re.compile(r"(?:(?:visually|honestly|personally|actually|apparently|to me) )?(?:it|this|that|he|she|they|you|we|i)(?: (?:probably|certainly|really|actually|definitely))?")
+_VERBAL_UNIT=re.compile(r"^(?:look(?:s|ed)?|sound(?:s|ed)?|feel(?:s|t)?|seem(?:s|ed)?|appear(?:s|ed)?|taste(?:s|d)?|smell(?:s|ed)?) ")
+
 def duplicate_target(word,entries):
-    """Conservative deterministic removal of routine wrappers; exact tokens only."""
+    """Identify a redundant wrapper even when its old AI review is complete."""
+    if not v1.eligible(word):return None
     p=v2.canonical(word['phrase'])
+    matches=[]
     for target in entries:
         if not v1.eligible(target):continue
         q=v2.canonical(target['phrase'])
-        if q==p or len(q.split())<2:continue
-        if any(p==prefix+' '+q for prefix in (
-            'i think it probably looks like','i think it looks like',
-            'i think it is','i think it s',"i think it's",
-            'it probably looks like','it looks like','it was','it is')):
-            return target['phrase']
-    return None
+        if p==q or len(q.split())<2:continue
+        # The natural article-bearing collocation is the canonical one.
+        if p=='pile of rubbish' and q=='a pile of rubbish':
+            matches.append((0,target['phrase']));continue
+        if p=='a pile of rubbish' and q=='pile of rubbish':continue
+        if not p.endswith(' '+q):continue
+        prefix=p[:-(len(q)+1)]
+        if prefix in _WRAPPER_PREFIXES or (_VERBAL_UNIT.match(q) and _SUBJECT_WRAPPER.fullmatch(prefix)):
+            matches.append((len(q.split()),target['phrase']))
+    return min(matches,key=lambda t:(t[0],t[1].casefold()))[1] if matches else None
 
 def allowed_duplicate(word,target,entries):
     if not isinstance(target,str):return False
     p=v2.canonical(word['phrase']);q=v2.canonical(target)
-    return (len(q.split())>=2 and len(q.split())<len(p.split())
+    return duplicate_target(word,entries)==target or (len(q.split())>=2 and len(q.split())<len(p.split())
         and (' '+q+' ') in (' '+p+' ')
         and any(v1.eligible(w) and w['phrase']==target for w in entries))
 
@@ -293,7 +308,8 @@ def _attach(conn,key,cues,entries,backup,public_access):
     if latest.get('segments')!=cues:raise HTTPException(409,'Lesson captions changed; retry.')
     changed=0
     for w in v1.words(latest):
-        if not v1.eligible(w) or v1.reviewed_v4(w,v1.words(latest)):continue
+        if not v1.eligible(w):continue
+        if v1.reviewed_v4(w,v1.words(latest)) and not (entries.get(v1.signature(w),({},{}))[1].get('decision')=='duplicate' and not v1.hidden_duplicate(w,v1.words(latest))):continue
         item=entries.get(v1.signature(w))
         if not item:continue
         original,plan=item
@@ -339,11 +355,11 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access):
             with closing(db_for('admin')) as conn,conn:
                 _,data=v1._lesson(conn,key);cues=data.get('segments');init(conn)
                 all_words=[w for w in v1.words(data) if v1.eligible(w)]
-                missing={v1.signature(w):w for w in all_words if not v1.reviewed_v4(w,all_words)}
+                missing={v1.signature(w):w for w in all_words if not v1.reviewed_v4(w,all_words) or (duplicate_target(w,all_words) and not v1.hidden_duplicate(w,all_words))}
                 entries={sig:(w,p) for sig,w in missing.items() if (p:=_load_plan(conn,key,w)) and (p.get('decision')!='duplicate' or allowed_duplicate(w,p.get('duplicate_of'),all_words))}
                 for sig,w in missing.items():
-                    if sig in entries:continue
                     plan=fixed_decision(w,all_words)
+                    if sig in entries and not (plan and plan['decision']=='duplicate'):continue
                     if plan:
                         _save_plan(conn,key,w,plan);entries[sig]=(w,plan)
                 changed+=_attach(conn,key,cues,entries,backup,public_access)

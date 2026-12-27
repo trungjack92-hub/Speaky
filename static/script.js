@@ -1000,7 +1000,7 @@ function youtubeVocabulary(host, data, words) {
   groupHost.replaceChildren();topicGroups.clear();extraSection.replaceChildren(extraSummary);
   const seen=new Set();
   const availablePhrases=new Set(words.map(w=>w.phrase));
-  const visible=words.filter(word=>{
+  const visible=window.SpeakyVisualWordBuilding?.visibleWords?.(words)??words.filter(word=>{
    const review=word.visual_review;
    if(review?.version===4&&review.duplicate_of&&review.duplicate_of!==word.phrase&&availablePhrases.has(review.duplicate_of))return false;
    const key=JSON.stringify([String(word.phrase||'').trim().toLowerCase(),String(word.meaning||'').trim().toLowerCase()]);

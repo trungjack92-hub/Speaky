@@ -1,0 +1,229 @@
+diff --git a/lesson_versions.py b/lesson_versions.py
+index 2564f25..e52b302 100644
+--- a/lesson_versions.py
++++ b/lesson_versions.py
+@@ -11,7 +11,7 @@ from semantic_vocabulary_v2 import missing as missing_topics, is_extra
+ from visual_word_building import review_pending_v4 as missing_visuals, hidden_duplicate
+ from visual_word_building_v4 import duplicate_target
+~
+-RELEASE = '000000015'
++RELEASE = '000000016'
+ DATA_TARGET = '000000007'
+ TOPICS_TARGET = '000000004'
+ COMPARISON_TARGET = '000000002'
+diff --git a/static/script.js b/static/script.js
+index 781144b..0b6534c 100644
+--- a/static/script.js
++++ b/static/script.js
+@@ -1000,7 +1000,7 @@ function youtubeVocabulary(host, data, words) {
+   groupHost.replaceChildren();topicGroups.clear();extraSection.replaceChildren(extraSummary);
+   const seen=new Set();
+   const availablePhrases=new Set(words.map(w=>w.phrase));
+-  const visible=words.filter(word=>{
++  const visible=window.SpeakyVisualWordBuilding?.visibleWords?.(words)??words.filter(word=>{
+    const review=word.visual_review;
+    if(review?.version===4&&review.duplicate_of&&review.duplicate_of!==word.phrase&&availablePhrases.has(review.duplicate_of))return false;
+    const key=JSON.stringify([String(word.phrase||'').trim().toLowerCase(),String(word.meaning||'').trim().toLowerCase()]);
+diff --git a/static/visual-word-building.css b/static/visual-word-building.css
+index 2aa2c47..a3a93f8 100644
+--- a/static/visual-word-building.css
++++ b/static/visual-word-building.css
+@@ -35,3 +35,12 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
+ /* V4: simple separate image panels, without visual operators. */
+ .visual-word-strip-v2 .visual-word-labels{gap:3px}
+ .visual-word-operator{display:none!important}
++
++/* V4.1: vocabulary-only split. Keep the native iframe, sticky position and
++   mobile stack; give the vocabulary cards more space on desktop. */
++@media(min-width:1101px){
++ body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > div > .youtube-vocab-tools){
++  grid-template-columns:minmax(0,44fr) minmax(0,56fr);
++ }
++}
++.visual-word-strip .visual-word-operator{display:none!important}
+diff --git a/static/visual-word-building.js b/static/visual-word-building.js
+index 4ccb81f..026339b 100644
+--- a/static/visual-word-building.js
++++ b/static/visual-word-building.js
+@@ -2,6 +2,39 @@
+ (function(){
+  'use strict';
+  const make=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content)node.textContent=content;return node;};
++ // V4.1: evaluate the whole lesson before rendering; no API, review flag,
++ // image request, change to stored vocabulary, or manual upgrade required.
++ const canonical=value=>(String(value??'').normalize('NFKC').toLowerCase().replace(/’/g,"'").match(/[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*/gu)||[]).join(' ');
++ const wrappers=new Set(["i think it probably looks like","i think it looks like","i think it is","i think it s","i think it's","it probably looks like","it looks like","it was","it is"]);
++ const subjectWrapper=/^(?:(?:visually|honestly|personally|actually|apparently|to me) )?(?:it|this|that|he|she|they|you|we|i)(?: (?:probably|certainly|really|actually|definitely))?$/;
++ const verbalUnit=/^(?:look(?:s|ed)?|sound(?:s|ed)?|feel(?:s|t)?|seem(?:s|ed)?|appear(?:s|ed)?|taste(?:s|d)?|smell(?:s|ed)?) /;
++ function duplicateTarget(word,words){
++  const p=canonical(word?.phrase);
++  const matches=[];
++  for(const target of words){
++   const q=canonical(target?.phrase);
++   if(!q||q===p||q.split(' ').length<2)continue;
++   if(p==='pile of rubbish'&&q==='a pile of rubbish'){matches.push([0,target.phrase]);continue;}
++   if(p==='a pile of rubbish'&&q==='pile of rubbish')continue;
++   if(!p.endsWith(' '+q))continue;
++   const prefix=p.slice(0,-q.length-1);
++   if(wrappers.has(prefix)||(verbalUnit.test(q)&&subjectWrapper.test(prefix)))matches.push([q.split(' ').length,target.phrase]);
++  }
++  matches.sort((a,b)=>a[0]-b[0]||String(a[1]).toLowerCase().localeCompare(String(b[1]).toLowerCase()));
++  return matches[0]?.[1]||null;
++ }
++ function visibleWords(words){
++  const seen=new Set(),available=new Set(words.map(w=>w?.phrase));
++  return words.filter(word=>{
++   if(!word||typeof word.phrase!=='string')return false;
++   if(duplicateTarget(word,words))return false;
++   const review=word.visual_review;
++   // Keep existing AI duplicate decisions when the canonical card remains.
++   if(review?.version===4&&review.duplicate_of&&review.duplicate_of!==word.phrase&&available.has(review.duplicate_of))return false;
++   const key=JSON.stringify([canonical(word.phrase),String(word.meaning??'').trim().toLowerCase()]);
++   if(seen.has(key))return false;seen.add(key);return true;
++  });
++ }
+  function openImage(word,asset,tiles,vi){
+   const old=document.querySelector('.visual-word-lightbox');if(old){old.close();old.remove();}
+   const active=document.activeElement;
+@@ -65,5 +98,5 @@
+    else{image.removeAttribute('src');image.parentElement.disabled=true;image.classList.add('visual-word-tile-unavailable');}
+   },{once:true}));
+  }
+- window.SpeakyVisualWordBuilding={mount};
++ window.SpeakyVisualWordBuilding={mount,visibleWords,duplicateTarget};
+ })();
+diff --git a/tests/test_visual_v41_filter.py b/tests/test_visual_v41_filter.py
+new file mode 100644
+index 0000000..4d30702
+--- /dev/null
++++ b/tests/test_visual_v41_filter.py
+@@ -0,0 +1,17 @@
++import unittest
++import visual_word_building_v4 as v4
++
++class V41FilterTest(unittest.TestCase):
++    def test_wrapper_selection(self):
++        words=[{'phrase':p} for p in ['Visually, it looks stunning','looks stunning','I think it probably looks like a pile of rubbish','a pile of rubbish','pile of rubbish',"it doesn't look stunning",'sort through a pile of rubbish','looks stunning but tastes terrible','it looks stunning']]
++        self.assertEqual([v4.duplicate_target(w,words) for w in words],['looks stunning',None,'a pile of rubbish',None,'a pile of rubbish',None,None,None,'looks stunning'])
++        self.assertIsNone(v4.duplicate_target(words[0],[words[0]]))
++        for i in (0,2,4,8):
++            plan=v4.fixed_decision(words[i],words)
++            self.assertEqual(plan['decision'],'duplicate')
++            self.assertFalse('tiles' in plan)
++    def test_preserve_existing_v4_duplicate(self):
++        a={'phrase':'sort through a pile of rubbish'};b={'phrase':'a pile of rubbish'}
++        self.assertIsNone(v4.duplicate_target(a,[a,b]))
++        # Old AI review validation unchanged; no automatic hiding by overlap.
++        self.assertTrue(v4.allowed_duplicate(a,b['phrase'],[a,b]))
+diff --git a/tests/visual_v41_filter_smoke.cjs b/tests/visual_v41_filter_smoke.cjs
+new file mode 100644
+index 0000000..021a8fa
+--- /dev/null
++++ b/tests/visual_v41_filter_smoke.cjs
+@@ -0,0 +1,29 @@
++const assert=require('node:assert/strict');
++const vm=require('node:vm');
++const fs=require('node:fs');
++const sandbox={window:{}};
++vm.runInNewContext(fs.readFileSync('static/visual-word-building.js','utf8'),sandbox);
++const {visibleWords,duplicateTarget}=sandbox.window.SpeakyVisualWordBuilding;
++const w=(phrase,meaning='meaning',extra={})=>({phrase,meaning,...extra});
++const words=[
++ w('Visually, it looks stunning','beautiful in appearance'),
++ w('looks stunning','beautiful',{visual_building:{asset:'aurora'}}),
++ w('I think it probably looks like a pile of rubbish','bad'),
++ w('a pile of rubbish','waste',{visual_building:{asset:'good'}}),
++ w('pile of rubbish','waste'),
++ w("it doesn't look stunning",'not beautiful'),
++ w('sort through a pile of rubbish','sort'),
++ w('looks stunning but tastes terrible','mixed evaluation'),
++ w('it looks stunning','beautiful'),
++ w('looks stunning','beautiful')
++];
++const original=JSON.stringify(words);
++const visible=visibleWords(words);
++assert.deepEqual(Array.from(visible,x=>x.phrase),['looks stunning','a pile of rubbish',"it doesn't look stunning",'sort through a pile of rubbish','looks stunning but tastes terrible']);
++assert.equal(visible[0].visual_building.asset,'aurora');
++assert.equal(visible[1].visual_building.asset,'good');
++assert.equal(JSON.stringify(words),original);
++assert.equal(duplicateTarget(words[0],words),'looks stunning');
++assert.equal(visibleWords([words[0]]).length,1);
++assert.equal(visibleWords([w('pitch','throw'),w('pitch','sales presentation')]).length,2);
++console.log('V4.1 frontend filter: PASS');
+diff --git a/visual_word_building_v4.py b/visual_word_building_v4.py
+index 542d250..cb3b91e 100644
+--- a/visual_word_building_v4.py
++++ b/visual_word_building_v4.py
+@@ -97,24 +97,39 @@ def plan_key(word):
+     # A prior decision is only reusable for the identical old descriptor.
+     return v1.visual_digest(word)
+~
++# Narrow, meaning-preserving wrappers. Never use substring overlap alone.
++# Keep clauses adding negation, comparisons, conditions or lexical actions.
++_WRAPPER_PREFIXES={
++    'i think it probably looks like','i think it looks like',
++    'i think it is','i think it s',"i think it's",
++    'it probably looks like','it looks like','it was','it is',
++}
++_SUBJECT_WRAPPER=re.compile(r"(?:(?:visually|honestly|personally|actually|apparently|to me) )?(?:it|this|that|he|she|they|you|we|i)(?: (?:probably|certainly|really|actually|definitely))?")
++_VERBAL_UNIT=re.compile(r"^(?:look(?:s|ed)?|sound(?:s|ed)?|feel(?:s|t)?|seem(?:s|ed)?|appear(?:s|ed)?|taste(?:s|d)?|smell(?:s|ed)?) ")
++
+ def duplicate_target(word,entries):
+-    """Conservative deterministic removal of routine wrappers; exact tokens only."""
++    """Identify a redundant wrapper even when its old AI review is complete."""
++    if not v1.eligible(word):return None
+     p=v2.canonical(word['phrase'])
++    matches=[]
+     for target in entries:
+         if not v1.eligible(target):continue
+         q=v2.canonical(target['phrase'])
+-        if q==p or len(q.split())<2:continue
+-        if any(p==prefix+' '+q for prefix in (
+-            'i think it probably looks like','i think it looks like',
+-            'i think it is','i think it s',"i think it's",
+-            'it probably looks like','it looks like','it was','it is')):
+-            return target['phrase']
+-    return None
++        if p==q or len(q.split())<2:continue
++        # The natural article-bearing collocation is the canonical one.
++        if p=='pile of rubbish' and q=='a pile of rubbish':
++            matches.append((0,target['phrase']));continue
++        if p=='a pile of rubbish' and q=='pile of rubbish':continue
++        if not p.endswith(' '+q):continue
++        prefix=p[:-(len(q)+1)]
++        if prefix in _WRAPPER_PREFIXES or (_VERBAL_UNIT.match(q) and _SUBJECT_WRAPPER.fullmatch(prefix)):
++            matches.append((len(q.split()),target['phrase']))
++    return min(matches,key=lambda t:(t[0],t[1].casefold()))[1] if matches else None
+~
+ def allowed_duplicate(word,target,entries):
+     if not isinstance(target,str):return False
+     p=v2.canonical(word['phrase']);q=v2.canonical(target)
+-    return (len(q.split())>=2 and len(q.split())<len(p.split())
++    return duplicate_target(word,entries)==target or (len(q.split())>=2 and len(q.split())<len(p.split())
+         and (' '+q+' ') in (' '+p+' ')
+         and any(v1.eligible(w) and w['phrase']==target for w in entries))
+~
+@@ -293,7 +308,8 @@ def _attach(conn,key,cues,entries,backup,public_access):
+     if latest.get('segments')!=cues:raise HTTPException(409,'Lesson captions changed; retry.')
+     changed=0
+     for w in v1.words(latest):
+-        if not v1.eligible(w) or v1.reviewed_v4(w,v1.words(latest)):continue
++        if not v1.eligible(w):continue
++        if v1.reviewed_v4(w,v1.words(latest)) and not (entries.get(v1.signature(w),({},{}))[1].get('decision')=='duplicate' and not v1.hidden_duplicate(w,v1.words(latest))):continue
+         item=entries.get(v1.signature(w))
+         if not item:continue
+         original,plan=item
+@@ -339,11 +355,11 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access):
+             with closing(db_for('admin')) as conn,conn:
+                 _,data=v1._lesson(conn,key);cues=data.get('segments');init(conn)
+                 all_words=[w for w in v1.words(data) if v1.eligible(w)]
+-                missing={v1.signature(w):w for w in all_words if not v1.reviewed_v4(w,all_words)}
++                missing={v1.signature(w):w for w in all_words if not v1.reviewed_v4(w,all_words) or (duplicate_target(w,all_words) and not v1.hidden_duplicate(w,all_words))}
+                 entries={sig:(w,p) for sig,w in missing.items() if (p:=_load_plan(conn,key,w)) and (p.get('decision')!='duplicate' or allowed_duplicate(w,p.get('duplicate_of'),all_words))}
+                 for sig,w in missing.items():
+-                    if sig in entries:continue
+                     plan=fixed_decision(w,all_words)
++                    if sig in entries and not (plan and plan['decision']=='duplicate'):continue
+                     if plan:
+                         _save_plan(conn,key,w,plan);entries[sig]=(w,plan)
+                 changed+=_attach(conn,key,cues,entries,backup,public_access)

@@ -2,6 +2,39 @@
 (function(){
  'use strict';
  const make=(tag,cls,content)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(content)node.textContent=content;return node;};
+ // V4.1: evaluate the whole lesson before rendering; no API, review flag,
+ // image request, change to stored vocabulary, or manual upgrade required.
+ const canonical=value=>(String(value??'').normalize('NFKC').toLowerCase().replace(/’/g,"'").match(/[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*/gu)||[]).join(' ');
+ const wrappers=new Set(["i think it probably looks like","i think it looks like","i think it is","i think it s","i think it's","it probably looks like","it looks like","it was","it is"]);
+ const subjectWrapper=/^(?:(?:visually|honestly|personally|actually|apparently|to me) )?(?:it|this|that|he|she|they|you|we|i)(?: (?:probably|certainly|really|actually|definitely))?$/;
+ const verbalUnit=/^(?:look(?:s|ed)?|sound(?:s|ed)?|feel(?:s|t)?|seem(?:s|ed)?|appear(?:s|ed)?|taste(?:s|d)?|smell(?:s|ed)?) /;
+ function duplicateTarget(word,words){
+  const p=canonical(word?.phrase);
+  const matches=[];
+  for(const target of words){
+   const q=canonical(target?.phrase);
+   if(!q||q===p||q.split(' ').length<2)continue;
+   if(p==='pile of rubbish'&&q==='a pile of rubbish'){matches.push([0,target.phrase]);continue;}
+   if(p==='a pile of rubbish'&&q==='pile of rubbish')continue;
+   if(!p.endsWith(' '+q))continue;
+   const prefix=p.slice(0,-q.length-1);
+   if(wrappers.has(prefix)||(verbalUnit.test(q)&&subjectWrapper.test(prefix)))matches.push([q.split(' ').length,target.phrase]);
+  }
+  matches.sort((a,b)=>a[0]-b[0]||String(a[1]).toLowerCase().localeCompare(String(b[1]).toLowerCase()));
+  return matches[0]?.[1]||null;
+ }
+ function visibleWords(words){
+  const seen=new Set(),available=new Set(words.map(w=>w?.phrase));
+  return words.filter(word=>{
+   if(!word||typeof word.phrase!=='string')return false;
+   if(duplicateTarget(word,words))return false;
+   const review=word.visual_review;
+   // Keep existing AI duplicate decisions when the canonical card remains.
+   if(review?.version===4&&review.duplicate_of&&review.duplicate_of!==word.phrase&&available.has(review.duplicate_of))return false;
+   const key=JSON.stringify([canonical(word.phrase),String(word.meaning??'').trim().toLowerCase()]);
+   if(seen.has(key))return false;seen.add(key);return true;
+  });
+ }
  function openImage(word,asset,tiles,vi){
   const old=document.querySelector('.visual-word-lightbox');if(old){old.close();old.remove();}
   const active=document.activeElement;
@@ -65,5 +98,5 @@
    else{image.removeAttribute('src');image.parentElement.disabled=true;image.classList.add('visual-word-tile-unavailable');}
   },{once:true}));
  }
- window.SpeakyVisualWordBuilding={mount};
+ window.SpeakyVisualWordBuilding={mount,visibleWords,duplicateTarget};
 })();

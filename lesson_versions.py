@@ -11,7 +11,7 @@ from semantic_vocabulary_v2 import missing as missing_topics, is_extra
 from visual_word_building import review_pending_v4 as missing_visuals, hidden_duplicate
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000014'
+RELEASE = '000000015'
 DATA_TARGET = '000000007'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
