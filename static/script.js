@@ -25,9 +25,10 @@ function showResults(d){
  if(versionAction)window.SpeakyLessonVersion.mountSingle(versionAction,d.history_id,lang,result=>{
    if(result.lesson_version){d.lesson_version=result.lesson_version;window.SpeakyLessonVersion.render($('lessonVersionMeta'),d.lesson_version,lang);}
    let changed=false;
-   for(const word of [...words,...(Array.isArray(d.analysis?.vocabulary)?d.analysis.vocabulary:[])]){
-     const savedWord=result.vocabulary?.find(x=>x?.phrase===word?.phrase);
-     if(savedWord?.thinking&&JSON.stringify(savedWord.thinking)!==JSON.stringify(word.thinking)){word.thinking=savedWord.thinking;changed=true;}
+   if(Array.isArray(result.vocabulary)){
+     const updated=result.vocabulary.filter(w=>w&&typeof w.phrase==='string');
+     changed=JSON.stringify(words)!==JSON.stringify(updated);
+     if(changed){words.splice(0,words.length,...updated);a.vocabulary=updated;}
    }
    if(changed&&refreshVisibleVocabulary)refreshVisibleVocabulary();
  });
@@ -947,11 +948,6 @@ function youtubeVocabulary(host, data, words) {
  const updateStatus=el('small',null,'youtube-vocab-update-status');
  updateStatus.setAttribute('role','status');
  tools.append(search,expand,enrich,updateStatus);
- const categorize=el('button',vi?'Phân nhóm & bổ sung từ vựng':'Group & enrich vocabulary');
- categorize.type='button';categorize.hidden=true;
- const topicStatus=el('small',null,'youtube-vocab-update-status');
- topicStatus.setAttribute('role','status');
- tools.append(categorize,topicStatus);
  host.append(tools,groupHost,empty);
  const playback = lessonPlayback(host, data);
  const cues = data.segments || [];
@@ -1024,9 +1020,8 @@ function youtubeVocabulary(host, data, words) {
    return {card,group,searchable:[word.phrase,word.meaning,word.study_form,word.category,groupLabel(word),word.thinking?.ordinary,word.thinking?.simple].filter(Boolean).join(' ').toLowerCase()};
   });
   for(const section of [...topicGroups.values()].sort((a,b)=>Number(a.dataset.topicRank)-Number(b.dataset.topicRank)))groupHost.append(section);
-  categorize.hidden=!adminUpgrade||(words.length>0&&words.every(w=>typeof w.topic_group==='string'&&w.topic_group.trim()));
-  expand.hidden=!data.history_id||data.vocabulary_expanded||words.length>=8;
-  enrich.hidden=!data.history_id||!words.some(w=>!validThinking(w.thinking,w.phrase)&&youtubeVocabularyCue(w,cues));
+  expand.hidden=adminUpgrade||!data.history_id||data.vocabulary_expanded||words.length>=8;
+  enrich.hidden=adminUpgrade||!data.history_id||!words.some(w=>!validThinking(w.thinking,w.phrase)&&youtubeVocabularyCue(w,cues));
   filter();
  }
  function filter(){
@@ -1064,14 +1059,11 @@ function youtubeVocabulary(host, data, words) {
    if(!res.ok)throw Error(result.detail||'Upgrade status unavailable.');
    if(!host.isConnected)return;
    if(result.lesson_version){data.lesson_version=result.lesson_version;window.SpeakyLessonVersion?.render($('lessonVersionMeta'),data.lesson_version,vi?'vi':'en');}
-   let changed=0;
-   for(const word of words){
-    const savedWord=result.vocabulary?.find(x=>x?.phrase===word.phrase);
-    if(savedWord&&validThinking(savedWord.thinking,word.phrase)&&!validThinking(word.thinking,word.phrase)){
-     word.thinking=savedWord.thinking;changed++;
-     const original=data.analysis?.vocabulary?.find(x=>x?.phrase===word.phrase);
-     if(original)original.thinking=savedWord.thinking;
-    }
+   let changed=false;
+   if(Array.isArray(result.vocabulary)){
+    const updated=result.vocabulary.filter(w=>w&&typeof w.phrase==='string');
+    changed=JSON.stringify(words)!==JSON.stringify(updated);
+    if(changed){words.splice(0,words.length,...updated);data.analysis=data.analysis||{};data.analysis.vocabulary=updated;}
    }
    if(changed)draw();
    const running=result.job?.status==='running';
@@ -1081,7 +1073,7 @@ function youtubeVocabulary(host, data, words) {
     upgradeTimer=setTimeout(refreshUpgrade,2000);
    }else{
     const error=result.job?.errors?.find(x=>x.id===data.history_id);
-    updateStatus.textContent=result.pending?(error?error.detail:(vi?'Còn '+result.pending+' cụm cần bổ sung.':' '+result.pending+' comparisons still pending.')):(result.blocked?(vi?'Có '+result.blocked+' cụm chưa đối chiếu được với phụ đề đã lưu.':' '+result.blocked+' chunks could not be matched to saved captions.'):(changed||updating?(vi?'Đã cập nhật so sánh từ vựng.':'Vocabulary comparisons updated.') : ''));
+    updateStatus.textContent=result.topics_pending?(error?error.detail:(vi?'Còn '+result.topics_pending+' cụm cần phân nhóm. Dùng Nâng cấp bài học.':'Use Upgrade lesson to group '+result.topics_pending+' items.')):result.pending?(error?error.detail:(vi?'Còn '+result.pending+' cụm cần bổ sung.':' '+result.pending+' comparisons still pending.')):(result.blocked?(vi?'Có '+result.blocked+' cụm chưa đối chiếu được với phụ đề đã lưu.':' '+result.blocked+' chunks could not be matched to saved captions.'):(changed||updating?(vi?'Đã cập nhật so sánh từ vựng.':'Vocabulary comparisons updated.') : ''));
    }
   }catch(e){if(host.isConnected)updateStatus.textContent=(vi?'Chưa kiểm tra được nâng cấp. ':'Could not check upgrade. ')+e.message;}
   finally{upgradePolling=false;if(!upgradeTimer&&!updating){enrich.disabled=expand.disabled=false;}}
@@ -1119,21 +1111,6 @@ function youtubeVocabulary(host, data, words) {
    updateStatus.textContent=vi?'Chưa bổ sung được. '+(e.message||'Hãy thử lại.'):'Could not add insights. '+(e.message||'Try again.');
   }finally{updating=false;expand.disabled=enrich.disabled=false;}
  }
- categorize.onclick=async()=>{
-  if(!adminUpgrade||updating||categorize.disabled||expand.disabled||enrich.disabled)return;
-  updating=true;categorize.disabled=expand.disabled=enrich.disabled=true;
-  topicStatus.textContent=vi?'Đang phân nhóm từ phụ đề đã lưu…':'Grouping saved captions…';
-  try{
-   const response=await speakyFetch('/api/admin/lesson-upgrade/lesson/'+encodeURIComponent(data.history_id)+'/vocabulary-topics?lang='+(vi?'vi':'en'),{method:'POST'});
-   const result=await response.json();
-   if(!response.ok||!Array.isArray(result.vocabulary))throw Error(result.detail||'Vocabulary grouping failed.');
-   const updated=result.vocabulary.filter(x=>x&&typeof x.phrase==='string');
-   words.splice(0,words.length,...updated);
-   data.analysis=data.analysis||{};data.analysis.vocabulary=updated;
-   if(host.isConnected){draw();topicStatus.textContent=vi?'Đã phân nhóm '+updated.length+' cụm.':'Grouped '+updated.length+' expressions.';}
-  }catch(e){topicStatus.textContent=e.message;}
-  finally{updating=false;categorize.disabled=expand.disabled=enrich.disabled=false;}
- };
  enrich.onclick=()=>fillThinking(false);
  search.oninput=filter;
  draw();

@@ -2249,9 +2249,10 @@ def _upgrade_plan(conn, key, data):
         if row:
             target = json.loads(row[0])
             sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_ready,apply_youtube_thinking))
+            sync = vocabulary_topics.propagate(data,target) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
     return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,
-            'available':bool(pending or sync or certify)}
+            'available':bool(pending or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
 
 def _upgrade_catalog():
@@ -2329,6 +2330,54 @@ def _request_upgrade_thinking(pending,cues,language,model,lang,existing=None):
 
 
 def _upgrade_one(key, lang):
+    # A single job runs both migrations, each with its own safe transaction.
+    # The category stage releases the vocabulary lock before comparison repair.
+    def group_topics():
+        return vocabulary_topics.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
+            ground=youtube_vocabulary_chunks,request_json=comparison_response,
+            thinking_guide=YOUTUBE_THINKING_GUIDE,thinking_shape=YOUTUBE_THINKING_SHAPE,
+            backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
+    try:
+        topics=group_topics()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        error,_=_comparison_error(exc,lang)
+        raise error from None
+    group_error=None
+    if topics['changed'] and topics['remaining']:
+        # One bounded recovery of a partial response, requesting only ungrouped IDs.
+        try:
+            extra=group_topics()
+            topics={'changed':True,'remaining':extra['remaining'],
+                    'added':topics['added']+extra['added'],'grouped':topics['grouped']+extra['grouped']}
+        except HTTPException as exc:
+            group_error=exc.detail
+        except Exception as exc:
+            error,_=_comparison_error(exc,lang)
+            group_error=error.detail
+    try:
+        outcome=_upgrade_comparisons(key,lang)
+    except HTTPException as exc:
+        if not topics['changed']:
+            raise
+        # Topic metadata already committed; do not report the entire job as lost.
+        with closing(db_for('admin')) as conn:
+            row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        info=video_version_info(key,json.loads(row[0])) if row else {}
+        outcome={'changed':True,'updated':0,'remaining':info.get('pending',0),
+                 'review_required':True,'error_detail':exc.detail}
+    if topics['remaining']:
+        outcome['review_required']=True
+        if group_error: outcome['error_detail']=str(group_error)+' '+str(outcome.get('error_detail',''))
+    outcome['changed']=outcome['changed'] or topics['changed']
+    outcome['topics_pending']=topics['remaining']
+    outcome['topics_grouped']=topics['grouped']
+    outcome['vocabulary_added']=topics['added']
+    return outcome
+
+
+def _upgrade_comparisons(key, lang):
     with youtube_vocabulary_lock:
         with closing(db_for('admin')) as conn, conn:
             row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
@@ -2400,6 +2449,7 @@ def _save_upgrade_updates(key,cues,updates):
             for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
                 public=json.loads(raw)
                 count=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
+                count+=int(vocabulary_topics.propagate(latest,public))
                 public_certified=(video_version_info(key,latest)['ready'] and latest_cues==smart_upgrade.parts(public)[1] and lesson_versions.stored_version(latest)==lesson_versions.DATA_TARGET and
                     lesson_versions.stamp_if_ready(public,video_version_info(pub_id,public)))
                 if count or public_certified:
@@ -2450,14 +2500,6 @@ def _require_upgrade_admin(request):
     if request.state.actor.role!='admin': raise HTTPException(403,'Administrator only')
 
 
-@app.post('/api/admin/lesson-upgrade/lesson/{key}/vocabulary-topics')
-def admin_vocabulary_topics(key: str, request: Request, lang: str = 'vi'):
-    _require_upgrade_admin(request)
-    return vocabulary_topics.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
-        ground=youtube_vocabulary_chunks,client=OpenAI,thinking_guide=YOUTUBE_THINKING_GUIDE,
-        thinking_shape=YOUTUBE_THINKING_SHAPE,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
-
-
 @app.get('/api/admin/lesson-upgrade')
 def lesson_upgrade_status(request: Request):
     _require_upgrade_admin(request)
@@ -2490,7 +2532,7 @@ def lesson_upgrade_detail(key: str,request: Request):
             from public_feed import init
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
-    return {'vocabulary':words,'pending':plan['pending'],'blocked':plan['blocked'],'available':plan['available'],
+    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'blocked':plan['blocked'],'available':plan['available'],
             'lesson_version':lesson_versions.summary(plan),'job':job}
 
 

@@ -7,9 +7,11 @@ raising DATA_TARGET. Never infer new data generation from a UI deployment.
 import hashlib
 import math
 import re
+from vocabulary_topics import missing as missing_topics
 
-RELEASE = '000000008'
-DATA_TARGET = '000000002'
+RELEASE = '000000009'
+DATA_TARGET = '000000003'
+COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
 BASELINE = '000000001'
 STAMP = '_speaky_verified_data_version'
@@ -81,16 +83,20 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     if captions_ready and data.get('transcript_source')!='gemini_audio':
         components['captions']['note']='legacy_source'
     component('listening_lab',timed,RELEASE,reason='missing_valid_timing',status='runtime' if timed else 'review')
-    component('vocabulary',vocab_ready,DATA_TARGET,reason='ungrounded_vocabulary' if blocked else 'missing_comparisons' if missing else 'missing_vocabulary',status='update' if missing and not blocked else None)
+    component('vocabulary',vocab_ready,COMPARISON_TARGET,reason='ungrounded_vocabulary' if blocked else 'missing_comparisons' if missing else 'missing_vocabulary',status='update' if missing and not blocked else None)
     if detailed and vocab_valid:
         components['vocabulary']['optional_missing']=len({w['phrase'] for w in words if w['phrase'] in known and complete(w.get('thinking'),w['phrase']) and not detailed(w.get('thinking'),w['phrase'])})
+    topics_pending=missing_topics(words if vocab_valid else [])
+    topics_ready=vocab_valid and bool(cues) and topics_pending==0
+    component('vocabulary_topics',topics_ready,DATA_TARGET,reason='missing_vocabulary_topics',
+              status='update' if cues and not topics_ready else None)
     component('grammar',grammar_ready,reason='missing_grammar')
     component('discussion',True,RELEASE,status='runtime')
     ready=all(x['status'] in ('ready','runtime') for x in components.values())
     version=stored_version(data)
     return {'lesson_code':lesson_code(key),'data_version':version,'release_code':RELEASE,'target_version':DATA_TARGET,
             'components':components,'ready':ready,'pending':len(set(missing)),'blocked':len(set(blocked)),
-            'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing else 'review'}
+            'topics_pending':topics_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or (cues and topics_pending) else 'review'}
 
 
 def stamp_if_ready(data,info):
