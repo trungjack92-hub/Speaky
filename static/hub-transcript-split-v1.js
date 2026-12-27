@@ -4,7 +4,7 @@
  const host=document.getElementById('workspace');
  if(!host)return;
  const header=document.querySelector('body > header');
- const selector='body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list)';
+ const selector='body.speaky-hub-ui #workspace.hub-study-layout:not(.ll-layout):has(> .hub-study-creator > .youtube-clip-media > iframe#youtubePlayer):has(> #results > .result-panel > .youtube-transcript-list, > #results > .result-panel > div > .youtube-vocab-tools)';
  function measure(){
   const height=header?header.getBoundingClientRect().height:0;
   host.style.setProperty('--speaky-split-top',Math.ceil(height)+8+'px');
