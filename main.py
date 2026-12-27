@@ -9,6 +9,7 @@ import lesson_versions
 import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
+import visual_word_building_v4 as visual_building_v4
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -1577,6 +1578,8 @@ def missing_youtube_thinking(words, segments, limit=30):
                if isinstance(w, dict) and isinstance(w.get('phrase'), str)
                and w['phrase'] in grounded
                and not vocabulary_topics.is_extra(w)
+               and not visual_building.hidden_duplicate(w,words)
+               and not visual_building_v4.duplicate_target(w,words)
                and not youtube_thinking_ready(w.get('thinking'), w['phrase'])))[:limit]
 
 
@@ -2365,9 +2368,9 @@ def _upgrade_one(key, lang):
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']
     outcome['vocabulary_added']=topics['added']
-    visuals=visual_building_v3.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
-        request_review=lambda model,task,images:visual_building_v3.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
-        render=lambda tiles:visual_building_v2.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
+    visuals=visual_building_v4.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
+        request_review=lambda model,task,images:visual_building_v4.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
+        render=lambda tiles:visual_building_v4.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
         backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     # Recheck the current lesson after the visual stage. Only certify if every
     # required data component is actually ready; do not regenerate comparisons.

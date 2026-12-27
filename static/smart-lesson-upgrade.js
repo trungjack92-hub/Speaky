@@ -77,7 +77,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   try{
    result=await read();
    if(!result||result.job?.status==='running'||!result.available)return;
-   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, đánh giá ảnh cũ, giữ ảnh tốt, dùng lại thư viện và chỉ tạo ảnh cần thiết theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, review old art, keep good images, reuse the library and batch necessary tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
+   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, ẩn mục trùng lặp, đánh giá ảnh cũ, giữ ảnh tốt, dùng lại thư viện và chỉ tạo ảnh cần thiết theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, hide redundant cards, review old art, keep good images, reuse the library and batch necessary tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
    const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
    result=await read();
   }catch(e){error=e.message;}
@@ -122,7 +122,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  }
  async function start(ids){
   if(starting||job?.status==='running')return;
-  if(!confirm(t('Kiểm tra phiên bản, phân nhóm, bổ sung từ vựng, đánh giá ảnh cũ và chỉ tạo ảnh cần thiết. Có thể phát sinh phí AI. Tiếp tục?','Validate versions, group vocabulary, add missing items, review old art and generate only necessary illustrations. AI charges may apply. Continue?')))return;
+  if(!confirm(t('Kiểm tra phiên bản, phân nhóm, bổ sung từ vựng, ẩn mục trùng, đánh giá ảnh cũ và chỉ tạo ảnh cần thiết. Có thể phát sinh phí AI. Tiếp tục?','Validate versions, group vocabulary, add missing items, hide redundant cards, review old art and generate only necessary illustrations. AI charges may apply. Continue?')))return;
   starting=true;lastError='';paint();
   let rejected='';
   try{job=await request('',{ids,lang:locale});}catch(e){rejected=e.message;}

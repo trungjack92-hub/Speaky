@@ -85,6 +85,21 @@ def reviewed(word):
 def review_pending(entries):
     return sum(eligible(w) and not reviewed(w) for w in entries)
 
+def reviewed_v4(word,entries=()):
+    meta=word.get(REVIEW_FIELD) if eligible(word) else None
+    if not (isinstance(meta,dict) and meta.get('version')==4 and meta.get('priority') in ('core','extra')
+            and meta.get('descriptor_hash')==visual_digest(word)):return False
+    target=meta.get('duplicate_of')
+    if target:
+        return isinstance(target,str) and target!=word['phrase'] and any(eligible(w) and w['phrase']==target for w in entries)
+    return valid(word.get(FIELD))
+
+def review_pending_v4(entries):
+    return sum(eligible(w) and not reviewed_v4(w,entries) for w in entries)
+
+def hidden_duplicate(word,entries):
+    return reviewed_v4(word,entries) and bool(word[REVIEW_FIELD].get('duplicate_of'))
+
 def has_asset(data, asset):
     return any(eligible(w) and valid(w.get(FIELD)) and
                (w[FIELD].get('asset')==asset or any(t.get('asset')==asset for t in w[FIELD]['tiles'])) for w in words(data))
@@ -97,13 +112,25 @@ def signature(w):
 def propagate(source,target):
     if not source.get('segments') or source['segments']!=target.get('segments'):
         return False
-    known={signature(w):w for w in words(source) if eligible(w) and valid(w.get(FIELD))}
+    source_words=words(source);target_words=words(target)
+    known={signature(w):w for w in source_words if eligible(w) and (valid(w.get(FIELD)) or reviewed_v4(w,source_words))}
     changed=False
     for w in words(target):
         if not eligible(w):continue
         other=known.get(signature(w))
         if not other:continue
-        if reviewed(other) and not reviewed(w):
+        if reviewed_v4(other,source_words):
+            marker=other[REVIEW_FIELD]
+            if marker.get('duplicate_of') and not any(eligible(x) and x['phrase']==marker['duplicate_of'] for x in target_words):continue
+            if not reviewed_v4(w,target_words):
+                if not marker.get('duplicate_of'):
+                    if FIELD not in other:continue
+                    w[FIELD]=deepcopy(other[FIELD])
+                w[REVIEW_FIELD]=deepcopy(marker)
+                # Duplicate markers are rehashed against retained destination art.
+                if marker.get('duplicate_of'):w[REVIEW_FIELD]['descriptor_hash']=visual_digest(w)
+                changed=True
+        elif reviewed(other) and not reviewed(w) and not reviewed_v4(w,target_words):
             # Matching source snapshots/imports only. Copy visual fields, not
             # personal data. Old image blobs remain saved in the asset tables.
             w[FIELD]=deepcopy(other[FIELD])

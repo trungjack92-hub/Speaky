@@ -49,7 +49,6 @@
     tile.append(item.link);images.push(item.image);
    }
    tile.append(make('strong','',t.label),make('span','',vi?t.vi:t.en));
-   if(i){const op=make('span','visual-word-operator',v.mode==='sequence'?'→':i===v.tiles.length-1?'=':'+');op.setAttribute('aria-hidden','true');tile.append(op);}
    labels.append(tile);
   });
   strip.append(labels);

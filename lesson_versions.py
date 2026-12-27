@@ -8,10 +8,11 @@ import hashlib
 import math
 import re
 from semantic_vocabulary_v2 import missing as missing_topics, is_extra
-from visual_word_building import review_pending as missing_visuals
+from visual_word_building import review_pending_v4 as missing_visuals, hidden_duplicate
+from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000013'
-DATA_TARGET = '000000006'
+RELEASE = '000000014'
+DATA_TARGET = '000000007'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
@@ -73,7 +74,7 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     overview_ready=_text(overview.get('summary')) and _text(overview.get('takeaway'))
     grammar=a.get('grammar');grammar_ready=isinstance(grammar,list) and all(isinstance(x,dict) for x in grammar)
     vocab_valid=isinstance(words,list) and all(isinstance(w,dict) and _text(w.get('phrase')) for w in words)
-    primary=[w for w in words if not is_extra(w)] if vocab_valid else []
+    primary=[w for w in words if not is_extra(w) and not hidden_duplicate(w,words) and not duplicate_target(w,words)] if vocab_valid else []
     known={w['phrase'] for w in grounded(primary,cues,limit=None)} if primary and cues else set()
     missing=[w['phrase'] for w in primary if w['phrase'] in known and not complete(w.get('thinking'),w['phrase'])] if vocab_valid else []
     blocked=[w['phrase'] for w in primary if w['phrase'] not in known] if vocab_valid else []

@@ -8,7 +8,6 @@
 .visual-word-label{position:relative;text-align:center;padding:2px 5px;color:#173949;min-width:0;overflow-wrap:anywhere;line-height:1.25}
 .visual-word-label strong{display:block;color:#173949;font-size:clamp(11px,1.7cqw,15px)}
 .visual-word-label>span:not(.visual-word-operator){display:block;font-size:clamp(10px,1.5cqw,13px);color:#50616b;margin-top:2px}
-.visual-word-operator{position:absolute;left:0;top:50%;transform:translate(-50%,-50%);font-size:13px;color:#176b83;font-weight:700;background:#f7f3ec;border-radius:50%;padding:0 2px}
 .visual-word-body.visual-word-unavailable{display:block}
 @container (max-width:440px){.visual-word-body{grid-template-columns:minmax(0,1fr);gap:8px}.visual-word-image{height:clamp(92px,32cqw,150px)}}
 
@@ -18,7 +17,6 @@
 .visual-word-strip-v2 .visual-word-label:first-child{padding-left:0}
 .visual-word-strip-v2 .visual-word-label:last-child{padding-right:0}
 .visual-word-strip-v2 .visual-word-image{height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:6px;margin-bottom:5px;background:#ece7dd}
-.visual-word-strip-v2 .visual-word-operator{top:23%;z-index:1}
 .visual-word-tile-unavailable{background:#ece7dd}
 
 /* V3: an in-page, keyboard-accessible image and meaning viewer. */
@@ -33,3 +31,7 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
 .visual-word-lightbox-labels{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin-top:12px}
 .visual-word-lightbox-labels>div{padding:12px;background:#edf5f7;border-radius:8px;overflow-wrap:anywhere}
 .visual-word-lightbox-labels p{margin:4px 0 0;color:#50616b}
+
+/* V4: simple separate image panels, without visual operators. */
+.visual-word-strip-v2 .visual-word-labels{gap:3px}
+.visual-word-operator{display:none!important}

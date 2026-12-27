@@ -927,7 +927,7 @@ function youtubeVocabulary(host, data, words) {
  const extraSection=el('details',null,'youtube-vocab-group youtube-vocab-extra');
  const extraSummary=el('summary',vi?'Cụm bổ sung':'Additional expressions');
  extraSection.append(extraSummary);
- const isExtra=word=>(word.topic_classification_version===2&&word.topic_priority==='extra')||(word.visual_review?.version===3&&word.visual_review?.priority==='extra');
+ const isExtra=word=>(word.topic_classification_version===2&&word.topic_priority==='extra')||([3,4].includes(word.visual_review?.version)&&word.visual_review?.priority==='extra');
  let previousQuery='';
  const groupLabel=word=>typeof word.topic_group==='string'&&word.topic_group.trim()?word.topic_group.trim():(vi?'Chưa phân nhóm':'Not grouped yet');
  function topicGroup(word){
@@ -998,7 +998,15 @@ function youtubeVocabulary(host, data, words) {
  }
  function draw(){
   groupHost.replaceChildren();topicGroups.clear();extraSection.replaceChildren(extraSummary);
-  items=words.map((word,index)=>{
+  const seen=new Set();
+  const availablePhrases=new Set(words.map(w=>w.phrase));
+  const visible=words.filter(word=>{
+   const review=word.visual_review;
+   if(review?.version===4&&review.duplicate_of&&review.duplicate_of!==word.phrase&&availablePhrases.has(review.duplicate_of))return false;
+   const key=JSON.stringify([String(word.phrase||'').trim().toLowerCase(),String(word.meaning||'').trim().toLowerCase()]);
+   if(seen.has(key))return false;seen.add(key);return true;
+  });
+  items=visible.map((word,index)=>{
    const cue = youtubeVocabularyCue(word, cues);
    const card = el('article', null, 'youtube-vocab-card');
    const left=el('div',null,'youtube-vocab-main');
@@ -1008,9 +1016,10 @@ function youtubeVocabulary(host, data, words) {
    top.append(youtubeVocabularyActions(word,cue,playback,false));
    left.append(top,el('h4', word.phrase));
    if (word.meaning) left.append(el('p', word.meaning));
-   if(typeof word.study_form==='string'&&word.study_form.trim()&&word.study_form.trim().toLowerCase()!==word.phrase.trim().toLowerCase()){
+   const studyForm=word.visual_review?.version===4&&word.visual_review.study_form||word.study_form;
+   if(typeof studyForm==='string'&&studyForm.trim()&&studyForm.trim().toLowerCase()!==word.phrase.trim().toLowerCase()){
     const form=el('p',null,'youtube-vocab-study-form');
-    form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(word.study_form));
+    form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(studyForm));
     left.append(form);
    }
    window.SpeakyVisualWordBuilding?.mount(word,left,card,lang);
