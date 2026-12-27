@@ -8,10 +8,10 @@ import hashlib
 import math
 import re
 from semantic_vocabulary_v2 import missing as missing_topics, is_extra
-from visual_word_building import pending as missing_visuals
+from visual_word_building import review_pending as missing_visuals
 
-RELEASE = '000000012'
-DATA_TARGET = '000000005'
+RELEASE = '000000013'
+DATA_TARGET = '000000006'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
@@ -95,7 +95,7 @@ def inspect_video(key,data,grounded,complete,detailed=None):
               status='update' if cues and not topics_ready else None)
     visual_pending=missing_visuals(words if vocab_valid else [])
     component('visual_building',vocab_valid and visual_pending==0,DATA_TARGET,
-              reason='missing_visual_illustrations',status='update' if visual_pending else None)
+              reason='visual_semantic_review_required',status='update' if visual_pending else None)
     component('grammar',grammar_ready,reason='missing_grammar')
     component('discussion',True,RELEASE,status='runtime')
     ready=all(x['status'] in ('ready','runtime') for x in components.values())

@@ -8,6 +8,7 @@ import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
 import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
+import visual_word_building_v3 as visual_building_v3
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -2364,8 +2365,8 @@ def _upgrade_one(key, lang):
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']
     outcome['vocabulary_added']=topics['added']
-    visuals=visual_building_v2.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
-        request_json=comparison_response,
+    visuals=visual_building_v3.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
+        request_review=lambda model,task,images:visual_building_v3.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
         render=lambda tiles:visual_building_v2.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
         backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     # Recheck the current lesson after the visual stage. Only certify if every

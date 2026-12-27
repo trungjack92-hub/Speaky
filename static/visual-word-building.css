@@ -20,3 +20,16 @@
 .visual-word-strip-v2 .visual-word-image{height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:6px;margin-bottom:5px;background:#ece7dd}
 .visual-word-strip-v2 .visual-word-operator{top:23%;z-index:1}
 .visual-word-tile-unavailable{background:#ece7dd}
+
+/* V3: an in-page, keyboard-accessible image and meaning viewer. */
+button.visual-word-image-link{appearance:none;display:block;padding:0;border:0;width:100%;border-radius:0;background:transparent;cursor:zoom-in}
+button.visual-word-image-link:focus-visible{outline:3px solid #177c98;outline-offset:-3px}
+dialog.visual-word-lightbox{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(780px,calc(100vw - 28px));max-height:90dvh;overflow:auto;border:1px solid #d5e2e6;border-radius:18px;padding:24px;background:#fff;color:#173949;box-shadow:0 24px 80px #152b4866}
+dialog.visual-word-lightbox::backdrop{background:#142431aa}
+.visual-word-lightbox h2{margin:0 40px 6px 0;font-size:clamp(20px,3vw,28px);overflow-wrap:anywhere}
+.visual-word-lightbox-meaning{margin:0 35px 14px 0;color:#50616b}
+.visual-word-lightbox-close{position:absolute;right:12px;top:12px;min-width:36px;height:36px;padding:0;font-size:26px;border-radius:50%;cursor:pointer}
+.visual-word-lightbox-image{display:block;max-width:100%;width:100%;max-height:58dvh;object-fit:contain;background:#f7f3ec;border-radius:10px}
+.visual-word-lightbox-labels{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px;margin-top:12px}
+.visual-word-lightbox-labels>div{padding:12px;background:#edf5f7;border-radius:8px;overflow-wrap:anywhere}
+.visual-word-lightbox-labels p{margin:4px 0 0;color:#50616b}

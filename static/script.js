@@ -927,7 +927,7 @@ function youtubeVocabulary(host, data, words) {
  const extraSection=el('details',null,'youtube-vocab-group youtube-vocab-extra');
  const extraSummary=el('summary',vi?'Cụm bổ sung':'Additional expressions');
  extraSection.append(extraSummary);
- const isExtra=word=>word.topic_classification_version===2&&word.topic_priority==='extra';
+ const isExtra=word=>(word.topic_classification_version===2&&word.topic_priority==='extra')||(word.visual_review?.version===3&&word.visual_review?.priority==='extra');
  let previousQuery='';
  const groupLabel=word=>typeof word.topic_group==='string'&&word.topic_group.trim()?word.topic_group.trim():(vi?'Chưa phân nhóm':'Not grouped yet');
  function topicGroup(word){

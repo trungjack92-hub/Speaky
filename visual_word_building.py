@@ -52,12 +52,16 @@ def clean_plan(value):
     return {'mode': value['mode'], 'tiles': out}
 
 def valid(value):
-    if not isinstance(value, dict) or value.get('version') not in (1,2):
+    if not isinstance(value, dict) or value.get('version') not in (1,2,3):
         return False
     if value['version']==1 and (not isinstance(value.get('asset'),str) or not ASSET.fullmatch(value['asset'])):
         return False
     tiles = value.get('tiles')
-    if not isinstance(tiles, list) or not 2 <= len(tiles) <= 4 or value.get('mode') not in ('sequence', 'equation'):
+    if value['version']==3 and value.get('mode')=='none':
+        return tiles==[]
+    if value['version']==3 and value.get('mode')=='single':
+        if not isinstance(tiles,list) or len(tiles)!=1:return False
+    elif not isinstance(tiles,list) or not 2<=len(tiles)<=4 or value.get('mode') not in ('sequence','equation'):
         return False
     if value['mode'] == 'equation' and len(tiles) < 3:
         return False
@@ -66,6 +70,20 @@ def valid(value):
 
 def pending(entries):
     return sum(eligible(w) and not valid(w.get(FIELD)) for w in entries)
+
+REVIEW_FIELD='visual_review'
+REVIEW_VERSION=3
+
+def visual_digest(word):
+    return hashlib.sha256(json.dumps([signature(word),word.get(FIELD)],ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+
+def reviewed(word):
+    meta=word.get(REVIEW_FIELD) if eligible(word) else None
+    return (isinstance(meta,dict) and meta.get('version')==REVIEW_VERSION and meta.get('priority') in ('core','extra')
+            and meta.get('descriptor_hash')==visual_digest(word) and valid(word.get(FIELD)))
+
+def review_pending(entries):
+    return sum(eligible(w) and not reviewed(w) for w in entries)
 
 def has_asset(data, asset):
     return any(eligible(w) and valid(w.get(FIELD)) and
@@ -77,14 +95,23 @@ def signature(w):
     return hashlib.sha256(json.dumps([w['phrase'],w.get('meaning','')],ensure_ascii=False).encode()).hexdigest()
 
 def propagate(source,target):
-    if not source.get('segments') or source['segments'] != target.get('segments'):
+    if not source.get('segments') or source['segments']!=target.get('segments'):
         return False
-    known = {signature(w):w[FIELD] for w in words(source) if eligible(w) and valid(w.get(FIELD))}
-    changed = False
+    known={signature(w):w for w in words(source) if eligible(w) and valid(w.get(FIELD))}
+    changed=False
     for w in words(target):
-        if eligible(w) and not valid(w.get(FIELD)) and signature(w) in known:
-            w[FIELD] = deepcopy(known[signature(w)])
-            changed = True
+        if not eligible(w):continue
+        other=known.get(signature(w))
+        if not other:continue
+        if reviewed(other) and not reviewed(w):
+            # Matching source snapshots/imports only. Copy visual fields, not
+            # personal data. Old image blobs remain saved in the asset tables.
+            w[FIELD]=deepcopy(other[FIELD])
+            w[REVIEW_FIELD]=deepcopy(other[REVIEW_FIELD])
+            changed=True
+        elif not valid(w.get(FIELD)):
+            w[FIELD]=deepcopy(other[FIELD])
+            changed=True
     return changed
 
 def init(conn):
