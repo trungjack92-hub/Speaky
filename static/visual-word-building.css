@@ -172,3 +172,73 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
 @container(max-width:350px){
  .youtube-vocab-navigator>.youtube-vocab-navigation button{font-size:11px}
 }
+
+/* V5 adaptive vocabulary: one typographic scale and no fixed thumbnail ratio.
+   Full-width phrase/meaning remain above the illustration and contrast. */
+.youtube-vocab-navigator{
+ --vocab-body-size:14px;--vocab-en-size:16px;--vocab-heading-size:22px;
+ font-family:inherit;font-size:var(--vocab-body-size);line-height:1.5;
+}
+.youtube-vocab-navigator .youtube-vocab-card{container-type:inline-size;display:block;min-width:0}
+.youtube-vocab-navigator .youtube-vocab-card.has-thinking{display:block}
+.youtube-vocab-navigator .youtube-vocab-main h4{
+ font-family:inherit;font-size:var(--vocab-heading-size)!important;line-height:1.3;font-weight:750;margin:4px 0 3px;
+}
+.youtube-vocab-navigator .youtube-vocab-main p{font-family:inherit;font-size:var(--vocab-body-size);line-height:1.5;margin:4px 0}
+.youtube-vocab-navigator .youtube-vocab-group>h3,
+.youtube-vocab-navigator .youtube-vocab-group>summary{font-family:inherit;font-size:15px;font-weight:650;line-height:1.4;padding:8px 11px;margin-bottom:6px}
+.youtube-vocab-navigator .youtube-vocab-card .youtube-vocab-category{font-family:inherit;font-size:13px;font-weight:650;line-height:1.35}
+.youtube-vocab-navigator .youtube-vocab-card .youtube-vocab-top{gap:7px;margin-bottom:5px}
+.youtube-vocab-navigator .youtube-vocab-top .quick-lesson-actions button,
+.youtube-vocab-navigator .youtube-vocab-navigation button,
+.youtube-vocab-navigator .youtube-vocab-counter{font-family:inherit;font-size:13px!important;line-height:1.25}
+.youtube-vocab-navigator .youtube-vocab-media-content{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;margin-top:12px;min-width:0;
+}
+.youtube-vocab-navigator .youtube-vocab-media-content .visual-word-strip{margin:0 auto;align-self:start;width:100%;box-sizing:border-box}
+.youtube-vocab-navigator .youtube-vocab-media-content .visual-word-count-1{
+ max-width:min(100%,var(--visual-natural-width,360px));
+}
+.youtube-vocab-navigator .visual-word-count-1 .visual-word-labels{padding:0 0 5px}
+.youtube-vocab-navigator .visual-word-count-1 .visual-word-image{width:100%;height:auto;aspect-ratio:auto;object-fit:contain;max-height:none}
+.youtube-vocab-navigator .visual-no-caption .visual-word-labels,
+.youtube-vocab-navigator .visual-no-caption .visual-word-label{padding:0}
+.youtube-vocab-navigator .visual-no-caption .visual-word-image{margin:0}
+.youtube-vocab-navigator .visual-word-label strong{font-family:inherit;font-size:14px;line-height:1.3}
+.youtube-vocab-navigator .visual-word-label>span:not(.visual-word-operator){font-family:inherit;font-size:13px;line-height:1.4}
+.youtube-vocab-navigator .youtube-vocab-thinking{font-family:inherit;font-size:var(--vocab-body-size);line-height:1.5;min-width:0}
+.youtube-vocab-navigator .youtube-vocab-media-content .youtube-vocab-thinking{margin:0;padding:0;border:0}
+.youtube-vocab-navigator .youtube-vocab-compare-columns{gap:8px}
+.youtube-vocab-navigator .youtube-vocab-compare-columns .youtube-vocab-compare-row{
+ min-width:0;padding:10px 11px;gap:5px;line-height:1.45;
+}
+.youtube-vocab-navigator .youtube-vocab-compare-row small{font-family:inherit;font-size:14px;line-height:1.35;font-weight:650;color:#176779}
+.youtube-vocab-navigator .youtube-vocab-compare-row>span,
+.youtube-vocab-navigator .youtube-vocab-compare-row>strong{font-family:inherit;font-size:var(--vocab-en-size);line-height:1.35}
+.youtube-vocab-navigator .youtube-vocab-compare-focus,
+.youtube-vocab-navigator .youtube-vocab-difference,
+.youtube-vocab-navigator .youtube-vocab-word-choices{
+ font-family:inherit;font-size:var(--vocab-body-size);line-height:1.5;overflow-wrap:anywhere;
+}
+.youtube-vocab-navigator .youtube-vocab-compare-focus{margin:0}
+.youtube-vocab-navigator .youtube-vocab-scroll>.note:empty{display:none}
+@container (min-width:540px){
+ .youtube-vocab-navigator .youtube-vocab-card[data-visual-count="1"][data-visual-shape="portrait"] .youtube-vocab-media-content{
+  grid-template-columns:minmax(0,min(40%,var(--visual-natural-width,260px))) minmax(0,1fr);
+ }
+ .youtube-vocab-navigator .youtube-vocab-card[data-visual-count="1"][data-visual-shape="landscape"] .youtube-vocab-media-content{
+  grid-template-columns:minmax(0,min(55%,var(--visual-natural-width,400px))) minmax(0,1fr);
+ }
+ .youtube-vocab-navigator .youtube-vocab-card[data-visual-count="1"] .youtube-vocab-media-content .youtube-vocab-compare-columns{
+  grid-template-columns:minmax(0,1fr);
+ }
+}
+@container (max-width:539px){
+ .youtube-vocab-navigator .youtube-vocab-main h4{font-size:20px!important}
+ .youtube-vocab-navigator .youtube-vocab-compare-columns{grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:350px){
+ .youtube-vocab-navigator .youtube-vocab-navigation button,.youtube-vocab-navigator .youtube-vocab-counter{font-size:12px!important}
+ .youtube-vocab-navigator .visual-word-label strong{font-size:13px}
+ .youtube-vocab-navigator .visual-word-label>span:not(.visual-word-operator){font-size:12px}
+}

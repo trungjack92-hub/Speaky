@@ -85,8 +85,11 @@
      // whole picture, including portrait and before/after storytelling art.
      const fit=()=>{
       if(item.image.naturalWidth>0&&item.image.naturalHeight>0){
-       const width=Math.min(440,240*item.image.naturalWidth/item.image.naturalHeight);
-       strip.style.setProperty('--visual-natural-width',width+'px');
+       const aspect=item.image.naturalWidth/item.image.naturalHeight;
+       const portrait=aspect<1;
+       card.dataset.visualShape=portrait?'portrait':'landscape';
+       const width=Math.min(560,(portrait?360:340)*aspect);
+       card.style.setProperty('--visual-natural-width',width+'px');
       }
      };
      item.image.addEventListener('load',fit,{once:true});
@@ -94,21 +97,25 @@
     }
     tile.append(item.link);images.push(item.image);
    }
-   tile.append(make('strong','',t.label),make('span','',vi?t.vi:t.en));
+   // The full phrase and its meaning are already in the card header.
+   // Keep distinct component captions, and keep all labels in the lightbox.
+   const duplicateCaption=v.tiles.length===1&&canonical(t.label)===canonical(word.phrase);
+   if(!duplicateCaption){
+    tile.append(make('strong','',t.label),make('span','',vi?t.vi:t.en));
+   }else strip.classList.add('visual-no-caption');
    labels.append(tile);
   });
   strip.append(labels);
-  // V4.2: full-width title and meaning first, images below, comparisons last.
-  const top=main.querySelector('.youtube-vocab-top');
-  const body=make('div','visual-word-body');
-  const text=make('div','visual-word-text');
-  [...main.children].filter(node=>node!==top).forEach(node=>text.append(node));
-  body.append(text,strip);main.append(body);
+  // The caller owns the card body: full-width title first, then photo
+  // and comparison. A single tile gets an adaptive two-column layout.
   card.classList.add('has-visual-building');
+  card.dataset.visualCount=String(v.tiles.length);
+  if(v.tiles.length===1&&!card.dataset.visualShape)card.dataset.visualShape='landscape';
   images.forEach(image=>image.addEventListener('error',()=>{
-   if(v.version===1){strip.remove();body.classList.add('visual-word-unavailable');}
+   if(v.version===1||v.tiles.length===1){strip.remove();card.classList.remove('has-visual-building');delete card.dataset.visualCount;delete card.dataset.visualShape;}
    else{image.removeAttribute('src');image.parentElement.disabled=true;image.classList.add('visual-word-tile-unavailable');}
   },{once:true}));
+  return strip;
  }
  window.SpeakyVisualWordBuilding={mount,visibleWords,duplicateTarget};
 })();

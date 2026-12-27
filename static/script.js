@@ -769,7 +769,7 @@ function lessonTimestamp(seconds) {
  return [pad(Math.floor(whole / 3600)), pad(Math.floor(whole / 60) % 60), pad(whole % 60)].join(':');
 }
 
-function lessonPlayback(host, data) {
+function lessonPlayback(host, data, {manualRange=true}={}) {
  const vi = lang === 'vi';
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
@@ -840,14 +840,15 @@ function lessonPlayback(host, data) {
  fields.append(loop);
  controls.append(fields);
  if (!frame) status.textContent = vi ? 'Mở video để nghe.' : 'Open the video to listen.';
- host.append(controls, status);
+ if(manualRange)host.append(controls);
+ host.append(status);
  return {
   run,
   stopCardRepeat(card) {
    if(active&&card?.contains(active)){clear();controller?.stopRepeat();}
   },
   repeat(cue, button) {
-   if ((data.native_cue_timing || data.transcript_source==='gemini_audio' || data.media_source==='omny') && cue.end - cue.start <= 20) run(cue.start, cue.end, true, button);
+   if (!manualRange || ((data.native_cue_timing || data.transcript_source==='gemini_audio' || data.media_source==='omny') && cue.end - cue.start <= 20)) run(cue.start, cue.end, true, button);
    else {
     controls.open = true;
     inputs[0].value = lessonTimestamp(cue.start);
@@ -979,7 +980,7 @@ function youtubeVocabulary(host, data, words) {
  const content=el('div',null,'youtube-vocab-scroll');
  content.append(groupHost,empty);
  host.append(tools,content,navigation);
- const playback = lessonPlayback(content, data);
+ const playback = lessonPlayback(content, data,{manualRange:false});
  const cues = data.segments || [];
  let items=[], updating=false;
  const adminUpgrade=window.SpeakyAuth?.role?.()==='admin'&&/^[a-f0-9]{32}$/.test(data.history_id||'');
@@ -1049,14 +1050,17 @@ function youtubeVocabulary(host, data, words) {
     form.append(el('strong',vi?'Mẫu dùng: ':'Study form: '),document.createTextNode(studyForm));
     left.append(form);
    }
-   window.SpeakyVisualWordBuilding?.mount(word,left,card,lang);
    card.append(left);
+   const visual=window.SpeakyVisualWordBuilding?.mount(word,left,card,lang);
    const thinking=thinkingPanel(word);
-   if(thinking){card.className+=' has-thinking';card.append(thinking);}
+   if(thinking)card.classList.add('has-thinking');
+   const body=visual?el('div',null,'youtube-vocab-media-content'):card;
+   if(visual){body.append(visual);card.append(body);}
+   if(thinking)body.append(thinking);
    if(!thinking){
     const missing=el('div',null,'youtube-vocab-missing-thinking');
     missing.append(el('small',vi?'Phần so sánh đang chờ bổ sung.':'Wording comparison pending.'));
-    card.append(missing);
+    body.append(missing);
    }
    const group=isExtra(word)?extraSection:topicGroup(word);
    group.append(card);

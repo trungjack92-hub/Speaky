@@ -12,7 +12,7 @@ from visual_word_building import reviewed_v4, hidden_duplicate
 import vocabulary_quality_v42 as quality
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000019'
+RELEASE = '000000020'
 DATA_TARGET = '000000009'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
