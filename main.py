@@ -7,6 +7,7 @@ import unified_video
 import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
 import visual_word_building as visual_building
+import visual_word_building_v2 as visual_building_v2
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -2363,9 +2364,9 @@ def _upgrade_one(key, lang):
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']
     outcome['vocabulary_added']=topics['added']
-    visuals=visual_building.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
+    visuals=visual_building_v2.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
         request_json=comparison_response,
-        render=lambda plan:visual_building.generate_image(OpenAI(timeout=180,max_retries=0),plan),
+        render=lambda tiles:visual_building_v2.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
         backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     # Recheck the current lesson after the visual stage. Only certify if every
     # required data component is actually ready; do not regenerate comparisons.
@@ -2379,6 +2380,8 @@ def _upgrade_one(key, lang):
     outcome['review_required']=final['review_required']
     outcome['remaining']=final['remaining']
     outcome['visual_generated']=visuals['generated']
+    outcome['visual_reused']=visuals['reused']
+    outcome['visual_batches']=visuals['batches']
     outcome['visual_pending']=visuals['remaining']
     if visuals.get('error_detail'):
         outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),visuals['error_detail']]))

@@ -52,20 +52,24 @@ def clean_plan(value):
     return {'mode': value['mode'], 'tiles': out}
 
 def valid(value):
-    if not isinstance(value, dict) or value.get('version') != VERSION or not isinstance(value.get('asset'), str) or not ASSET.fullmatch(value['asset']):
+    if not isinstance(value, dict) or value.get('version') not in (1,2):
+        return False
+    if value['version']==1 and (not isinstance(value.get('asset'),str) or not ASSET.fullmatch(value['asset'])):
         return False
     tiles = value.get('tiles')
     if not isinstance(tiles, list) or not 2 <= len(tiles) <= 4 or value.get('mode') not in ('sequence', 'equation'):
         return False
     if value['mode'] == 'equation' and len(tiles) < 3:
         return False
-    return all(isinstance(t, dict) and all(_short(t.get(k), n) for k,n in [('label',120),('vi',160),('en',160)]) for t in tiles)
+    return all(isinstance(t,dict) and all(_short(t.get(k),n) for k,n in [('label',120),('vi',160),('en',160)])
+               and (value['version']==1 or isinstance(t.get('asset'),str) and ASSET.fullmatch(t['asset'])) for t in tiles)
 
 def pending(entries):
     return sum(eligible(w) and not valid(w.get(FIELD)) for w in entries)
 
 def has_asset(data, asset):
-    return any(eligible(w) and valid(w.get(FIELD)) and w[FIELD]['asset'] == asset for w in words(data))
+    return any(eligible(w) and valid(w.get(FIELD)) and
+               (w[FIELD].get('asset')==asset or any(t.get('asset')==asset for t in w[FIELD]['tiles'])) for w in words(data))
 
 def signature(w):
     # Do not share across different source/context meanings. Both text fields
@@ -220,9 +224,12 @@ def upgrade(key,lang,*,db_for,lock,request_json,render,backup,public_access):
 
 def load_asset(conn,asset):
     if not isinstance(asset,str) or not ASSET.fullmatch(asset): return None
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='visual_word_assets'").fetchone(): return None
-    row=conn.execute('SELECT image FROM visual_word_assets WHERE id=? AND image IS NOT NULL',(asset,)).fetchone()
-    return row[0] if row else None
+    # Both formats share the same existing read-only, access-checked URL.
+    for table in ('visual_word_assets','visual_shared_tiles'):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+            row=conn.execute("SELECT image FROM "+table+" WHERE id=? AND image IS NOT NULL",(asset,)).fetchone()
+            if row:return row[0]
+    return None
 
 def referenced(conn,asset,public=False):
     table='public_lessons' if public else 'lessons'

@@ -55,6 +55,9 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   if(error&&result.lesson_version?.status!=='current'){status.textContent=error.detail;ownJob=null;return;}
   if(result.lesson_version?.status==='current'){
    status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
+   if(ownJob&&job?.id===ownJob&&((job.visual_batches||0)+(job.visual_reused||0)>0)){
+    status.textContent+=' '+t('Lượt tạo ảnh: ','Image requests: ')+(job.visual_batches||0)+' · '+t('Ô ảnh mới: ','New tiles: ')+(job.visual_generated||0)+' · '+t('Ô dùng lại: ','Reused tiles: ')+(job.visual_reused||0);
+   }
   }else if(!result.available){
    status.textContent=t('Cần kiểm tra dữ liệu; chưa có bản nâng cấp tự động phù hợp.','Needs review; no automatic upgrade is available.');
   }else{
@@ -74,7 +77,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   try{
    result=await read();
    if(!result||result.job?.status==='running'||!result.available)return;
-   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, phân loại nếu cần và tạo ảnh cho các cụm chưa có ảnh (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, classify if needed and create missing illustrations (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
+   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, phân loại nếu cần và dùng thư viện chung và tạo ảnh còn thiếu theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, classify if needed and reuse shared images and batch missing tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
    const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
    result=await read();
   }catch(e){error=e.message;}
@@ -106,6 +109,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
   const running=job?.status==='running';all.disabled=starting||running||![...entries.values()].some(x=>x.available);stop.hidden=!running;stop.disabled=!!job?.stop_requested;
   const remaining=[...entries.values()].filter(x=>x.available).length;
   status.textContent=lastError|| (job?.total ? t('Nâng cấp: ','Upgrade: ')+job.done+'/'+job.total+' · '+t('Thành công ','Updated ')+job.upgraded+' · '+t('Một phần ','Partial ')+(job.partial||0)+' · '+t('Lỗi ','Failed ')+job.failed+(running?'':job.status==='stopped'?t(' · Đã dừng',' · Stopped'):t(' · Hoàn tất',' · Finished')) : t('Bài cần nâng cấp: ','Lessons with updates: ')+remaining);
+  if(job&&((job.visual_batches||0)+(job.visual_reused||0)>0))status.textContent+=' · '+t('Lượt yêu cầu ảnh: ','Image requests: ')+(job.visual_batches||0)+' · '+t('Ô mới: ','New tiles: ')+(job.visual_generated||0)+' · '+t('Ô dùng lại: ','Reused tiles: ')+(job.visual_reused||0);
   if(release)status.textContent=t('Phiên bản hệ thống ','System release ')+release+' · '+status.textContent;
   if(job?.errors?.length){status.textContent+=' · '+job.errors[0].detail;}
   redraw();

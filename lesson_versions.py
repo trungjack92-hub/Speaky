@@ -10,7 +10,7 @@ import re
 from semantic_vocabulary_v2 import missing as missing_topics, is_extra
 from visual_word_building import pending as missing_visuals
 
-RELEASE = '000000011'
+RELEASE = '000000012'
 DATA_TARGET = '000000005'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'

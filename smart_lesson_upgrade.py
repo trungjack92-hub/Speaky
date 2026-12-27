@@ -9,8 +9,8 @@ import uuid
 from copy import deepcopy
 from fastapi import HTTPException
 
-VERSION = 5
-MIGRATION = 'visual-word-building-v1'
+VERSION = 6
+MIGRATION = 'visual-word-building-v2'
 
 
 def parts(data):
@@ -56,7 +56,7 @@ class UpgradeJobs:
                 raise HTTPException(409, 'A lesson upgrade is already running.')
             job = {'id': uuid.uuid4().hex, 'status': 'running', 'total': len(ids),
                    'done': 0, 'upgraded': 0, 'partial': 0, 'skipped': 0, 'failed': 0,
-                   'current': None, 'stop_requested': False, 'errors': []}
+                   'current': None, 'stop_requested': False, 'errors': [], 'visual_batches':0, 'visual_generated':0, 'visual_reused':0}
             self.job = job
         context = contextvars.copy_context()
         def run():
@@ -70,10 +70,13 @@ class UpgradeJobs:
                     try:
                         outcome = context.run(worker, key)
                         with self.lock:
+                            if isinstance(outcome,dict):
+                                for name in ('visual_batches','visual_generated','visual_reused'):
+                                    job[name]+=outcome.get(name,0)
                             if isinstance(outcome,dict) and (outcome['remaining'] or outcome.get('topics_pending') or outcome.get('visual_pending') or outcome.get('review_required')):
                                 job['partial'] += 1
                                 if len(job['errors']) < 100:
-                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending. Grouped {outcome.get('topics_grouped',0)}; added {outcome.get('vocabulary_added',0)}; {outcome.get('topics_pending',0)} still need grouping. Images created {outcome.get('visual_generated',0)}; {outcome.get('visual_pending',0)} still missing." + (" Other components need review; version retained." if outcome.get('review_required') else "") + (" "+outcome['error_detail'] if outcome.get('error_detail') else "")})
+                                    job['errors'].append({'id':key,'detail':f"Saved {outcome['updated']} comparison(s); {outcome['remaining']} still pending. Grouped {outcome.get('topics_grouped',0)}; added {outcome.get('vocabulary_added',0)}; {outcome.get('topics_pending',0)} still need grouping. New image tiles {outcome.get('visual_generated',0)}; reused {outcome.get('visual_reused',0)}; image requests {outcome.get('visual_batches',0)}; {outcome.get('visual_pending',0)} still missing." + (" Other components need review; version retained." if outcome.get('review_required') else "") + (" "+outcome['error_detail'] if outcome.get('error_detail') else "")})
                             else:
                                 changed=outcome.get('changed') if isinstance(outcome,dict) else outcome
                                 job['upgraded' if changed else 'skipped'] += 1
