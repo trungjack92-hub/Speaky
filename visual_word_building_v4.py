@@ -241,7 +241,17 @@ def labels_fit(word,labels):
     if p=='good and crusty':return labels=={'crusty'}
     return True
 
-def validate_plan(raw,word,image_available,entries=()):
+def anchor_labels_fit(word,earlier):
+    # V6.4: earlier components remain intact; final panel teaches the whole.
+    p=v2.canonical(word['phrase'])
+    labels={v2.canonical(x) for x in earlier}
+    if p in ('looks stunning','look stunning','good and crusty'):return True
+    if 'soggy patch' in p:return {'soggy','patch'}<=labels
+    if pile_phrase(word):return bool(labels & {'pile','a pile'}) and 'rubbish' in labels
+    return wide.fits(word,{wide.normalize(x) for x in labels})
+
+
+def validate_plan(raw,word,image_available,entries=(),*,anchor=False):
     if not isinstance(raw,dict) or raw.get('decision') not in ('keep','none','replace','duplicate') or raw.get('priority') not in ('core','extra'):
         return None
     reason=v1._short(raw.get('reason'),400)
@@ -269,7 +279,7 @@ def validate_plan(raw,word,image_available,entries=()):
     if not isinstance(tiles,list) or not 1<=len(tiles)<=4:return None
     if len(tiles)==1 and mode!='single' or len(tiles)>1 and mode not in ('sequence','equation') or mode=='equation' and len(tiles)<3:return None
     cleaned=[];labels=set();old_indexes=set()
-    for t in tiles:
+    for pos,t in enumerate(tiles):
         if not isinstance(t,dict):return None
         index=t.get('old_tile')
         if index is not None:
@@ -282,10 +292,16 @@ def validate_plan(raw,word,image_available,entries=()):
             clean={k:v1._short(t.get(k),n) for k,n in [('label',120),('vi',160),('en',160),('scene',500),('sense',160),('variant',200)]}
             if not all(clean.values()) or not v2.canonical(clean['sense']) or not v2.canonical(clean['variant']):return None
             label=clean['label']
+        final=anchor and pos==len(tiles)-1
+        if final:
+            label=v1._short(word['phrase'],120)
+            clean['label']=label
         ident=v2.canonical(label)
-        if not ident or ident in labels or bad_label(label):return None
+        if not ident or ident in labels or (not final and bad_label(label)):return None
         labels.add(ident);cleaned.append(clean)
-    if not labels_fit(word,labels) or (pile_phrase(word) and not pile_labels(labels)):return None
+    if anchor:
+        if not anchor_labels_fit(word,[t['label'] for t in cleaned[:-1]]):return None
+    elif not labels_fit(word,labels) or (pile_phrase(word) and not pile_labels(labels)):return None
     return {**result,'mode':mode,'tiles':cleaned}
 
 def _response(response):

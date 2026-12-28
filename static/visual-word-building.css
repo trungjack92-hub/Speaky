@@ -275,3 +275,6 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
 /* Direct contrast compares states, not chronological events. */
 .visual-meaning-contrast .visual-word-label:not(:last-child)::after{content:"↔"}
 .visual-meaning-contrast.visual-word-count-4 .visual-word-label:nth-child(2)::after{content:none}
+
+/* The final panel repeats the exact learned phrase. */
+.visual-word-label.visual-target-anchor > strong { color: #17677b; font-weight: 800; }

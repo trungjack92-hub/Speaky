@@ -105,7 +105,9 @@
    }
    // The full phrase and its meaning are already in the card header.
    // Keep distinct component captions, and keep all labels in the lightbox.
-   const duplicateCaption=v.tiles.length===1&&canonical(t.label)===canonical(word.phrase);
+   const anchored=word.visual_meaning_v60?.anchor_revision===1&&i===v.tiles.length-1&&t.label===word.phrase.trim();
+   if(anchored)tile.classList.add('visual-target-anchor');
+   const duplicateCaption=!anchored&&v.tiles.length===1&&canonical(t.label)===canonical(word.phrase);
    if(!duplicateCaption){
     tile.append(make('strong','',t.label),make('span','',vi?t.vi:t.en));
    }else strip.classList.add('visual-no-caption');

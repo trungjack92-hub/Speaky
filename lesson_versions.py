@@ -15,8 +15,8 @@ import vocabulary_extraction_v53 as extraction
 import visual_meaning_v60 as meaning_visual
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000033'
-DATA_TARGET = '000000014'
+RELEASE = '000000034'
+DATA_TARGET = '000000015'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'

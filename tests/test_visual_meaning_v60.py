@@ -10,7 +10,7 @@ from test_visual_word_building_v2 import sheet,tile
 
 def reply(data):return SimpleNamespace(status='completed',output_text=json.dumps(data))
 def plan():
-    return {'id':1,'decision':'replace','kind':'abstract','reason':'Show skepticism then acceptance of the plan.','mode':'sequence','method':'contrast','target_meaning':'accept a plan','direct_ok':True,'contrast_ok':True,'evidence':['skeptical player standing beside the plan','same player actively adopting the plan'],'tiles':[tile('Not convinced','skepticism','arms crossed in front of tactical plan'),tile('Accept the idea','acceptance','same player places tactical marker')]}
+    return {'id':1,'decision':'replace','kind':'abstract','reason':'Show skepticism then acceptance of the plan.','mode':'sequence','method':'contrast','target_meaning':'accept a plan','direct_ok':True,'contrast_ok':True,'target_ok':True,'target_index':2,'evidence':['skeptical player standing beside the plan','same player actively adopting the plan'],'tiles':[tile('Not convinced','skepticism','arms crossed in front of tactical plan'),tile('Accept the idea','acceptance','same player places tactical marker')]}
 
 class V60(unittest.TestCase):
     def setUp(self):
@@ -40,7 +40,7 @@ class V60(unittest.TestCase):
         self.assertEqual(len(images),2)
         if self.qa_mode=='unknown':return reply({})
         passed=self.qa_mode=='pass'
-        return reply({'approved':passed,'anatomy_ok':passed,'meaning_ok':True,'comparison_ok':True,'direct_ok':True,'contrast_ok':True,'visual_guess':'Skepticism compared with acceptance','evidence':['First player hesitates','Same player adopts the plan'],'reason':'Passed all checks' if passed else 'Extra arm detected'})
+        return reply({'approved':passed,'anatomy_ok':passed,'meaning_ok':True,'comparison_ok':True,'direct_ok':True,'contrast_ok':True,'target_ok':True,'target_index':2,'visual_guess':'Skepticism compared with acceptance','evidence':['First player hesitates','Same player adopts the plan'],'reason':'Passed all checks' if passed else 'Extra arm detected'})
     def run_job(self,review=None):
         return v.upgrade('a','vi',db_for=self.db,lock=threading.Lock(),request_review=review or self.review,request_qa=self.qa,render=self.render,backup=lambda *a:None,public_access=False)
     def test_anatomy_reject_preserve_then_replace(self):
@@ -61,7 +61,7 @@ class V60(unittest.TestCase):
         w=v1.words(self.old)[0];p=plan();p['tiles']=p['tiles'][:1];p['mode']='single'
         self.assertIsNone(v.validate(p,w,True));p=plan();p['kind']='concrete';self.assertIsNone(v.validate(p,w,True))
         p=plan();p['tiles'][1]['scene']=p['tiles'][0]['scene'];self.assertIsNone(v.validate(p,w,True))
-        p=plan();p['tiles'].append(tile('Put into action','implementation','team executes plan'));p['evidence'].append('Team follows the plan');self.assertEqual(len(v.validate(p,w,True)['tiles']),3)
+        p=plan();p['tiles'].append(tile('Put into action','implementation','team executes plan'));p['evidence'].append('Team follows the plan');p['target_index']=3;self.assertEqual(len(v.validate(p,w,True)['tiles']),3)
         self.assertFalse(v.qa_ok({'approved':True,'anatomy_ok':False,'meaning_ok':True,'comparison_ok':True,'reason':'Three hands'}))
         self.assertIsNone(v.validate({'decision':'keep','kind':'abstract','reason':'clear','anatomy_ok':True,'meaning_ok':True,'comparison_ok':True},w,True))
     def test_text_only_archives(self):
@@ -71,6 +71,6 @@ class V60(unittest.TestCase):
     def test_concrete_good_image_kept(self):
         data=json.loads(json.dumps(self.old));w=v1.words(data)[0];w['phrase']='a cup';w['category']='Key vocabulary';w[v1.FIELD]['tiles'][0]['label']='a cup'
         with self.db('admin') as c:c.execute('UPDATE lessons SET data=?',(json.dumps(data),))
-        r=self.run_job(lambda *a:reply({'items':[{'id':1,'decision':'keep','kind':'concrete','method':'direct','target_meaning':'a small drinking container','evidence':['A cup clearly visible'],'direct_ok':True,'contrast_ok':True,'reason':'Direct clear object','anatomy_ok':True,'meaning_ok':True,'comparison_ok':True}]}))
+        r=self.run_job(lambda *a:reply({'items':[{'id':1,'decision':'keep','kind':'concrete','method':'direct','target_meaning':'a small drinking container','evidence':['A cup clearly visible'],'direct_ok':True,'contrast_ok':True,'target_ok':True,'target_index':1,'reason':'Direct clear object','anatomy_ok':True,'meaning_ok':True,'comparison_ok':True}]}))
         self.assertEqual(r['remaining'],0);self.assertEqual(self.renders,0);self.assertEqual(v1.words(self.saved())[0][v1.FIELD],w[v1.FIELD])
 if __name__=='__main__':unittest.main()

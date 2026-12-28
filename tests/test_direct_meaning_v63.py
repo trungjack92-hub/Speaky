@@ -31,12 +31,12 @@ class Rules(unittest.TestCase):
         w=old_bad({})
         p=v.approved_example(w,{'title':'Gary Neville Podcast'})
         self.assertEqual(p['method'],'contrast')
-        self.assertEqual([x['label'] for x in p['tiles']],['Well-organised','All over the place'])
+        self.assertEqual([x['label'] for x in p['tiles']],['Well-organised','all over the place'])
         self.assertTrue(all('no scoreboard' in x['scene'].lower() for x in p['tiles']))
         self.assertIsNone(v.approved_example(w,{'title':'Shopping in the city'}))
     def test_qa_requires_direct_visual_evidence(self):
         r={k:True for k in v.QA_FLAGS}
-        r.update(reason='Clear visual',visual_guess='organized vs scattered',evidence=['compact formation','open defensive gaps'])
+        r.update(target_index=2,reason='Clear visual',visual_guess='organized vs scattered',evidence=['compact formation','open defensive gaps'])
         self.assertTrue(v.qa_ok(r,2))
         for key in ('direct_ok','contrast_ok','visual_guess','evidence'):
             self.assertFalse(v.qa_ok({k:x for k,x in r.items() if k!=key},2))
@@ -64,7 +64,7 @@ class Upgrade(base.V60):
         w[v.FIELD]={'version':6,'descriptor_hash':v.digest(w),'kind':'concrete','reason':'old good'}
         with self.db('admin') as c:c.execute('UPDATE lessons SET data=?',(json.dumps(data),))
         raw={'id':1,'decision':'keep','kind':'concrete','reason':'clear cup','method':'direct','target_meaning':'cup',
-             'evidence':['cup with a handle'],'direct_ok':True,'contrast_ok':True,'anatomy_ok':True,'meaning_ok':True,'comparison_ok':True}
+             'evidence':['cup with a handle'],'target_ok':True,'target_index':1,'direct_ok':True,'contrast_ok':True,'anatomy_ok':True,'meaning_ok':True,'comparison_ok':True}
         r=self.run_job(lambda *a:base.reply({'items':[raw]}))
         self.assertEqual(r['remaining'],0);self.assertEqual(r['batches'],0)
         new=v1.words(self.saved())[0];self.assertTrue(v.reviewed(new));self.assertEqual(new[v1.FIELD],w[v1.FIELD]);self.assertNotIn(v.ARCHIVE,new)
