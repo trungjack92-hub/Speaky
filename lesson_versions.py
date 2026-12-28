@@ -13,7 +13,7 @@ import vocabulary_quality_v42 as quality
 import vocabulary_chunks_v52 as chunks
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000027'
+RELEASE = '000000028'
 DATA_TARGET = '000000011'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
