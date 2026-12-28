@@ -11,7 +11,7 @@ function renderLessonVersion(host,info,locale,compact=false){
  if(compact)return;
  const detail=el('details',null,'lesson-version-details');detail.open=!!expanded;
  detail.append(el('summary',t('Phiên bản hệ thống ','System release ')+info.release_code+' · '+t('Mục tiêu ','Target ')+info.target_version));
- const names={overview:'Overview',captions:t('Phụ đề','Captions'),listening_lab:'Listening Lab',vocabulary:t('Từ vựng','Vocabulary'),vocabulary_topics:t('Nhóm chủ đề từ vựng','Vocabulary topics'),vocabulary_quality:t('Chất lượng từ vựng','Vocabulary learning value'),visual_building:t('Hình ảnh & đánh giá ngữ nghĩa','Semantic visual review'),vocabulary_chunks:t('Cụm từ ngắn dễ nhớ','Memorable vocabulary chunks'),grammar:'Grammar',discussion:'Discussion'};
+ const names={overview:'Overview',captions:t('Phụ đề','Captions'),listening_lab:'Listening Lab',vocabulary:t('Từ vựng','Vocabulary'),vocabulary_topics:t('Nhóm chủ đề từ vựng','Vocabulary topics'),vocabulary_quality:t('Không lọc theo điểm AI','No AI score filtering'),vocabulary_extraction:t('Độ bao phủ từ vựng','Vocabulary coverage'),visual_building:t('Hình ảnh & đánh giá ngữ nghĩa','Semantic visual review'),vocabulary_chunks:t('Cụm từ ngắn dễ nhớ','Memorable vocabulary chunks'),grammar:'Grammar',discussion:'Discussion'};
  const labels={ready:t('Đạt kiểm tra','Validated'),runtime:t('Theo giao diện hiện tại','Current runtime'),update:t('Thiếu dữ liệu','Missing data'),review:t('Cần kiểm tra','Needs review')};
  for(const [key,part] of Object.entries(info.components||{})){
   const row=el('div',null,'lesson-version-component');
@@ -48,7 +48,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   button.disabled=busy||running;
   button.textContent=running&&job.current===id?t('Đang nâng cấp…','Upgrading…'):t('↻ Nâng cấp bài học','↻ Upgrade lesson');
   if(running){
-   status.textContent=job.current===id?t('Đang cập nhật bài học… Còn '+(result.visual_pending||0)+' cụm cần lọc/kiểm tra ảnh.','Updating lesson… '+(result.visual_pending||0)+' vocabulary/visual reviews pending.'):t('Đang có tiến trình nâng cấp khác.','Another upgrade is running.');
+   status.textContent=job.current===id?t('Đang cập nhật bài học… Còn '+(result.visual_pending||0)+' cụm cần kiểm tra ảnh.','Updating lesson… '+(result.visual_pending||0)+' visual reviews pending.'):t('Đang có tiến trình nâng cấp khác.','Another upgrade is running.');
    clearTimeout(timer);timer=setTimeout(refresh,2000);return;
   }
   const error=ownJob&&job?.id===ownJob?job.errors?.find(e=>e.id===id):null;
@@ -57,13 +57,14 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
    status.textContent=t('Cần đồng bộ từ vựng và ngữ pháp với bài học Member.','Run the upgrade to synchronize vocabulary and grammar with the member lesson.');
   }else if(result.lesson_version?.status==='current'){
    status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
+   if(ownJob&&job?.id===ownJob&&job.vocabulary_added>0)status.textContent+=' '+t('Đã bổ sung ','Added ')+job.vocabulary_added+t(' cụm từ.',' expressions.');
    if(ownJob&&job?.id===ownJob&&((job.visual_batches||0)+(job.visual_reused||0)>0)){
     status.textContent+=' '+t('Lượt tạo ảnh: ','Image requests: ')+(job.visual_batches||0)+' · '+t('Ô ảnh mới: ','New tiles: ')+(job.visual_generated||0)+' · '+t('Ô dùng lại: ','Reused tiles: ')+(job.visual_reused||0);
    }
   }else if(!result.available){
    status.textContent=t('Cần kiểm tra dữ liệu; chưa có bản nâng cấp tự động phù hợp.','Needs review; no automatic upgrade is available.');
   }else{
-   status.textContent=result.topics_pending?t('Cần kiểm tra lại cách phân loại từ vựng theo ngữ cảnh.','Vocabulary needs contextual classification review.'):result.pending?t('Còn '+result.pending+' cụm cần bổ sung.','Pending '+result.pending+' comparisons.'):result.visual_pending?t('Còn '+result.visual_pending+' cụm cần lọc/kiểm tra ảnh.','Vocabulary/visual reviews pending: '+result.visual_pending+'.'):t('Có thể kiểm tra và cập nhật phiên bản.','Version can be validated and updated.');
+   status.textContent=result.extraction_pending?t('Có '+result.vocabulary_count+' cụm; đề xuất bổ sung khoảng '+result.extraction_pending+' cụm nếu phù hợp.',''+result.vocabulary_count+' expressions; suggested coverage gap '+result.extraction_pending+'.'):result.topics_pending?t('Cần kiểm tra lại cách phân loại từ vựng theo ngữ cảnh.','Vocabulary needs contextual classification review.'):result.pending?t('Còn '+result.pending+' cụm cần bổ sung.','Pending '+result.pending+' comparisons.'):result.visual_pending?t('Còn '+result.visual_pending+' cụm cần kiểm tra ảnh.','Visual reviews pending: '+result.visual_pending+'.'):t('Có thể kiểm tra và cập nhật phiên bản.','Version can be validated and updated.');
   }
   ownJob=null;
  }
@@ -79,7 +80,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   try{
    result=await read();
    if(!result||result.job?.status==='running'||!result.available)return;
-   if(!confirm(result.visual_pending||result.topics_pending?t('Nâng cấp phần còn thiếu, lọc chất lượng từ vựng, rút gọn cụm dài phù hợp, ẩn mục trùng lặp, đánh giá ảnh cũ, giữ ảnh tốt, dùng lại thư viện và chỉ tạo ảnh cần thiết theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, review learning value, shorten suitable long phrases, hide redundant cards, review old art, keep good images, reuse the library and batch necessary tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
+   if(!confirm(result.visual_pending||result.topics_pending||result.extraction_pending?t('Nâng cấp phần còn thiếu, bổ sung cụm từ từ phụ đề đã lưu, rút gọn cụm dài phù hợp, bỏ ẩn theo điểm AI, giữ ảnh cũ, dùng lại thư viện và chỉ tạo ảnh cần thiết theo lô Medium (hiện còn '+(result.visual_pending||0)+'). Có thể phát sinh phí AI; ảnh và nội dung đã lưu được giữ nguyên. Tiếp tục?','Upgrade missing data, fill vocabulary gaps from saved captions, shorten suitable long phrases, remove AI score filtering, preserve existing images, reuse the library and batch necessary tiles at Medium quality (currently '+(result.visual_pending||0)+'). AI charges may apply; existing content is retained. Continue?'):result.pending?t('Chỉ bổ sung '+result.pending+' cụm còn thiếu. Có thể phát sinh lượt AI. Tiếp tục?','Fill only '+result.pending+' missing comparisons. AI charges may apply. Continue?'):t('Chỉ kiểm tra và cập nhật phiên bản, không gọi AI. Tiếp tục?','Validate and update the version without AI. Continue?')))return;
    const job=await request('',{ids:[id],lang:locale});ownJob=job.id||null;
    result=await read();
   }catch(e){error=e.message;}
@@ -134,7 +135,7 @@ function mountLessonUpgrade(panel,tools,redraw,locale){
  refresh();
  return {decorate(info,row,x){const item=entries.get(x.id);const meta=el('div',null,'lesson-version-meta');renderLessonVersion(meta,item?.eligible?item:x.lesson_version,locale,true);if(meta.children.length)info.append(meta);const button=el('button',t('Nâng cấp','Upgrade'));button.type='button';
    button.disabled=!item?.available||starting||job?.status==='running';
-   if(item?.available){const hint=el('small',item.topics_pending?t('Cần kiểm tra phân loại từ vựng','Vocabulary classification review needed'):item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):item.visual_pending?t('Còn '+item.visual_pending+' cụm cần lọc/kiểm tra ảnh','Vocabulary/visual reviews pending: '+item.visual_pending):t('Có bản nâng cấp','Update available'));info.append(hint);}
+   if(item?.available){const hint=el('small',item.extraction_pending?t('Đề xuất bổ sung '+item.extraction_pending+' cụm','Suggested coverage gap: '+item.extraction_pending):item.topics_pending?t('Cần kiểm tra phân loại từ vựng','Vocabulary classification review needed'):item.pending?t('Còn ','Pending ')+item.pending+t(' cụm so sánh',' comparisons'):item.visual_pending?t('Còn '+item.visual_pending+' cụm cần kiểm tra ảnh','Visual reviews pending: '+item.visual_pending):t('Có bản nâng cấp','Update available'));info.append(hint);}
    else button.title=t('Không có bản nâng cấp tự động cần chạy.','No automatic upgrade is needed or available.');
    button.onclick=()=>start([x.id]);row.append(button);
 

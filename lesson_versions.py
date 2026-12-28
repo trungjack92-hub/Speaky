@@ -11,10 +11,11 @@ from semantic_vocabulary_v2 import missing as missing_topics, is_extra
 from visual_word_building import reviewed_v4, hidden_duplicate
 import vocabulary_quality_v42 as quality
 import vocabulary_chunks_v52 as chunks
+import vocabulary_extraction_v53 as extraction
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000028'
-DATA_TARGET = '000000011'
+RELEASE = '000000029'
+DATA_TARGET = '000000012'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
@@ -76,7 +77,7 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     overview_ready=_text(overview.get('summary')) and _text(overview.get('takeaway'))
     grammar=a.get('grammar');grammar_ready=isinstance(grammar,list) and all(isinstance(x,dict) for x in grammar)
     vocab_valid=isinstance(words,list) and all(isinstance(w,dict) and _text(w.get('phrase')) for w in words)
-    primary=[w for w in words if not chunks.displayed_parent(w,words) and not is_extra(w) and not quality.hidden(w) and not hidden_duplicate(w,words) and not duplicate_target(w,words)] if vocab_valid else []
+    primary=[w for w in words if not chunks.displayed_parent(w,words) and not is_extra(w) and not hidden_duplicate(w,words) and not duplicate_target(w,words)] if vocab_valid else []
     known={w['phrase'] for w in grounded(primary,cues,limit=None)} if primary and cues else set()
     missing=[w['phrase'] for w in primary if w['phrase'] in known and not complete(w.get('thinking'),w['phrase'])] if vocab_valid else []
     blocked=[w['phrase'] for w in primary if w['phrase'] not in known] if vocab_valid else []
@@ -96,8 +97,10 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     topics_ready=vocab_valid and bool(cues) and topics_pending==0
     component('vocabulary_topics',topics_ready,TOPICS_TARGET,reason='contextual_classification_required',
               status='update' if cues and not topics_ready else None)
-    quality_pending=quality.pending(words if vocab_valid else [])
-    image_pending=sum(not chunks.displayed_parent(w,words) and quality.reviewed(w) and not quality.hidden(w) and not reviewed_v4(w,words) for w in words) if vocab_valid else 0
+    quality_pending=0
+    extraction_pending=extraction.pending(data) if vocab_valid else 0
+    component('vocabulary_extraction',extraction_pending==0,DATA_TARGET,reason='vocabulary_coverage_required',status='update' if extraction_pending else None)
+    image_pending=sum(not chunks.displayed_parent(w,words) and not extraction.has_art(w) and not reviewed_v4(w,words) for w in words) if vocab_valid else 0
     visual_pending=quality_pending+image_pending
     component('vocabulary_quality',vocab_valid and quality_pending==0,DATA_TARGET,
               reason='vocabulary_learning_value_review_required',status='update' if quality_pending else None)
@@ -111,7 +114,7 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     version=stored_version(data)
     return {'lesson_code':lesson_code(key),'data_version':version,'release_code':RELEASE,'target_version':DATA_TARGET,
             'components':components,'ready':ready,'pending':len(set(missing)),'blocked':len(set(blocked)),
-            'topics_pending':topics_pending,'quality_pending':quality_pending,'visual_pending':visual_pending+chunk_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or visual_pending or chunk_pending or (cues and topics_pending) else 'review'}
+            'topics_pending':topics_pending,'quality_pending':quality_pending,'extraction_pending':extraction_pending,'vocabulary_count':extraction.display_count(data),'vocabulary_suggested':extraction.target(data),'visual_pending':visual_pending+chunk_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or visual_pending or chunk_pending or extraction_pending or (cues and topics_pending) else 'review'}
 
 
 def stamp_if_ready(data,info):

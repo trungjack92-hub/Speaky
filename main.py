@@ -16,6 +16,7 @@ import visual_word_building_v3 as visual_building_v3
 import visual_word_building_v4 as visual_building_v4
 import vocabulary_quality_v42 as vocabulary_quality
 import vocabulary_chunks_v52 as vocabulary_chunks
+import vocabulary_extraction_v53 as extraction
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -1483,7 +1484,7 @@ def youtube_timeline(req: YouTubeVideoRequest, prefer_player: bool = False):
     raise HTTPException(422,'Could not determine the duration from the YouTube player. Reload the video or try another playable link.')
 
 
-YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the entire selected transcript, not just the first topic. Select useful, distinct items across: verb + object, phrasal verbs, natural collocations (including noun + adjective and noun phrases), common spoken expressions, idioms/slang where genuinely present, reusable sentence patterns, and high-value single words when appropriate. Never require a verb in every item. For a 15–30 second clip aim for 4–8 useful items, 30–60 seconds aim for 8–14, 60–180 seconds aim for 12–20, and 180–300 seconds aim for 20–30 if the transcript supports them. These are targets, not quotas: omit fillers, redundant near-duplicates, and invented expressions. A creative metaphor is not automatically a conventional idiom; classify it according to actual usage. Prefer 1–5 words (up to 6 normally). Break long clauses into distinct reusable chunks, not disconnected grammar; keep longer expressions only for genuinely useful indivisible patterns. For example fundamental breakthrough / life multiplanetary (study_form make life multiplanetary). For phrase, copy the shortest meaningful contiguous excerpt ACTUALLY PRESENT in the captions, even when split across adjacent caption lines; preserve inflections and wording. Do not silently correct missing articles, stutters or auto-caption wording. Optionally give study_form as a separate natural reusable form (base verb or grammatically natural example), clearly distinct from the actual quote; use an empty string when no normalization is needed. Include a concise meaning, context, example, ipa, workplace, casual, related (array of strings), category (one of Verb + object, Phrasal verb, Collocation, Spoken expression, Idiom, Slang, Sentence pattern, Key vocabulary). Preserve the original phrase, and keep descriptions concise. Order the three highest-value items first; cover the remaining captions. Do not fabricate source phrases or pad to a quota."""
+YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the entire selected transcript, not just the first topic. Select useful, distinct items across: verb + object, phrasal verbs, natural collocations (including noun + adjective and noun phrases), common spoken expressions, idioms/slang where genuinely present, reusable sentence patterns, and high-value single words when appropriate. Never require a verb in every item. For a 15–30 second clip aim for 4–8 useful items, 30–60 seconds aim for 8–14, 60–180 seconds aim for 12–20, and 180–300 seconds aim for 25–35 if the transcript supports them. These are targets, not quotas: omit fillers, redundant near-duplicates, and invented expressions. A creative metaphor is not automatically a conventional idiom; classify it according to actual usage. Prefer 1–5 words (up to 6 normally). Break long clauses into distinct reusable chunks, not disconnected grammar; keep longer expressions only for genuinely useful indivisible patterns. For example fundamental breakthrough / life multiplanetary (study_form make life multiplanetary). For phrase, copy the shortest meaningful contiguous excerpt ACTUALLY PRESENT in the captions, even when split across adjacent caption lines; preserve inflections and wording. Do not silently correct missing articles, stutters or auto-caption wording. Optionally give study_form as a separate natural reusable form (base verb or grammatically natural example), clearly distinct from the actual quote; use an empty string when no normalization is needed. Include a concise meaning, context, example, ipa, workplace, casual, related (array of strings), category (one of Verb + object, Phrasal verb, Collocation, Spoken expression, Idiom, Slang, Sentence pattern, Key vocabulary). Preserve the original phrase, and keep descriptions concise. Order the three highest-value items first; cover the remaining captions. Do not fabricate source phrases or pad to a quota."""
 
 
 # Learning explanations are interpretations of wording, never claims about a
@@ -1613,7 +1614,6 @@ def missing_youtube_thinking(words, segments, limit=30):
                if isinstance(w, dict) and isinstance(w.get('phrase'), str)
                and w['phrase'] in grounded
                and not vocabulary_topics.is_extra(w)
-               and not vocabulary_quality.hidden(w)
                and not vocabulary_chunks.displayed_parent(w,words)
                and not visual_building.hidden_duplicate(w,words)
                and not visual_building_v4.duplicate_target(w,words)
@@ -2067,7 +2067,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         if not isinstance(a,dict): raise ValueError()
         for k in ('vocabulary','grammar','tone','alternatives','segment_translations'):
             if not isinstance(a.get(k),list): a[k]=[]
-        a['vocabulary'] = vocabulary_topics.prepare_initial(youtube_vocabulary_chunks(a['vocabulary'], segs))
+        a['vocabulary'] = vocabulary_topics.prepare_initial(youtube_vocabulary_chunks(a['vocabulary'], segs,limit=35))
         thinking_repair_attempted = False
         pending_thinking = missing_youtube_thinking(a['vocabulary'], segs)
         if not spec and pending_thinking:
@@ -2302,6 +2302,7 @@ def _upgrade_plan(conn, key, data):
         if row:
             target = json.loads(row[0])
             sync = shared_learning.sync(data,target)
+            sync = extraction.sync_stamp(data,target) or sync
             sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_ready,apply_youtube_thinking)) or sync
             sync = vocabulary_topics.propagate(data,target) or sync
             sync = visual_building.propagate(data,target) or sync
@@ -2311,7 +2312,7 @@ def _upgrade_plan(conn, key, data):
         for pub,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND status='approved' AND kind='YouTube'",(key,)):
             copyright_pending=shared_learning.needs_upgrade(json.loads(raw)) or copyright_pending
     return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,'copyright_pending':copyright_pending,
-            'available':bool(copyright_pending or pending or info['visual_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
+            'available':bool(copyright_pending or pending or info['visual_pending'] or info['extraction_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
 
 def _upgrade_catalog():
@@ -2389,7 +2390,7 @@ def _request_upgrade_thinking(pending,cues,language,model,lang,existing=None):
 
 
 def _upgrade_one(key, lang):
-    # A completed V5.2 lesson only needs a local review-list refresh, not AI.
+    # V5.3 snapshots existing lesson data before any additive stage.
     with closing(db_for('admin')) as conn,conn:
         if PUBLIC_ACCESS:
             from public_feed import init
@@ -2397,6 +2398,7 @@ def _upgrade_one(key, lang):
         row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
         if row:
             current=json.loads(row[0]);plan=_upgrade_plan(conn,key,current)
+            extraction.backup_before_upgrade(conn,key,row[0],PUBLIC_ACCESS)
         else:raise HTTPException(404,'Lesson not found.')
     if (plan['copyright_pending'] or plan['publication_sync']) and plan['ready'] and plan['data_version']==lesson_versions.DATA_TARGET:
         with youtube_vocabulary_lock:
@@ -2411,15 +2413,13 @@ def _upgrade_one(key, lang):
             backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     try:
         topics=group_topics()
-    except HTTPException:
-        raise
     except Exception as exc:
-        error,_=_comparison_error(exc,lang)
-        raise error from None
+        error=exc if isinstance(exc,HTTPException) else _comparison_error(exc,lang)[0]
+        topics={'changed':False,'remaining':plan['topics_pending'],'added':0,'grouped':0,'error_detail':error.detail}
     chunks=vocabulary_chunks.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
         request_json=comparison_response,ground=youtube_vocabulary_chunks,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
-    quality=vocabulary_quality.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,
-        request_json=comparison_response,backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
+    extracted=extraction.upgrade(key,lang,db_for=db_for,lock=youtube_vocabulary_lock,ground=youtube_vocabulary_chunks,
+        request_json=comparison_response,thinking_guide=YOUTUBE_THINKING_GUIDE,thinking_shape=YOUTUBE_THINKING_SHAPE,backup=smart_upgrade.backup)
     try:
         outcome=_upgrade_comparisons(key,lang)
     except HTTPException as exc:
@@ -2431,17 +2431,19 @@ def _upgrade_one(key, lang):
                  'review_required':True,'error_detail':exc.detail}
     if topics['remaining']:
         outcome['review_required']=True
-    outcome['changed']=outcome['changed'] or topics['changed'] or quality['changed'] or chunks['changed']
+    outcome['changed']=outcome['changed'] or topics['changed'] or extracted['changed'] or chunks['changed']
+    if topics.get('error_detail'):outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),str(topics['error_detail'])]))
     if chunks.get('error_detail'):outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),chunks['error_detail']]))
-    if quality.get('error_detail'):
-        outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),quality['error_detail']]))
+    if extracted.get('error_detail'):
+        outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),extracted['error_detail']]))
     outcome['topics_pending']=topics['remaining']
     outcome['topics_grouped']=topics['grouped']
-    outcome['vocabulary_added']=topics['added']
+    outcome['vocabulary_added']=topics['added']+extracted['added']
+    outcome['extraction_pending']=extracted['remaining']
     visuals=visual_building_v4.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
         request_review=lambda model,task,images:visual_building_v4.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
         render=lambda tiles:visual_building_v4.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
-        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS,quality_gate=True)
+        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS,quality_gate=False,preserve_existing=True)
     # Recheck the current lesson after the visual stage. Only certify if every
     # required data component is actually ready; do not regenerate comparisons.
     with youtube_vocabulary_lock:
@@ -2537,6 +2539,7 @@ def _save_upgrade_updates(key,cues,updates):
             for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
                 public=json.loads(raw)
                 count=int(shared_learning.sync(latest,public))
+                count+=int(extraction.sync_stamp(latest,public))
                 count+=int(vocabulary_chunks.propagate(latest,public))
                 count+=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
                 count+=int(vocabulary_topics.propagate(latest,public))
@@ -2575,6 +2578,7 @@ def sync_imported_upgrade(key,data):
         for source in sources:
             if source:
                 public=json.loads(source[0])
+                changed+=int(extraction.sync_stamp(public,latest))
                 changed+=int(vocabulary_chunks.propagate(public,latest))
                 changed+=smart_upgrade.propagate(public,latest,youtube_thinking_ready,apply_youtube_thinking)
                 changed+=int(vocabulary_topics.propagate(public,latest))
@@ -2628,7 +2632,7 @@ def lesson_upgrade_detail(key: str,request: Request):
             from public_feed import init
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
-    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'visual_pending':plan['visual_pending'],'blocked':plan['blocked'],'available':plan['available'],
+    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'extraction_pending':plan['extraction_pending'],'vocabulary_count':plan['vocabulary_count'],'vocabulary_suggested':plan['vocabulary_suggested'],'visual_pending':plan['visual_pending'],'blocked':plan['blocked'],'available':plan['available'],
             'lesson_version':lesson_versions.summary(plan),'copyright_pending':plan['copyright_pending'],'job':job}
 
 

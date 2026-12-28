@@ -31,11 +31,11 @@ def displayed_parent(w,entries):
     if not isinstance(m,dict) or m.get('version')!=1 or m.get('decision')!='split' or m.get('signature')!=quality.signature(w):return False
     wanted=m.get('children')
     if not isinstance(wanted,list) or not wanted:return False
-    available={norm(x['phrase']) for x in entries if quality.eligible(x) and x is not w and not quality.hidden(x)}
+    available={norm(x['phrase']) for x in entries if quality.eligible(x) and x is not w}
     return all(p in available for p in wanted)
 
 def candidate(w,entries):
-    if not quality.eligible(w) or quality.hidden(w) or len(norm(w['phrase']).split())<7:return False
+    if not quality.eligible(w) or len(norm(w['phrase']).split())<7:return False
     from visual_word_building_v4 import duplicate_target
     if duplicate_target(w,entries):return False
     art=w.get('visual_building')
@@ -73,7 +73,7 @@ def validate(raw,parent,entries,cues,ground):
         matches=[w for w in entries if quality.eligible(w) and norm(w['phrase'])==phrase]
         if matches:
             # Reuse a single existing visible exact chunk; don't invent duplicates.
-            if len(matches)!=1 or quality.hidden(matches[0]) or displayed_parent(matches[0],entries):return None
+            if len(matches)!=1 or displayed_parent(matches[0],entries):return None
             children.append({'phrase':matches[0]['phrase']});continue
         child={'phrase':exact,'meaning':meaning.strip(),'category':category,'context':parent_text,
                SOURCE:{'phrase':parent_text,'meaning':parent.get('meaning','')}}
@@ -116,7 +116,7 @@ def propagate(source,target):
         if not isinstance(w.get(FIELD),dict) and isinstance(art,dict) and art.get('tiles'):continue
         if meta.get('decision')=='split' and displayed_parent(parent,src):
             for p in meta['children']:
-                child=next(x for x in src if quality.eligible(x) and norm(x['phrase'])==p and not quality.hidden(x))
+                child=next(x for x in src if quality.eligible(x) and norm(x['phrase'])==p)
                 existing=next((x for x in dst if quality.eligible(x) and norm(x['phrase'])==p),None)
                 if existing is None:dst.append(deepcopy(child));changed=True
                 elif SOURCE in child and SOURCE not in existing:existing[SOURCE]=deepcopy(child[SOURCE]);changed=True

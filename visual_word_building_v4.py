@@ -348,12 +348,13 @@ def suitable_plan(conn,word,plan):
         if 'old_tile' in t and not wide.landscape(v1.load_asset(conn,t['asset'])):return False
     return True
 
-def _attach(conn,key,cues,entries,backup,public_access):
+def _attach(conn,key,cues,entries,backup,public_access,preserve_existing=False):
     prior,latest=v1._lesson(conn,key)
     if latest.get('segments')!=cues:raise HTTPException(409,'Lesson captions changed; retry.')
     changed=0
+    from vocabulary_extraction_v53 import has_art
     for w in v1.words(latest):
-        if not v1.eligible(w):continue
+        if not v1.eligible(w) or (preserve_existing and has_art(w)):continue
         if v1.reviewed_v4(w,v1.words(latest)) and not (entries.get(v1.signature(w),({},{}))[1].get('decision')=='duplicate' and not v1.hidden_duplicate(w,v1.words(latest))):continue
         item=entries.get(v1.signature(w))
         if not item:continue
@@ -393,15 +394,16 @@ def _attach(conn,key,cues,entries,backup,public_access):
                 conn.execute('UPDATE public_lessons SET data=? WHERE id=?',(json.dumps(public,ensure_ascii=False),pub_id))
     return changed
 
-def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,quality_gate=False):
+def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,quality_gate=False,preserve_existing=False):
     import vocabulary_quality_v42 as quality
+    from vocabulary_extraction_v53 import has_art
     vi=lang=='vi';generated=reused=batches=changed=0;error=''
     with lock:
         try:
             with closing(db_for('admin')) as conn,conn:
                 _,data=v1._lesson(conn,key);cues=data.get('segments');init(conn)
                 all_words=[w for w in v1.words(data) if v1.eligible(w) and not displayed_parent(w,v1.words(data)) and not long_chunk_pending(w,v1.words(data))]
-                missing={v1.signature(w):w for w in all_words if (not quality_gate or (quality.reviewed(w) and not quality.hidden(w))) and (not v1.reviewed_v4(w,all_words) or (duplicate_target(w,all_words) and not v1.hidden_duplicate(w,all_words)))}
+                missing={v1.signature(w):w for w in all_words if (not preserve_existing or not has_art(w)) and (not quality_gate or (quality.reviewed(w) and not quality.hidden(w))) and (not v1.reviewed_v4(w,all_words) or (duplicate_target(w,all_words) and not v1.hidden_duplicate(w,all_words)))}
                 entries={sig:(w,p) for sig,w in missing.items() if (p:=_load_plan(conn,key,w)) and (p.get('decision')!='duplicate' or allowed_duplicate(w,p.get('duplicate_of'),all_words))}
                 for sig,w in missing.items():
                     plan=fixed_decision(w,all_words)
@@ -425,7 +427,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
                                     break
                     if suitable_plan(conn,w,plan):
                         _save_plan(conn,key,w,plan);entries[sig]=(w,plan)
-                changed+=_attach(conn,key,cues,entries,backup,public_access)
+                changed+=_attach(conn,key,cues,entries,backup,public_access,preserve_existing)
             needs=[(sig,w) for sig,w in missing.items() if sig not in entries]
             for start in range(0,len(needs),4):
                 if not os.getenv('OPENAI_API_KEY'):raise RuntimeError('missing provider key')
@@ -449,7 +451,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
                                 retained={t.get('old_tile') for t in plan.get('tiles',[])}
                                 if not {j+1 for j,good in enumerate(flags) if good}<=retained:continue
                             _save_plan(conn,key,w,plan);entries[sig]=(w,plan)
-                    changed+=_attach(conn,key,cues,entries,backup,public_access)
+                    changed+=_attach(conn,key,cues,entries,backup,public_access,preserve_existing)
             unique={}
             with closing(db_for('admin')) as conn,conn:
                 for w,plan in entries.values():
@@ -458,7 +460,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
                     for t in plan.get('tiles',[]):
                         if lookup(conn,w,plan,t):reused+=1
                         elif 'old_tile' not in t:unique.setdefault(target_key(conn,w,plan,t),t)
-                changed+=_attach(conn,key,cues,entries,backup,public_access)
+                changed+=_attach(conn,key,cues,entries,backup,public_access,preserve_existing)
             todo=list(unique.items())
             # A two-moment story needs more room than a narrow contact-sheet
             # cell. Other scenes retain the normal batched/reuse workflow.
@@ -476,7 +478,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
                         res=conn.execute('INSERT OR IGNORE INTO visual_shared_tiles VALUES(?,?,?,?,?,?)',
                             (uuid.uuid4().hex,k,t['label'],t['sense'],t['variant'],raw))
                         generated+=res.rowcount
-                    changed+=_attach(conn,key,cues,entries,backup,public_access)
+                    changed+=_attach(conn,key,cues,entries,backup,public_access,preserve_existing)
         except Exception as exc:
             status=getattr(exc,'status_code',None)
             print('Visual Word Building V4 failure:',type(exc).__name__,'HTTP',status if isinstance(status,int) else '-',flush=True)
@@ -484,7 +486,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,render,backup,public_access,qu
             error=('Chưa hoàn tất đánh giá hoặc tạo ảnh'+suffix+'. Ảnh cũ vẫn được giữ; nâng cấp lại phần còn thiếu.' if vi else 'Review or generation incomplete'+suffix+'. Existing images retained; retry missing work.')
         with closing(db_for('admin')) as conn:_,latest=v1._lesson(conn,key)
         remaining=(sum(v1.eligible(w) and not displayed_parent(w,v1.words(latest)) and (not quality.reviewed(w) or (not quality.hidden(w) and not v1.reviewed_v4(w,v1.words(latest)))) for w in v1.words(latest))
-                   if quality_gate else v1.review_pending_v4(v1.words(latest)))
+                   if quality_gate else sum(v1.eligible(w) and not displayed_parent(w,v1.words(latest)) and not (preserve_existing and has_art(w)) and not v1.reviewed_v4(w,v1.words(latest)) for w in v1.words(latest)) if preserve_existing else v1.review_pending_v4(v1.words(latest)))
         if remaining and not error:error='AI chưa trả về đủ quyết định hợp lệ; ảnh chưa duyệt được giữ nguyên.' if vi else 'Incomplete valid review decisions; unreviewed art retained.'
         return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error}
 
