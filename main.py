@@ -20,6 +20,7 @@ import vocabulary_quality_v42 as vocabulary_quality
 import vocabulary_chunks_v52 as vocabulary_chunks
 import vocabulary_extraction_v53 as extraction
 import lesson_completion_v32 as completion_v32
+import smart_clip
 import visual_meaning_v60 as meaning_visual
 from contextlib import closing
 from admin_video_jobs import VideoJobs
@@ -136,7 +137,8 @@ async def protect(request: Request, call_next):
     if PUBLIC_ACCESS and actor.role == "member" and method in ('POST','PUT','PATCH','DELETE'):
         if not web_rate.allow((actor.owner,"write"),limit=120,window=60):
             return JSONResponse({'detail':'Too many Web requests. Please wait a minute.'},status_code=429)
-        kind = quota_kind(path) if method == 'POST' else None
+        # Smart Clip has its own bounded provider-call budget; don't consume a lesson use.
+        kind = quota_kind(path) if method == 'POST' and path != '/api/smart-clip' else None
         if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
             return JSONResponse({'detail':'Daily Web learning quota reached. Please try again tomorrow (UTC).'},status_code=429)
     if actor.role!='admin' and re.fullmatch(r'/api/history/[^/]+/listening-explain/?',path):
@@ -1463,6 +1465,74 @@ def select_omny_transcript(audio,start,end):
         return rows,{'transcript_source':'gemini_audio','transcript_model':model,'native_cue_timing':False,'transcript_timing_estimated':True,'caption_cache_hit':bool(cached),**gemini_edge_info(rows)}
     except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError):
         raise HTTPException(502,'Gemini podcast caption cache or response could not be processed. Retry the whole selection.') from None
+
+
+class SmartClipRequest(YouTubeVideoRequest):
+    duration: int = Field(ge=1, le=smart_clip.MAX_DURATION, strict=True)
+    lang: str = 'vi'
+    omny_asset: str | None = Field(default=None, max_length=80)
+
+
+def _smart_clip_gemini(model,media,seconds,lang):
+    language='Vietnamese' if lang=='vi' else 'English'
+    config={'max_output_tokens':1024}
+    if model=='gemini-3.5-flash-lite':config['thinking_level']='minimal'
+    payload={'model':model,'store':False,'system_instruction':smart_clip.INSTRUCTIONS,
+        'input':[media,{'type':'text','text':f'This media interval is {seconds} seconds long. Choose a 60-second clip with relative integer start from 0 to {seconds-60}. Explain the reason in {language}; max 200 characters. Only the requested JSON.'}],
+        'generation_config':config,
+        'response_format':{'type':'text','mime_type':'application/json','schema':smart_clip.SCHEMA}}
+    response=requests.post('https://generativelanguage.googleapis.com/v1/interactions',
+        headers={'x-goog-api-key':gemini_key()},json=payload,timeout=60,allow_redirects=False)
+    if not response.ok:raise gemini_http_error(response.status_code,response)
+    result=response.json()
+    if not isinstance(result,dict):raise smart_clip.SmartClipError('Invalid Gemini response')
+    usage=result.get('usage')
+    usage=usage if isinstance(usage,dict) else {}
+    counts=[usage.get('total_input_tokens'),usage.get('total_output_tokens'),usage.get('total_tokens')]
+    counts=[x if type(x) is int and x>=0 else None for x in counts]
+    with closing(db()) as conn,conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS ai_usage (created REAL, engine TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, total_tokens INTEGER)')
+        conn.execute('INSERT INTO ai_usage VALUES (?,?,?,?,?,?)',(time.time(),'gemini',model,*counts))
+    return parse_gemini_transcript(result)
+
+
+@app.post('/api/smart-clip')
+def smart_clip_recommend(req: SmartClipRequest):
+    actor=actor_context.get()
+    if actor.role not in ('admin','member'):raise HTTPException(403,'Sign in to learn.')
+    if req.lang not in ('vi','en'):raise HTTPException(400,'Invalid language.')
+    canonical=omny_media.episode_url(req.url)
+    duration=req.duration
+    try:
+        if canonical:
+            if not req.omny_asset:raise HTTPException(422,'Load the podcast duration first.')
+            episode=omny_media.get_asset(req.omny_asset,canonical)
+            duration=math.floor(episode['duration'])
+            if duration!=req.duration:raise HTTPException(422,'Podcast duration changed. Reload duration.')
+            source='omny:'+canonical
+            def media_for(a,b):
+                audio=omny_media.clip_saved_audio(episode['audio'],a,b)
+                return {'type':'audio','mime_type':'audio/mp3','data':base64.b64encode(audio).decode('ascii')}
+        else:
+            vid=youtube_video_id(req.url)
+            source='youtube:'+vid
+            def media_for(a,b):
+                return {'type':'video','uri':'https://www.youtube.com/watch?v='+vid,
+                    'processing':{'type':'static','start_offset':f'{a}s','end_offset':f'{b}s','content_layers':['audio']}}
+        if duration<=smart_clip.CLIP:
+            return smart_clip.choose(duration,lambda *a:None)
+        if not gemini_key():raise HTTPException(503,'Gemini is not configured. Choose a clip manually.')
+        model=youtube_caption_model()
+        key=smart_clip.cache_key(source,duration,model,req.lang)
+        return smart_clip.recommend(owner=actor.owner,role=actor.role,db_for=db_for,key=key,duration=duration,
+            ask=lambda a,b:_smart_clip_gemini(model,media_for(a,b),b-a,req.lang))
+    except smart_clip.SmartClipLimit:
+        raise HTTPException(429,'Daily Smart Clip limit reached. You can still choose a clip manually.') from None
+    except smart_clip.SmartClipBusy:
+        raise HTTPException(429,'Smart Clip is busy. Choose manually or try again later.') from None
+    except (GeminiTranscriptError,smart_clip.SmartClipError,omny_media.OmnyError,requests.RequestException,ValueError,TypeError,KeyError):
+        # No raw provider body or media text in errors; no automatic retry.
+        raise HTTPException(422,'Could not recommend a reliable clip. You can adjust the range manually.') from None
 
 
 @app.post('/api/youtube/timeline')

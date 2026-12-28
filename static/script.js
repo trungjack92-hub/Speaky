@@ -376,7 +376,12 @@ function showYouTube(restored = null, discoverySelection = null) {
  times.append(full);
  actions.append(preview,go,addCategory);
  const rangeNotice=el('p');
- picker.append(el('h3', 'Chọn đoạn video'),rangeNotice,timeline,scale,times,actions);
+ const smartRow=el('div',null,'youtube-clip-actions');
+ const smartButton=el('button',lang==='vi'?'✦ AI đề xuất 60 giây':'✦ AI suggest 60 seconds');
+ smartButton.type='button';
+ const smartNote=el('p','','note');smartNote.setAttribute('role','status');smartNote.setAttribute('aria-live','polite');
+ smartRow.append(smartButton,smartNote);
+ picker.append(el('h3', 'Chọn đoạn video'),rangeNotice,smartRow,timeline,scale,times,actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
  const media = el('div', null, 'youtube-clip-media');
@@ -398,6 +403,41 @@ function showYouTube(restored = null, discoverySelection = null) {
  let loading = false;
  let generating = false;
  let savedLesson = null;
+ let smartRevision=0;
+ let smartPending=false;
+ const smartText=(vi,en)=>lang==='vi'?vi:en;
+ function invalidateSmart(message=''){
+  smartRevision++;
+  smartPending=false;
+  smartButton.disabled=go.disabled=generating;
+  smartNote.textContent=message;
+ }
+ async function recommendSmart(){
+  if(!video||smartPending||generating)return;
+  const selected=video,revision=++smartRevision;
+  smartPending=true;smartButton.disabled=go.disabled=true;
+  smartNote.textContent=smartText('AI đang tìm 60 giây trọng tâm. Vẫn có thể tự chỉnh đoạn.','AI is finding a key 60-second clip. You can still edit the range.');
+  try{
+   const result=await post('/api/smart-clip',{url:selected.url,duration:selected.end,lang,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
+   if(!panel.isConnected||video!==selected||revision!==smartRevision||generating)return;
+   const expected=Math.min(60,selected.end);
+   if(!Number.isInteger(result.start)||!Number.isInteger(result.end)||result.start<0||
+      result.end>selected.end||result.duration!==selected.end||result.end-result.start!==expected||
+      !['short','full','sampled'].includes(result.method))throw Error('Invalid Smart Clip response');
+   start=result.start;end=result.end;
+   refreshSelection();
+   const prefix=result.method==='short'?smartText('Video ngắn: chọn toàn bộ.','Short source: entire clip selected.'):
+    smartText('AI đề xuất ','AI suggests ')+format(start)+'–'+format(end)+
+    (result.method==='sampled'?smartText(' · Rà soát 3 vùng đại diện (300 giây).',' · Reviewed three representative regions (300 seconds).'):smartText(' · Rà soát toàn bộ.',' · Entire source reviewed.'));
+   smartNote.textContent=prefix+(typeof result.reason==='string'?' '+result.reason:'');
+  }catch(error){
+   if(panel.isConnected&&video===selected&&revision===smartRevision)
+    smartNote.textContent=smartText('Chưa có đề xuất AI. Anh vẫn có thể chọn đoạn thủ công hoặc thử lại.','No AI recommendation available. Adjust manually or try again.')+(error.message?' '+error.message:'');
+  }finally{
+   if(revision===smartRevision){smartPending=false;smartButton.disabled=go.disabled=generating;}
+  }
+ }
+ smartButton.onclick=recommendSmart;
 
  function clearCategory(){
   geminiCheck.hidden=true;
@@ -457,11 +497,15 @@ function showYouTube(restored = null, discoverySelection = null) {
    end = Math.max(1, Math.min(video.end, value));
    start = Math.min(end - 1, Math.max(start, end - maxClip()));
   }
+  invalidateSmart(smartText('Đã điều chỉnh đoạn thủ công.','Range adjusted manually.'));
+  refreshSelection();
+ }
+ function refreshSelection(){
   clearCategory();
   window.SpeakyListeningLab?.dispose();
   clearMedia();
   $('results')?.remove();
-  status.textContent = '';
+  status.textContent='';
   renderRange();
  }
  full.onclick=()=>{if(!video||generating||video.end>maxClip())return;start=0;setRange('end',video.end)};
@@ -537,6 +581,7 @@ function showYouTube(restored = null, discoverySelection = null) {
   return data;
  }
  input.oninput = () => {
+  invalidateSmart();
   video = null;
   picker.hidden = true;
   clearCategory();
@@ -550,6 +595,9 @@ function showYouTube(restored = null, discoverySelection = null) {
   const url = input.value.trim();
   if (!url || loading || generating) return;
   clearCategory();
+  invalidateSmart();
+  video=null;
+  picker.hidden=true;
   loading = true;
   load.disabled = true;
   status.textContent = 'Đang tải audio và kiểm tra thời lượng…';
@@ -584,10 +632,14 @@ function showYouTube(restored = null, discoverySelection = null) {
    if (!Number.isInteger(data.end) || data.end < 1) throw Error('Nguồn phát chưa có thời lượng hợp lệ.');
    video = { ...data, url };
    start = 0;
-   end = Math.min(maxClip(), video.end);
+   end = Math.min(60, video.end);
    picker.hidden = false;
    renderRange();
    status.textContent = data.media_source==='omny'?'Đã tải podcast Omny.fm · '+format(data.end):'';
+   // Do not block manual selection or create a lesson on recommendation.
+   if(video.end<=60){
+    smartNote.textContent=smartText('Nguồn ngắn: chọn toàn bộ, không cần gọi AI.','Short source: entire clip selected; no AI call needed.');
+   }else void recommendSmart();
   } catch (error) {
    if (input.value.trim() === url) status.textContent = error.message;
   } finally {
@@ -597,6 +649,7 @@ function showYouTube(restored = null, discoverySelection = null) {
  };
  preview.onclick = () => {
   if (video) {
+   if(smartPending)invalidateSmart(smartText('Đang xem đoạn đã chọn; không tự thay đổi mốc.','Previewing selection; range will not change automatically.'));
    const labWasOpen=Boolean(document.querySelector('.ll-root'));
    if(labWasOpen) window.SpeakyListeningLab?.dispose();
    if(video.media_source==='omny')podcastPlayer(video,false,true);else player(video.youtube_id, start, end, true);
@@ -607,10 +660,11 @@ function showYouTube(restored = null, discoverySelection = null) {
   if (!video || busy || loading || generating) return;
   const selected = video;
   const range = { start, end };
+  if(smartPending)invalidateSmart(smartText('Đã chọn đoạn để tạo bài học.','Selection confirmed for lesson.'));
   if(range.end-range.start>maxClip()||range.end<=range.start){status.textContent='Invalid lesson duration.';return}
   const selectedLevel='Intermediate', selectedLang=lang;
   clearCategory();
-  full.disabled=preview.disabled=true;
+  full.disabled=preview.disabled=smartButton.disabled=true;
   busy = generating = true;
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
   media.querySelector('audio')?.pause();
@@ -646,7 +700,7 @@ function showYouTube(restored = null, discoverySelection = null) {
    }
   } finally {
    busy = generating = false;
-   full.disabled=preview.disabled=false;
+   full.disabled=preview.disabled=smartButton.disabled=false;
    go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;
   }
  };
