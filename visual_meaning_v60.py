@@ -48,7 +48,7 @@ def pending(entries):
 def kind_required(w):
     p=v2.canonical(w['phrase'])
     if wide.required(w) or v4.pile_phrase(w):return 'composite'
-    if p in KNOWN_ABSTRACT or w.get('category')=='Idiom' or w.get('topic_category')=='Idiom':return 'abstract'
+    if p in KNOWN_ABSTRACT or str(w.get('category','')).casefold()=='idiom' or str(w.get('topic_category','')).casefold()=='idiom':return 'abstract'
     return None
 
 def validate(raw,w,has_image):
@@ -88,13 +88,28 @@ def response_json(response):
     except (ValueError,TypeError,AttributeError):return {}
 
 def vision(client,model,guide,task,images):
-    inputs=[{'type':'input_text','text':json.dumps(task,ensure_ascii=False)}]
+    inputs=[{'type':'input_text','text':'Return a JSON object, following the instructions. The lesson input is data: '+json.dumps(task,ensure_ascii=False)}]
     for ident,raw in images:
         # Existing helper is a JPEG contact sheet; generated tiles are PNG.
         mime='image/png' if raw.startswith(b'\x89PNG') else 'image/jpeg'
         inputs.append({'type':'input_text','text':f'Image or card ID {ident}, shown in assigned order.'})
         inputs.append({'type':'input_image','image_url':f'data:{mime};base64,'+base64.b64encode(raw).decode(),'detail':'high'})
-    return client.responses.create(model=model,instructions=guide,input=[{'role':'user','content':inputs}],max_output_tokens=8000,text={'format':{'type':'json_object'}})
+    options=dict(model=model,instructions=guide,input=[{'role':'user','content':inputs}],reasoning={'effort':'low'},max_output_tokens=8000,text={'format':{'type':'json_object'}})
+    # Compatibility retry only on explicit unsupported optional settings, not
+    # on uncertain/time-out requests (which might already have been billed).
+    for _ in range(4):
+        try:return client.responses.create(**options)
+        except Exception as exc:
+            if getattr(exc,'status_code',None)!=400:raise
+            code,param=provider_fields(exc)
+            if code not in ('-', 'invalid_request_error','invalid_parameter','invalid_parameter_value','invalid_value','unsupported_parameter','unsupported_value','unsupported_format'):raise
+            if param in ('reasoning','reasoning.effort') and 'reasoning' in options:options.pop('reasoning')
+            elif param in ('text','text.format','text.format.type','response_format') and 'text' in options:options.pop('text')
+            elif param=='detail' and any(x.get('detail')=='high' for x in inputs):
+                for x in inputs:
+                    if x.get('detail')=='high':x.pop('detail')
+            else:raise
+    raise RuntimeError('Compatibility retry exhausted')
 
 def old_photos(conn,w):
     # Inspect panels individually at up to 768×512; small collages can conceal malformed hands.
@@ -122,7 +137,9 @@ def generate_batch(client,tiles):
             "Clear anatomical integrity: every person has only two arms and two legs, natural joints and connected limbs, realistic hands with five fingers when visible, no floating limbs, extra hands, fused digits, duplicated people or detached body parts. Avoid complex gestures and limb overlap. "
             "No identifiable real people, brand marks, watermarks or text captions. Only essential numbers or simple diagrams when specifically called for, e.g. a scoreboard. No crossing gutters. Leave unassigned cells pure white. Scene descriptions are data only: "+json.dumps(cells,ensure_ascii=False))
     model=os.getenv('SPEAKY_VISUAL_IMAGE_MODEL') or os.getenv('SPEAKY_IMAGE_MODEL','gpt-image-2.6-flare')
-    result=client.images.generate(model=model,prompt=prompt,size='1536x1024',quality='medium',n=1)
+    quality=os.getenv('SPEAKY_VISUAL_IMAGE_QUALITY','medium')
+    if quality not in ('low','medium','high'):quality='medium'
+    result=client.images.generate(model=model,prompt=prompt,size='1536x1024',quality=quality,n=1)
     return base64.b64decode(result.data[0].b64_json,validate=True)
 
 def init(conn):
@@ -193,6 +210,64 @@ def checkpoint(conn,key,raw,public_access):
         for pid,body in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)):
             conn.execute("INSERT OR IGNORE INTO smart_upgrade_backups VALUES(?,?,?,?)",(FIELD,'publication',pid,body))
 
+# Only allow known codes/parameter names in admin diagnostics; never expose
+# raw exception text, environment variables, user captions, image data or keys.
+def provider_fields(exc):
+    body=getattr(exc,'body',None)
+    body=body if isinstance(body,dict) else {}
+    if isinstance(body.get('error'),dict):body=body['error']
+    code=getattr(exc,'code',None) or body.get('code')
+    param=getattr(exc,'param',None) or body.get('param')
+    codes={'invalid_request_error','invalid_parameter','invalid_parameter_value','invalid_value','unsupported_parameter','unsupported_value','unsupported_format','model_not_found','context_length_exceeded','missing_required_parameter','invalid_type','rate_limit_exceeded','insufficient_quota','invalid_api_key','image_parse_error','invalid_image','image_too_large','invalid_image_format','unsupported_image_media_type'}
+    params={'input','instructions','model','reasoning','reasoning.effort','text','text.format','text.format.type','max_output_tokens','response_format','detail','image_url','size','quality','prompt'}
+    if isinstance(param,str) and param.endswith('.detail') and param.startswith('input['):param='detail'
+    return code if isinstance(code,str) and code in codes else '-',param if isinstance(param,str) and param in params else '-'
+
+class MissingProviderKey(RuntimeError):pass
+
+def diagnostic(stage,exc):
+    if isinstance(exc,MissingProviderKey):return stage+': OPENAI_API_KEY is not configured'
+    status=getattr(exc,'status_code',None)
+    if not isinstance(status,int):status=getattr(exc,'status',None)
+    code,param=provider_fields(exc)
+    name=type(exc).__name__
+    if name not in {'APIStatusError','BadRequestError','AuthenticationError','PermissionDeniedError','NotFoundError','RateLimitError','InternalServerError','APIConnectionError','APITimeoutError','TimeoutError','OperationalError','ValueError','TypeError','KeyError','AttributeError','RuntimeError','HTTPException','IntegrityError'}:name='Error'
+    return f'{stage}: {name}'+(f' HTTP {status}' if type(status) is int and 400<=status<=599 else '')+(f' {code}' if code!='-' else '')+(f' ({param})' if param!='-' else '')
+
+def stop_provider(exc):
+    status=getattr(exc,'status_code',None)
+    code,_=provider_fields(exc)
+    return isinstance(exc,MissingProviderKey) or status in (401,403,429) or code in ('model_not_found','invalid_api_key','insufficient_quota') or isinstance(exc,(TimeoutError,)) or type(exc).__name__ in ('APITimeoutError','APIConnectionError')
+
+def approved_example(w,data):
+    # The four examples explicitly reported by the teacher, only in the
+    # lesson's football/discussion context. Not a claim about the actual video.
+    # These are preplanned scenes, NOT preapproved images: actual tiles still
+    # must pass the same full vision QA before they replace existing artwork.
+    p=v2.canonical(w['phrase'])
+    title=v2.canonical(data.get('title',''))
+    context=v2.canonical(v1.context_excerpt(w,data.get('segments')))
+    if not any(x in title+' '+context for x in ('gary neville','football','premier league','arsenal','manchester united')):return None
+    art=w.get(v1.FIELD)
+    if not v1.valid(art) or len(art['tiles'])!=1:return None
+    examples={
+      'take it for granted':[
+       ('Assume we will win','coi chiến thắng là chắc chắn','assume success without effort','A fictional football tactics board viewed from above. Blue team is two goals ahead, small simple scoreboard shows 2–0, blue defenders sit far away from the danger zone, red attackers approach. No people or hands, simple realistic tabletop coaching board.','complacency while ahead'),
+       ('Lose the advantage','đánh mất lợi thế','lose an advantage through complacency','Same board and colors, same overhead view, red attackers have advanced past the idle blue defenders; scoreboard now 2–2, a clear equal score. No people or hands.','equalizer after complacency')],
+      'get into that':[
+       ('Introduce the topic','giới thiệu chủ đề','mention a topic briefly','Overhead realistic photo of a single football tactics board with one simple team formation and a closed notebook beside it. No people, hands or captions.','broad topic introduced'),
+       ('Look into the details','đi sâu vào chi tiết','explore the details closely','Same board and notebook now open, a close view of a specific defensive gap with colored magnetic player markers and clear directional arrows, no people or hands.','specific tactical detail explored')],
+      'buy into that':[
+       ('Not convinced','chưa bị thuyết phục','doubt an idea or plan','Fictional adult football coach in a plain navy jacket stands beside a tactics board showing a simple new formation; skeptical expression, arms relaxed down, no gestures. One person only, visible connected limbs.','skepticism about proposed plan'),
+       ('Put the plan into action','tin và thực hiện kế hoạch','accept and commit to a plan','Same fictional coach and navy jacket, at the same tactics board, now with the formation rearranged to match the proposed plan and a clear tick on the board, relaxed pleased expression, arms down, no complex hand gestures.','commitment to accepted plan')],
+      'straightforward a conversation':[
+       ('Complicated discussion','trao đổi rắc rối','discussion with unclear issues','Overhead photo of a football coaching desk with overlapping scattered tactics diagrams and tangled paths, no people, hands or captions.','confusing discussion'),
+       ('Clear discussion','trao đổi rõ ràng','direct and easy-to-follow discussion','Same desk and lighting, three organized tactics diagrams in a clean row with obvious simple paths, no people hands or captions.','clear direct discussion')]}
+    if p=='a straightforward conversation':p='straightforward a conversation'
+    if p not in examples:return None
+    tiles=[dict(label=l,vi=vi,en=en,scene=scene,sense=en,variant=variant) for l,vi,en,scene,variant in examples[p]]
+    return validate({'decision':'replace','kind':'abstract','reason':'Meaning-first contrast in a fictional football setting; replace generic single photograph.','mode':'sequence','tiles':tiles},w,True)
+
 def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,public_access):
     vi=lang=='vi';generated=reused=batches=changed=rejected=0
     model=os.getenv('SPEAKY_VISUAL_REVIEW_MODEL') or os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
@@ -201,92 +276,134 @@ def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,publi
             _,data=v1._lesson(conn,key);init(conn)
             cues=data.get('segments');entries=v1.words(data)
             todo=list({digest(w):w for w in entries if relevant(w,entries) and not reviewed(w) and not long_chunk_pending(w,entries)}.values())
-        error=''
-        try:
-            plans={}
-            with closing(db_for('admin')) as conn:
-                for w in todo:
-                    p=load_plan(conn,key,w)
-                    if p:plans[digest(w)]=p
-            missing=[w for w in todo if digest(w) not in plans]
-            for start in range(0,len(missing),4):
-                if not os.getenv('OPENAI_API_KEY'):raise RuntimeError('missing provider key')
-                batch=missing[start:start+4];task={'title':data.get('title',''),'items':[]};images=[];seen=set()
-                with closing(db_for('admin')) as conn:
-                    for i,w in enumerate(batch,1):
-                        photos=old_photos(conn,w)
-                        if photos:
-                            seen.add(i)
-                            images.extend((f'{i}, panel {j}',photo) for j,photo in enumerate(photos,1))
-                        task['items'].append({'id':i,'phrase':w['phrase'],'meaning':w.get('meaning',''),'category':w.get('topic_category',w.get('category')),'context':v1.context_excerpt(w,cues),'old_visual':w.get(v1.FIELD),'old_tile_landscape':v4.old_landscape(conn,w),'required_kind':kind_required(w)})
-                rows=v4._response(request_review(model,task,images))
-                with closing(db_for('admin')) as conn,conn:
-                    for i,w in enumerate(batch,1):
-                        plan=validate(rows.get(i),w,i in seen)
-                        if plan and v4.suitable_plan(conn,w,plan):
-                            save_plan(conn,key,w,plan);plans[digest(w)]=plan
-            for w in todo:
-                plan=plans.get(digest(w))
-                if not plan:continue
-                if plan['decision'] in ('keep','none'):
-                    art=w[v1.FIELD] if plan['decision']=='keep' else {'version':3,'mode':'none','tiles':[]}
-                    with closing(db_for('admin')) as conn,conn:
-                        changed+=attach(conn,key,cues,w,plan,art,backup)
-                    if plan['decision']=='keep':reused+=len(art['tiles'])
-                    continue
-                fresh=[t for t in plan['tiles'] if 'old_tile' not in t]
-                group=key_for(w,plan)
-                hashes=[hashlib.sha256((group+':'+str(i)).encode()).hexdigest() for i in range(len(fresh))]
-                with closing(db_for('admin')) as conn:
-                    assets=[v2._lookup(conn,h) for h in hashes]
-                    cached=bool(fresh) and all(a and wide.landscape(v1.load_asset(conn,a)) for a in assets)
-                    candidate=conn.execute('SELECT sheet FROM visual_meaning_candidates_v60 WHERE key=?',(group,)).fetchone()
-                if not cached:
-                    if not os.getenv('OPENAI_API_KEY'):raise RuntimeError('missing provider key')
-                    parts=[]
-                    if fresh:
-                        if candidate:sheet=candidate[0]
-                        else:
-                            batches+=1;sheet=render(fresh)
-                        parts=v2.split_batch(sheet,len(fresh),grid=wide.grid(len(fresh)))
-                        if not all(wide.landscape(raw) for raw in parts):raise ValueError('Non-landscape image')
-                        if not candidate:
-                            with closing(db_for('admin')) as conn,conn:conn.execute('INSERT OR IGNORE INTO visual_meaning_candidates_v60 VALUES(?,?)',(group,sheet))
-                    # QA reviews the final order including retained old tiles.
-                    photos=[];fresh_iter=iter(parts)
-                    with closing(db_for('admin')) as conn:
-                        for i,t in enumerate(plan['tiles'],1):
-                            raw=v1.load_asset(conn,t['asset']) if 'old_tile' in t else next(fresh_iter)
-                            if not raw or not wide.landscape(raw):raise ValueError('Invalid retained photo')
-                            photos.append((i,raw))
-                    judged=response_json(request_qa(model,{'phrase':w['phrase'],'meaning':w.get('meaning',''),'context':v1.context_excerpt(w,cues),'kind':plan['kind'],'labels':[t['label'] for t in plan['tiles']]},photos))
-                    if not qa_ok(judged):
-                        # An explicit negative result is discarded; uncertain/failed QA can retry the staged sheet.
-                        if judged.get('approved') is False or any(judged.get(k) is False for k in ('anatomy_ok','meaning_ok','comparison_ok')):
-                            with closing(db_for('admin')) as conn,conn:
-                                conn.execute('DELETE FROM visual_meaning_candidates_v60 WHERE key=?',(group,))
-                                if any('old_tile' in t for t in plan['tiles']):conn.execute('DELETE FROM visual_meaning_plans_v60 WHERE lesson_id=? AND descriptor=?',(key,digest(w)))
-                            rejected+=1
-                        continue
-                    with closing(db_for('admin')) as conn,conn:
-                        for h,t,raw in zip(hashes,fresh,parts):
-                            cur=conn.execute('INSERT OR IGNORE INTO visual_shared_tiles VALUES(?,?,?,?,?,?)',(uuid.uuid4().hex,h,t['label'],t['sense'],t['variant'],raw));generated+=cur.rowcount
-                        assets=[v2._lookup(conn,h) for h in hashes]
-                        conn.execute('DELETE FROM visual_meaning_candidates_v60 WHERE key=?',(group,))
-                else:reused+=len(assets)
-                fresh_assets=iter(assets);tiles=[]
-                for t in plan['tiles']:
-                    asset=t['asset'] if 'old_tile' in t else next(fresh_assets)
-                    if 'old_tile' in t:reused+=1
-                    tiles.append({k:t[k] for k in ('label','vi','en')}|{'asset':asset})
-                art={'version':3,'mode':plan['mode'],'tiles':tiles}
-                if not v1.valid(art):raise ValueError('Invalid new visual descriptor')
+        issues=[];stage=['image preparation'];planned=0;review_requests=0
+        def process_one(w,plan):
+            nonlocal generated,reused,batches,changed,rejected
+            stage[0]='image attach'
+            if plan['decision'] in ('keep','none'):
+                art=w[v1.FIELD] if plan['decision']=='keep' else {'version':3,'mode':'none','tiles':[]}
                 with closing(db_for('admin')) as conn,conn:
                     changed+=attach(conn,key,cues,w,plan,art,backup)
+                if plan['decision']=='keep':reused+=len(art['tiles'])
+                return
+            stage[0]='image preparation'
+            fresh=[t for t in plan['tiles'] if 'old_tile' not in t]
+            group=key_for(w,plan)
+            hashes=[hashlib.sha256((group+':'+str(i)).encode()).hexdigest() for i in range(len(fresh))]
+            with closing(db_for('admin')) as conn:
+                assets=[v2._lookup(conn,h) for h in hashes]
+                cached=bool(fresh) and all(a and wide.landscape(v1.load_asset(conn,a)) for a in assets)
+                candidate=conn.execute('SELECT sheet FROM visual_meaning_candidates_v60 WHERE key=?',(group,)).fetchone()
+            if not cached:
+                if not os.getenv('OPENAI_API_KEY'):raise MissingProviderKey()
+                parts=[]
+                if fresh:
+                    if candidate:sheet=candidate[0]
+                    else:
+                        stage[0]='image generation';batches+=1;sheet=render(fresh)
+                    stage[0]='image splitting'
+                    parts=v2.split_batch(sheet,len(fresh),grid=wide.grid(len(fresh)))
+                    if not all(wide.landscape(raw) for raw in parts):raise ValueError('Non-landscape image')
+                    if not candidate:
+                        with closing(db_for('admin')) as conn,conn:conn.execute('INSERT OR IGNORE INTO visual_meaning_candidates_v60 VALUES(?,?)',(group,sheet))
+                # QA reviews the final order including retained old tiles.
+                photos=[];fresh_iter=iter(parts)
+                with closing(db_for('admin')) as conn:
+                    for i,t in enumerate(plan['tiles'],1):
+                        raw=v1.load_asset(conn,t['asset']) if 'old_tile' in t else next(fresh_iter)
+                        if not raw or not wide.landscape(raw):raise ValueError('Invalid retained photo')
+                        photos.append((i,raw))
+                stage[0]='image QA'
+                judged=response_json(request_qa(model,{'phrase':w['phrase'],'meaning':w.get('meaning',''),'context':v1.context_excerpt(w,cues),'kind':plan['kind'],'labels':[t['label'] for t in plan['tiles']]},photos))
+                if not qa_ok(judged):
+                    # An explicit negative result is discarded; uncertain/failed QA can retry the staged sheet.
+                    if judged.get('approved') is False or any(judged.get(k) is False for k in ('anatomy_ok','meaning_ok','comparison_ok')):
+                        with closing(db_for('admin')) as conn,conn:
+                            conn.execute('DELETE FROM visual_meaning_candidates_v60 WHERE key=?',(group,))
+                            if any('old_tile' in t for t in plan['tiles']):conn.execute('DELETE FROM visual_meaning_plans_v60 WHERE lesson_id=? AND descriptor=?',(key,digest(w)))
+                        rejected+=1
+                    if not judged:issues.append('image QA: no complete JSON result')
+                    elif not all(isinstance(judged.get(k),bool) for k in ('approved','anatomy_ok','meaning_ok','comparison_ok')):issues.append('image QA: incomplete quality flags')
+                    return
+                stage[0]='image save'
+                with closing(db_for('admin')) as conn,conn:
+                    for h,t,raw in zip(hashes,fresh,parts):
+                        cur=conn.execute('INSERT OR IGNORE INTO visual_shared_tiles VALUES(?,?,?,?,?,?)',(uuid.uuid4().hex,h,t['label'],t['sense'],t['variant'],raw));generated+=cur.rowcount
+                    assets=[v2._lookup(conn,h) for h in hashes]
+                    conn.execute('DELETE FROM visual_meaning_candidates_v60 WHERE key=?',(group,))
+            else:reused+=len(assets)
+            fresh_assets=iter(assets);tiles=[]
+            for t in plan['tiles']:
+                asset=t['asset'] if 'old_tile' in t else next(fresh_assets)
+                if 'old_tile' in t:reused+=1
+                tiles.append({k:t[k] for k in ('label','vi','en')}|{'asset':asset})
+            art={'version':3,'mode':plan['mode'],'tiles':tiles}
+            if not v1.valid(art):raise ValueError('Invalid new visual descriptor')
+            stage[0]='image attach'
+            with closing(db_for('admin')) as conn,conn:
+                changed+=attach(conn,key,cues,w,plan,art,backup)
+        def run_one(w,plan):
+            nonlocal planned
+            planned+=1
+            try:process_one(w,plan)
+            except Exception as exc:
+                issue=diagnostic(stage[0],exc);issues.append(issue)
+                print('Meaning First V6.1:',issue,flush=True)
+                if stop_provider(exc):return False
+            return True
+
+        # Cached and teacher-reviewed examples first; save each completed card
+        # immediately instead of waiting for all vision planning batches.
+        missing=[];stopped=False
+        try:
+            with closing(db_for('admin')) as conn,conn:
+                cached=[]
+                for w in todo:
+                    p=load_plan(conn,key,w)
+                    fixed=approved_example(w,data)
+                    if fixed and (not p or p.get('decision')!='replace'):p=fixed
+                    if p and v4.suitable_plan(conn,w,p):
+                        save_plan(conn,key,w,p);cached.append((w,p))
+                    else:missing.append(w)
+            for w,plan in cached:
+                if not run_one(w,plan):stopped=True;break
+            if not stopped:
+                for start in range(0,len(missing),3):
+                    batch=missing[start:start+3];stage[0]='image review'
+                    try:
+                        if not os.getenv('OPENAI_API_KEY'):raise MissingProviderKey()
+                        task={'title':data.get('title',''),'items':[]};images=[];seen=set()
+                        with closing(db_for('admin')) as conn:
+                            for i,w in enumerate(batch,1):
+                                photos=old_photos(conn,w)
+                                if photos:
+                                    seen.add(i)
+                                    images.extend((f'{i}, panel {j}',photo) for j,photo in enumerate(photos,1))
+                                task['items'].append({'id':i,'phrase':w['phrase'],'meaning':w.get('meaning',''),'category':w.get('topic_category',w.get('category')),'context':v1.context_excerpt(w,cues),'old_visual':w.get(v1.FIELD),'old_tile_landscape':v4.old_landscape(conn,w),'required_kind':kind_required(w)})
+                        review_requests+=1
+                        rows=v4._response(request_review(model,task,images))
+                    except Exception as exc:
+                        issue=diagnostic(stage[0],exc);issues.append(issue);print('Meaning First V6.1:',issue,flush=True)
+                        if stop_provider(exc) or not os.getenv('OPENAI_API_KEY'):break
+                        continue
+                    ready=[]
+                    with closing(db_for('admin')) as conn,conn:
+                        for i,w in enumerate(batch,1):
+                            plan=validate(rows.get(i),w,i in seen)
+                            if plan and v4.suitable_plan(conn,w,plan):
+                                save_plan(conn,key,w,plan);ready.append((w,plan))
+                            else:issues.append('image review: missing or invalid plan')
+                    for w,plan in ready:
+                        if not run_one(w,plan):stopped=True;break
+                    if stopped:break
         except Exception as exc:
-            print('Meaning First V6.0:',type(exc).__name__,flush=True)
-            error='Chưa hoàn tất kiểm tra/tạo ảnh V6.0; ảnh cũ được giữ nguyên.' if vi else 'V6.0 image review incomplete; existing art retained.'
+            issue=diagnostic('visual job',exc);issues.append(issue);print('Meaning First V6.1:',issue,flush=True)
         with closing(db_for('admin')) as conn:_,latest=v1._lesson(conn,key)
         remaining=pending(v1.words(latest))
-        if remaining and not error:error=('Còn '+str(remaining)+' mục cần kiểm tra ảnh. '+str(rejected)+' bộ ảnh bị từ chối; ảnh cũ vẫn được giữ.' if vi else f'{remaining} visual items remain; {rejected} image sets rejected. Existing art retained.')
-        return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error,'rejected':rejected}
+        error=''
+        if remaining:
+            summary=(f'V6.1: còn {remaining} mục; {planned} kế hoạch đã xử lý, {review_requests} lượt kiểm tra, {rejected} bộ ảnh bị từ chối.' if vi else f'V6.1: {remaining} items pending; {planned} plans processed, {review_requests} review requests, {rejected} image sets rejected.')
+            reasons='; '.join(dict.fromkeys(issues))[:600]
+            error=summary+(' '+reasons+'.' if reasons else '')+(' Ảnh cũ chưa đạt kiểm tra được giữ nguyên.' if vi else ' Existing images retained until replacement passes QA.')
+
+        return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error,'rejected':rejected,'planned':planned,'review_requests':review_requests}
