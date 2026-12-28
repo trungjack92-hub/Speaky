@@ -136,6 +136,7 @@ def member_view(data,role):
     for w in chunks.words(clean):
         if not isinstance(w,dict):continue
         w.pop('_speaky_vocab_timing',None)
+        w.pop('visual_archive_v60',None)
         terms=tokens(w.get('phrase'))
         if not terms:continue
         for j in range(len(stream)-len(terms)+1):

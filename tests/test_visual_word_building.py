@@ -90,8 +90,8 @@ class VisualTests(unittest.TestCase):
         self.assertFalse(visual.valid({'asset':'../secret','version':1,'tiles':[]}))
         self.run_upgrade()
         info=lesson_versions.inspect_video('l',self.saved(),lambda w,c,limit=None:w,lambda *a:True)
-        self.assertEqual(info['visual_pending'],0)  # V5.3 preserves existing art without paid review
-        self.assertEqual(info['components']['visual_building']['status'],'ready')
+        self.assertEqual(info['visual_pending'],2)  # V6.0 reviews old illustrations before certifying
+        self.assertEqual(info['components']['visual_building']['status'],'update')
     def test_identical_caption_guard(self):
         self.run_upgrade()
         other=copy.deepcopy(self.old);other['segments'][0]['text']='different'

@@ -67,7 +67,7 @@ class ExtractionTests(unittest.TestCase):
         info=lesson_versions.inspect_video('a',self.old,self.ground,lambda *a:True)
         self.assertEqual(info['extraction_pending'],24)
         self.assertEqual(info['quality_pending'],0)
-        self.assertEqual(info['visual_pending'],0)
+        self.assertEqual(info['visual_pending'],1)
         with self.db('admin') as c:
             e.backup_before_upgrade(c,'a',json.dumps(self.old),False)
             e.backup_before_upgrade(c,'a','new',False)

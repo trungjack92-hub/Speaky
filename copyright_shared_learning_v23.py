@@ -9,7 +9,7 @@ STAMP='member_learning_sync_v23'
 # These are dedicated caption payloads, not ordinary source phrases/examples on cards.
 PRIVATE_KEYS={'transcript','segments','segment_translations','captions','dialogue',
               'listening_lab','listening','raw_transcript','raw_captions','answer_coaching',
-              'expression_coaching'}
+              'expression_coaching','visual_archive_v60'}
 
 def _copy_learning(value):
     if isinstance(value,dict):

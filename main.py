@@ -17,6 +17,7 @@ import visual_word_building_v4 as visual_building_v4
 import vocabulary_quality_v42 as vocabulary_quality
 import vocabulary_chunks_v52 as vocabulary_chunks
 import vocabulary_extraction_v53 as extraction
+import visual_meaning_v60 as meaning_visual
 from contextlib import closing
 from admin_video_jobs import VideoJobs
 import video_context
@@ -2399,6 +2400,7 @@ def _upgrade_one(key, lang):
         if row:
             current=json.loads(row[0]);plan=_upgrade_plan(conn,key,current)
             extraction.backup_before_upgrade(conn,key,row[0],PUBLIC_ACCESS)
+            meaning_visual.checkpoint(conn,key,row[0],PUBLIC_ACCESS)
         else:raise HTTPException(404,'Lesson not found.')
     if (plan['copyright_pending'] or plan['publication_sync']) and plan['ready'] and plan['data_version']==lesson_versions.DATA_TARGET:
         with youtube_vocabulary_lock:
@@ -2440,10 +2442,11 @@ def _upgrade_one(key, lang):
     outcome['topics_grouped']=topics['grouped']
     outcome['vocabulary_added']=topics['added']+extracted['added']
     outcome['extraction_pending']=extracted['remaining']
-    visuals=visual_building_v4.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
-        request_review=lambda model,task,images:visual_building_v4.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
-        render=lambda tiles:visual_building_v4.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
-        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS,quality_gate=False,preserve_existing=True)
+    visuals=meaning_visual.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
+        request_review=lambda model,task,images:meaning_visual.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
+        request_qa=lambda model,task,images:meaning_visual.qa_response(OpenAI(timeout=150,max_retries=0),model,task,images),
+        render=lambda tiles:meaning_visual.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
+        backup=smart_upgrade.backup,public_access=PUBLIC_ACCESS)
     # Recheck the current lesson after the visual stage. Only certify if every
     # required data component is actually ready; do not regenerate comparisons.
     with youtube_vocabulary_lock:
@@ -2456,6 +2459,7 @@ def _upgrade_one(key, lang):
     outcome['review_required']=final['review_required']
     outcome['remaining']=final['remaining']
     outcome['visual_generated']=visuals['generated']
+    outcome['visual_rejected']=visuals['rejected']
     outcome['visual_reused']=visuals['reused']
     outcome['visual_batches']=visuals['batches']
     outcome['visual_pending']=max(visuals['remaining'],chunks['remaining'])
@@ -2583,6 +2587,7 @@ def sync_imported_upgrade(key,data):
                 changed+=smart_upgrade.propagate(public,latest,youtube_thinking_ready,apply_youtube_thinking)
                 changed+=int(vocabulary_topics.propagate(public,latest))
                 changed+=int(visual_building.propagate(public,latest))
+                changed+=int(meaning_visual.propagate(public,latest))
                 if lesson_versions.stored_version(public)==lesson_versions.DATA_TARGET and video_version_info(key,public)['ready'] and smart_upgrade.parts(public)[1]==smart_upgrade.parts(latest)[1]:
                     certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest)) or certified
         if changed or certified:

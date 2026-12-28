@@ -264,3 +264,10 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
  }
  .youtube-vocab-navigator .youtube-vocab-card[data-visual-count="1"][data-visual-shape="landscape"] .youtube-vocab-media-content .visual-word-count-1{max-width:none}
 }
+
+/* V6.0: related abstract images are read in order, each with distinct cue text. */
+.visual-meaning-sequence .visual-word-labels{column-gap:22px!important}
+.visual-meaning-sequence .visual-word-label{position:relative;min-width:0}
+.visual-meaning-sequence .visual-word-label:not(:last-child)::after{content:"→";position:absolute;right:-21px;top:30%;z-index:2;background:#fff;color:#176e8b;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-weight:700;pointer-events:none}
+.visual-meaning-sequence.visual-word-count-4 .visual-word-label:nth-child(2)::after{content:none}
+.visual-meaning-sequence .visual-word-image{aspect-ratio:3/2;object-fit:contain}

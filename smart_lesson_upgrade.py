@@ -56,7 +56,7 @@ class UpgradeJobs:
                 raise HTTPException(409, 'A lesson upgrade is already running.')
             job = {'id': uuid.uuid4().hex, 'status': 'running', 'total': len(ids),
                    'done': 0, 'upgraded': 0, 'partial': 0, 'skipped': 0, 'failed': 0,
-                   'current': None, 'stop_requested': False, 'errors': [], 'visual_batches':0, 'visual_generated':0, 'visual_reused':0,'vocabulary_added':0}
+                   'current': None, 'stop_requested': False, 'errors': [], 'visual_batches':0, 'visual_generated':0, 'visual_reused':0,'vocabulary_added':0,'visual_rejected':0}
             self.job = job
         context = contextvars.copy_context()
         def run():
@@ -71,7 +71,7 @@ class UpgradeJobs:
                         outcome = context.run(worker, key)
                         with self.lock:
                             if isinstance(outcome,dict):
-                                for name in ('visual_batches','visual_generated','visual_reused','vocabulary_added'):
+                                for name in ('visual_batches','visual_generated','visual_reused','vocabulary_added','visual_rejected'):
                                     job[name]+=outcome.get(name,0)
                             if isinstance(outcome,dict) and (outcome['remaining'] or outcome.get('topics_pending') or outcome.get('extraction_pending') or outcome.get('visual_pending') or outcome.get('review_required')):
                                 job['partial'] += 1
