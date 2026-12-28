@@ -41,11 +41,56 @@ class SmartClipTests(unittest.TestCase):
         self.assertEqual(len(tasks[0]['windows']),3)
         self.assertNotIn('score',result)
     def test_invalid_never_fakes_recommendation(self):
-        for raw in (response(-1),response(41),response(True),response(17,120),{'has_speech':'yes'},response(0,40,'')):
+        for raw in (response(-1),response(41),response(True),response(float('nan')),{'has_speech':'yes'},response('not a time')):
             with self.subTest(raw=raw),self.assertRaises(clip.SmartClipError):
                 clip.choose(100,lambda *a:raw)
         with self.assertRaises(clip.SmartClipError):clip.choose(120,lambda *a:{'summary':'Silence','candidates':[]})
         with self.assertRaises(ValueError):clip.windows(clip.MAX_DURATION+1)
+    def test_148_second_mixed_response_keeps_valid_ranges(self):
+        raw={'summary':'Long summary '*70,'candidates':[
+            {'start':'00:17.4','score':'93/100','reason':'long explanation '*80},
+            {'start':95,'score':99,'reason':'outside 88-second maximum'},
+            {'start':82.0,'score':87.0,'reason':'Another useful clip'},
+            {'start':True,'score':95,'reason':'not a timestamp'}]}
+        result=clip.choose(148,lambda *a:raw)
+        self.assertEqual((result['start'],result['end']),(17,77))
+        self.assertEqual(result['alternatives'][0]['start'],82)
+        self.assertLessEqual(len(result['reason']),240)
+        self.assertEqual(result['scanned_seconds'],148)
+    def test_missing_optional_metadata_does_not_invent_score_or_time(self):
+        row=clip.window_rows({'candidates':[{'start':'20s'}, {'start':87,'score':'not scored','reason':''}]},(0,148))
+        self.assertEqual(row['candidates'][0]['start'],20)
+        self.assertEqual(row['candidates'][0]['score'],-1)
+        self.assertEqual(row['candidates'][0]['reason'],'')
+        self.assertEqual(row['summary'],'')
+        self.assertEqual(clip.window_rows(clip.pack_window(row),(0,148)),row)
+        with self.assertRaises(clip.SmartClipError) as error:
+            clip.choose(148,lambda *a:response(89))
+        self.assertEqual(error.exception.code,'SC_BAD_TIMESTAMPS')
+    def test_recover_once_and_reuse_normalized_cache(self):
+        with tempfile.TemporaryDirectory() as root:
+            def db(owner):return sqlite3.connect(Path(root)/owner)
+            args=dict(owner='a',role='member',db_for=db,key='repair',duration=148)
+            calls=[]
+            result=clip.recommend(**args,ask=lambda a,b:(calls.append('rich') or response(148)),
+                recover=lambda a,b:(calls.append('simple') or {'starts':[21,87,120]}))
+            self.assertEqual(calls,['rich','simple'])
+            self.assertEqual(result['start'],21)
+            self.assertEqual(result['alternatives'][0]['start'],87)
+            self.assertTrue(clip.recommend(**args,ask=lambda *a:self.fail('cache missed'))['cached'])
+            with db('a') as conn:self.assertEqual(conn.execute('SELECT calls FROM smart_clip_usage_v1').fetchone()[0],2)
+    def test_empty_single_window_recovery_not_looped(self):
+        with tempfile.TemporaryDirectory() as root:
+            def db(owner):return sqlite3.connect(Path(root)/owner)
+            args=dict(owner='a',role='admin',db_for=db,key='silence',duration=148)
+            calls=[]
+            with self.assertRaises(clip.SmartClipError) as e:
+                clip.recommend(**args,ask=lambda *a:{'summary':'Silence','candidates':[]},
+                    recover=lambda *a:(calls.append(1) or {'starts':[]}))
+            self.assertEqual(e.exception.code,'SC_NO_SPEECH')
+            with self.assertRaises(clip.SmartClipError):
+                clip.recommend(**args,ask=lambda *a:self.fail('cached review missed'),recover=lambda *a:self.fail('already attempted recovery'))
+            self.assertEqual(calls,[1])
     def test_invalid_global_ranking_falls_back_without_second_call(self):
         calls=[]
         result=clip.choose(720,lambda *a:response(10),lambda task:(calls.append(task) or {'ids':[999]}))

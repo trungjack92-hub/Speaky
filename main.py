@@ -1497,8 +1497,15 @@ def _smart_clip_request(model,inputs,instructions,schema,owner):
 
 def _smart_clip_gemini(model,media,seconds,lang,owner):
     language='Vietnamese' if lang=='vi' else 'English'
-    return _smart_clip_request(model,[media,{'type':'text','text':f'Review all {seconds} seconds. Return a brief topic summary and up to 3 distinct 60-second spoken-English candidates. Relative integer start must be 0 to {seconds-60}. Summary and reasons in {language}; no transcript.'}],
+    return _smart_clip_request(model,[media,{'type':'text','text':f'Review all {seconds} seconds. Return a brief topic summary and up to {min(3,seconds//60)} distinct 60-second spoken-English candidates, fewer if appropriate. Relative integer start must be 0 to {seconds-60}. Summary and reasons in {language}; no transcript.'}],
         smart_clip.INSTRUCTIONS,smart_clip.SCHEMA,owner)
+
+
+def _smart_clip_recover(model,media,seconds,owner):
+    # Only used once per job when the rich response cannot identify valid offsets.
+    text=f'Review all {seconds} seconds. Return only starts in seconds relative to this input, from 0 to {seconds-60}, at most {min(3,seconds//60)} distinct starts in best-first order; no transcript.'
+    return _smart_clip_request(model,[media,{'type':'text','text':text}],
+        smart_clip.RECOVERY_INSTRUCTIONS,smart_clip.RECOVERY_SCHEMA,owner)
 
 
 def _smart_clip_rank(model,task,owner):
@@ -1543,7 +1550,8 @@ def smart_clip_recommend(req: SmartClipRequest):
         return _smart_clip_jobs.start(owner=actor.owner,key=key,duration=duration,
             run=lambda progress:smart_clip.recommend(owner=owner,role=role,db_for=db_for,key=key,duration=duration,
                 ask=lambda a,b:_smart_clip_gemini(model,media_for(a,b),b-a,lang,owner),
-                rank=lambda task:_smart_clip_rank(model,task,owner),progress=progress))
+                rank=lambda task:_smart_clip_rank(model,task,owner),
+                recover=lambda a,b:_smart_clip_recover(model,media_for(a,b),b-a,owner),progress=progress))
     except smart_clip.SmartClipLimit:
         raise HTTPException(429,'Daily Smart Clip limit reached. You can still choose a clip manually.') from None
     except smart_clip.SmartClipBusy:
