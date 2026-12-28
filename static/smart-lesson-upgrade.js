@@ -45,6 +45,11 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
  function paint(result,checked=false){
   if(!result||!host.isConnected)return;
   const job=result.job,running=job?.status==='running';
+  if(['queued','running'].includes(result.auto_visual?.status)){
+   button.disabled=true;button.textContent=t('Đang tạo ảnh tự động…','Generating illustrations…');
+   status.textContent=t('Ảnh đang được xử lý tự động; không cần nâng cấp thủ công.','Automatic visual work is in progress; no manual upgrade needed.');
+   clearTimeout(timer);timer=setTimeout(refresh,5000);return;
+  }
   button.disabled=busy||running||!result.available;
   button.textContent=running&&job.current===id?t('Đang nâng cấp…','Upgrading…'):result.lesson_version?.status==='current'&&result.image_pending&&!result.text_available?t('Bổ sung hình ảnh','Add illustrations'):result.available?t('↻ Nâng cấp bài học','↻ Upgrade lesson'):t('Đã cập nhật','Up to date');
   if(running){

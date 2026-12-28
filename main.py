@@ -7,6 +7,7 @@ import unified_video
 import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
 import lesson_pipeline_v3 as pipeline_v3
+from automatic_lesson_visuals import AutoVisualJobs, owned_asset, ACTIVE as AUTO_VISUAL_ACTIVE
 import copyright_checker_v1 as copyright
 import copyright_checker_v2 as copyright_v2
 import copyright_checker_v21 as copyright_v21
@@ -2138,9 +2139,12 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         shared_learning.mark(payload)
         if spec:
             result=unified_video.save(db,req,spec,payload,lambda key,data:lesson_versions.stamp_if_ready(data,video_version_info(key,data)))
-            if result.get('history_id'): result['lesson_version']=lesson_versions.summary(video_version_info(result['history_id'],result))
+            if result.get('history_id'):
+                result['lesson_version']=lesson_versions.summary(video_version_info(result['history_id'],result))
+                result['auto_visual_job']=_queue_new_lesson_visuals(result['history_id'],req.lang)
             return copyright_v2.member_view(result,role)
         payload['history_id']=store_lesson('YouTube',title,payload,clip_audio)
+        payload['auto_visual_job']=_queue_new_lesson_visuals(payload['history_id'],req.lang)
         return copyright_v2.member_view(payload,role)
     except HTTPException: raise
     except APIStatusError as e:
@@ -2299,6 +2303,59 @@ _upgrade_jobs = smart_upgrade.UpgradeJobs()
 _visual_upgrade_lock = threading.Lock()
 
 
+def _automatic_visual_run(owner,key,lang):
+    # The existing engine takes a DB factory and uses the literal 'admin'
+    # label internally. Bind that factory to the authenticated lesson owner,
+    # never to an arbitrary request parameter or the administrator's DB.
+    def owner_db(_):
+        return db_for(owner)
+    result=meaning_visual.upgrade(key,lang,db_for=owner_db,lock=_visual_upgrade_lock,
+        request_review=lambda model,task,images:meaning_visual.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
+        request_qa=lambda model,task,images:meaning_visual.qa_response(OpenAI(timeout=150,max_retries=0),model,task,images),
+        render=lambda tiles:meaning_visual.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
+        backup=smart_upgrade.backup,public_access=False)
+    # Use the existing safe publication sync for already-published admin
+    # lessons, without changing the publication approval or copyright policy.
+    if owner=='admin':
+        try:
+            with youtube_vocabulary_lock:
+                with closing(db_for(owner)) as conn:
+                    row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+                if row:_save_upgrade_updates(key,smart_upgrade.parts(json.loads(row[0]))[1],{})
+        except Exception as exc:
+            print('Automatic visual publication sync:',type(exc).__name__,flush=True)
+    return result
+
+
+_auto_visual_jobs=AutoVisualJobs(db_for,_automatic_visual_run)
+
+
+def _queue_new_lesson_visuals(key,lang):
+    actor=actor_context.get()
+    if actor.role not in ('admin','member'):return {'status':'unavailable'}
+    return _auto_visual_jobs.enqueue(actor.owner,key,lang)
+
+
+@app.get('/api/history/{key}/auto-visual')
+def auto_visual_status(key: str, request: Request, seen: int = -1):
+    # Read only. Existing authentication and imported-lesson checks still run.
+    actor=request.state.actor
+    if actor.role not in ('admin','member'):raise HTTPException(403,'Sign in to learn.')
+    with closing(db_for(actor.owner)) as conn:
+        conn.execute('BEGIN')
+        row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if not row:raise HTTPException(404,'Lesson not found.')
+        status=_auto_visual_jobs.status(conn,key)
+    if status['status']=='none':return status
+    data=json.loads(row[0]);info=video_version_info(key,data)
+    status['remaining']=info['image_pending']
+    status['lesson_version']=lesson_versions.summary(info)
+    if seen!=info['image_pending']:
+        visible=copyright_v2.member_view(data,actor.role)
+        status['vocabulary']=visual_building.words(visible)
+    return status
+
+
 def _upgrade_plan(conn, key, data):
     info=video_version_info(key,data)
     pending=info['pending']
@@ -2314,13 +2371,16 @@ def _upgrade_plan(conn, key, data):
             sync = vocabulary_topics.propagate(data,target) or sync
             sync = visual_building.propagate(data,target) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
+    auto_visual=_auto_visual_jobs.status(conn,key)
+    auto_active=auto_visual['status'] in AUTO_VISUAL_ACTIVE
     copyright_pending=shared_learning.needs_upgrade(data)
     if PUBLIC_ACCESS:
         for pub,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND status='approved' AND kind='YouTube'",(key,)):
             copyright_pending=shared_learning.needs_upgrade(json.loads(raw)) or copyright_pending
     return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,'copyright_pending':copyright_pending,
-            'text_available':bool(copyright_pending or pending or info['chunk_pending'] or info['extraction_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1])),
-            'available':bool(copyright_pending or pending or info['visual_pending'] or info['extraction_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
+            'auto_visual':auto_visual,
+            'text_available':not auto_active and bool(copyright_pending or pending or info['chunk_pending'] or info['extraction_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1])),
+            'available':not auto_active and bool(copyright_pending or pending or info['visual_pending'] or info['extraction_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
 
 def _upgrade_catalog():
@@ -2648,7 +2708,7 @@ def lesson_upgrade_detail(key: str,request: Request):
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
     return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'extraction_pending':plan['extraction_pending'],'vocabulary_count':plan['vocabulary_count'],'vocabulary_suggested':plan['vocabulary_suggested'],'visual_pending':plan['visual_pending'],'image_pending':plan['image_pending'],'chunk_pending':plan['chunk_pending'],'text_available':plan['text_available'],'blocked':plan['blocked'],'available':plan['available'],
-            'lesson_version':lesson_versions.summary(plan),'copyright_pending':plan['copyright_pending'],'job':job}
+            'lesson_version':lesson_versions.summary(plan),'copyright_pending':plan['copyright_pending'],'auto_visual':plan['auto_visual'],'job':job}
 
 
 @app.get('/api/visual-word-building/{asset}')
@@ -2656,6 +2716,13 @@ def get_visual_word_asset(asset: str, request: Request):
     # A read is free. A guest only sees illustrations referenced in approved
     # publications; a signed-in member can also see their own imported copies.
     actor=request.state.actor
+    # New member-created illustrations live in their own database/cache.
+    # Do not expose unreferenced or other members' private assets.
+    if actor.role=='member':
+        with closing(db_for(actor.owner)) as personal:
+            private,keys=owned_asset(personal,asset,visual_building.load_asset,visual_building.has_asset)
+        if private is not None and any(copyright.imported_allowed(lambda:db_for('admin'),db_for,actor.owner,k) for k in keys):
+            return Response(private,media_type='image/png',headers={'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'})
     with closing(db_for('admin')) as conn:
         raw=visual_building.load_asset(conn,asset)
         if raw is None: raise HTTPException(404,'Illustration not found.')
