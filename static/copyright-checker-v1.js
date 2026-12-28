@@ -70,8 +70,13 @@
    };
    content.append(form);
    if(selection.lesson_id){
-    const review=button(t('Duyệt nội dung học (V2.1)','Review learning material (V2.1)'),()=>reviewCards(selection));
-    content.append(review);
+    const review=button(t('Kiểm tra / chỉnh nội dung học','Inspect / override learning material'),()=>reviewCards(selection));
+    const retry=button(t('AI kiểm tra từ vựng & ngữ pháp','AI review vocabulary & grammar'),async()=>{
+     if(!admin())return;retry.disabled=true;
+     try{await api('/api/admin/copyright/auto-review',{lesson_id:selection.lesson_id,publication:!!selection.publication});status.textContent=t('Đã kiểm tra. Nội dung đủ điều kiện sẽ hiển thị cho thành viên.','Review completed. Eligible materials are visible to members.')}
+     catch(err){status.textContent=err.message}finally{retry.disabled=false}
+    });
+    content.append(retry,review);
    }
   }
   await load();

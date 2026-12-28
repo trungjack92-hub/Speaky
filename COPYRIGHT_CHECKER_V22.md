@@ -1,0 +1,8 @@
+# Speaky V2.2 — AI educational review and unified lesson layout
+Requires Copyright Checker V2.1 with Visual Word Building V5.2. Data target stays 000000011.
+* Admin still decides publication, license and original transcript access. Existing member/Admin protections remain.
+* An admin-published embeddable restricted YouTube lesson is automatically reviewed for independent vocabulary and grammar using the already configured OpenAI model. Member submissions are reviewed when approved for Home. Existing published lessons can be reviewed with Nâng cấp bài học; an admin retry tool is available for failed AI requests.
+* The AI checks educational suitability, not legal permission. The previous short-expression and source-overlap filters still apply, original grammar quote fields are excluded, and only validated existing visual descriptors can be reused. It is intentionally conservative and may reject some candidates. No raw transcript is returned to members. Overview review remains as in V2.1. No automatic change to license or publication status.
+* The AI review result is stored against a content revision; stale results are not reused. Failed responses do not publish unchecked material. Existing manual selections are preserved, and optional manual overrides take precedence. No source records or art are deleted.
+* Overview, Vocabulary, Grammar share the existing native video player with a 40/60 desktop grid and stacked mobile layout. Discussion remains below. Existing Listening Lab and transcript behavior do not change.
+* An AI review can use API credits, once per unchanged published snapshot. No AI calls are triggered just by opening a member lesson.

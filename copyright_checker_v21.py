@@ -76,14 +76,16 @@ def project(conn,key,kind,title,data,mode,info):
     result=v2.projection(conn,key,kind,title,data,mode,info)
     if mode!='embed_only':return result
     p=result['data']
-    words=p.pop('vocabulary',[])
+    p.pop('vocabulary',None)
+    from copyright_auto_review_v22 import public_cards,public_sections,current
+    words=public_cards(conn,key,data,mode)
     # Preserve existing approved V2 IDs, derive grouping and timings at delivery.
     a={'vocabulary':words,'grammar':[]}
     for w in words:
         w['topic_group']=w.get('category') or 'Vocabulary'
         w.setdefault('context','')
         w.setdefault('example','')
-    for item in reviewed(conn,key,data):
+    for item in public_sections(conn,key,data):
         if item['kind']=='overview':a['overview']=item['card']
         else:a['grammar'].append(item['card'])
     payload={**p,'analysis':a,'segments':data.get('segments',[])}
@@ -91,7 +93,7 @@ def project(conn,key,kind,title,data,mode,info):
     start,end=data.get('clip_start'),data.get('clip_end')
     if all(type(x) in (int,float) and math.isfinite(x) for x in (start,end)) and 0<=start<end:
         payload.update(clip_start=start,clip_end=end,duration=end-start)
-    payload.update(title=str(title or 'YouTube')[:300],reviewed_lesson=True,discussion_publication=key)
+    payload.update(title=str(title or 'YouTube')[:300],reviewed_lesson=True,discussion_publication=key,ai_review_complete=current(conn,key,data) is not None)
     # Do not provide a local history_id or import raw data into the member DB.
     result['data']=payload
     return result

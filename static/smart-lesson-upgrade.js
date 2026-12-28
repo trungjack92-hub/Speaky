@@ -54,7 +54,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   const error=ownJob&&job?.id===ownJob?job.errors?.find(e=>e.id===id):null;
   if(error&&result.lesson_version?.status!=='current'){status.textContent=error.detail;ownJob=null;return;}
   if(result.copyright_pending){
-   status.textContent=t('Cần cập nhật danh sách xét duyệt bản quyền V2.1. Không tự cấp quyền công khai.','Copyright V2.1 review list needs an update. No automatic publication permission.');
+   status.textContent=t('Cần nâng cấp để AI kiểm tra từ vựng và ngữ pháp. Không tự cấp giấy phép video.','Run the upgrade to review vocabulary and grammar with AI. No automatic video licensing.');
   }else if(result.lesson_version?.status==='current'){
    status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
    if(ownJob&&job?.id===ownJob&&((job.visual_batches||0)+(job.visual_reused||0)>0)){
