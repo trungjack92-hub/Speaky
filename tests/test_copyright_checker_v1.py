@@ -58,7 +58,8 @@ class CopyrightTests(unittest.TestCase):
         self.assertNotIn('SECRET',res.text);self.assertNotIn('audio',info['data'])
         with self.db('member') as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM lessons').fetchone()[0],0)
         self.confirm()
-        res=self.req('open');self.assertEqual(res.status_code,200);self.assertIn('SECRET FULL TRANSCRIPT',res.text)
+        res=self.req('open');self.assertEqual(res.status_code,200);self.assertNotIn('SECRET FULL TRANSCRIPT',res.text)
+        self.assertIn('SECRET FULL TRANSCRIPT',self.req('open','admin').text)
         self.assertIn('Original creator',res.text);self.assertNotIn('Written agreement ref',res.text)
         key=res.json()['data']['history_id']
         self.assertTrue(cc.imported_allowed(self.catalog,self.db,'member',key))

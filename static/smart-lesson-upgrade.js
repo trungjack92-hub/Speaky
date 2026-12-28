@@ -53,7 +53,9 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   }
   const error=ownJob&&job?.id===ownJob?job.errors?.find(e=>e.id===id):null;
   if(error&&result.lesson_version?.status!=='current'){status.textContent=error.detail;ownJob=null;return;}
-  if(result.lesson_version?.status==='current'){
+  if(result.copyright_pending){
+   status.textContent=t('Cần cập nhật danh sách xét duyệt bản quyền V2. Không tự cấp quyền công khai.','Copyright V2 review list needs an update. No automatic publication permission.');
+  }else if(result.lesson_version?.status==='current'){
    status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
    if(ownJob&&job?.id===ownJob&&((job.visual_batches||0)+(job.visual_reused||0)>0)){
     status.textContent+=' '+t('Lượt tạo ảnh: ','Image requests: ')+(job.visual_batches||0)+' · '+t('Ô ảnh mới: ','New tiles: ')+(job.visual_generated||0)+' · '+t('Ô dùng lại: ','Reused tiles: ')+(job.visual_reused||0);

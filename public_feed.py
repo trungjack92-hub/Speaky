@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from community_feed import PublishLesson, KINDS, _check_json, _metadata
 from lesson_topics import clean_topics, suggested_topics
 import copyright_checker_v1 as copyright
+import copyright_checker_v2 as copyright_v2
 
 
 def init(conn):
@@ -55,7 +56,9 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
         with closing(catalog_db()) as conn,conn:
             for row in rows:
                 item=_metadata(row[:7])
-                try:mode,_=copyright.policy(conn,row[1],json.loads(row[3]))
+                try:
+                    source_data=json.loads(row[3]);mode,_=copyright.policy(conn,row[1],source_data)
+                    item['vocabulary_preview']=bool(copyright_v2.public_cards(conn,row[0],source_data,mode))
                 except (ValueError,TypeError):mode='unavailable'
                 item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
                             can_approve=a.role=="admin" and row[9]=="pending",preview_only=mode not in ('full','not_applicable'))
@@ -200,7 +203,8 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
         with closing(catalog_db()) as conn,conn:
             mode,rights=copyright.policy(conn,kind,data)
         if a.role!='admin' and mode not in ('full','not_applicable'):
-            return copyright.preview(kind,title,data,mode,rights)
+            with closing(catalog_db()) as conn,conn:
+                return copyright_v2.projection(conn,body.id,kind,title,data,mode,rights)
         for key in ('usage','estimated_openai_usd'):
             data.pop(key,None)
         if copyright.source(kind,data)[0]:audio=None
@@ -227,6 +231,6 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
         if kind=="YouTube" and video_version_info:
             from lesson_versions import summary
             data["lesson_version"]=summary(video_version_info(key,data))
-        return {"kind":kind,"title":title,"data":{**data,"history_id":key}}
+        return {"kind":kind,"title":title,"data":{**(copyright_v2.member_view(data,a.role) if kind=="YouTube" else data),"history_id":key}}
 
     return router

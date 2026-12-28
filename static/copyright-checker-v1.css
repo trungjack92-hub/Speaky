@@ -10,3 +10,10 @@
 .copyright-form .copyright-ack{display:flex;align-items:flex-start;gap:9px;font-weight:400}.copyright-ack input{width:auto;flex:none}
 .copyright-preview-player{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;margin:10px 0;background:#151719}
 .copyright-credit{font-size:12px;line-height:1.5;color:#526575;overflow-wrap:anywhere;margin:8px 0}
+
+.copyright-review-card{border:1px solid #dce5e8;border-radius:12px;padding:14px;margin:10px 0;min-width:0;overflow-wrap:anywhere}
+.copyright-review-card p{margin:6px 0;color:inherit}
+.copyright-review-card h2{font-size:1.35rem;margin:8px 0}
+.copyright-review-card .visual-word-strip{max-width:100%;margin:12px auto}
+.copyright-vocab-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
+.copyright-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.copyright-comparison>div{background:#eef5f7;border-radius:8px;padding:10px}

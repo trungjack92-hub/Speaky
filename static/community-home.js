@@ -70,7 +70,7 @@
      const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
      const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
      title.title=item.title;
-     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':'')+(item.preview_only?' · '+t('Video only','Chỉ video'):''));
+     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':'')+(item.preview_only?' · '+(item.vocabulary_preview?t('Reviewed vocabulary','Từ vựng đã duyệt'):t('Video only','Chỉ video')):''));
      const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
      const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
        if(!allowed())return;

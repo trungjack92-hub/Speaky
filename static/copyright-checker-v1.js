@@ -15,7 +15,7 @@
   head.append(node('h2',title),button(t('Đóng','Close'),()=>d.close()));d.append(head);
   d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();return d;
  }
- const statusNames=()=>({full:t('Bài học đầy đủ được phép công khai','Full lesson sharing enabled'),embed_only:t('Chỉ nhúng video; tài liệu học chưa được phép chia sẻ','Embed only; lesson sharing not verified'),link_only:t('Chỉ mở trên YouTube','YouTube link only'),unavailable:t('Chưa xác minh hoặc video không công khai','Unverified or not public')});
+ const statusNames=()=>({full:t('Bài học đầy đủ được phép công khai','Full lesson sharing enabled'),embed_only:t('Nhúng video + chỉ thẻ từ vựng đã duyệt (nếu có)','Embed + reviewed vocabulary only (if any)'),link_only:t('Chỉ mở trên YouTube','YouTube link only'),unavailable:t('Chưa xác minh hoặc video không công khai','Unverified or not public')});
  async function manage(selection){
   if(!admin())return;
   const d=modal(t('Quản lý bản quyền','Copyright management')),status=node('p',t('Đang kiểm tra…','Checking…'),'copyright-status');
@@ -69,19 +69,94 @@
     }catch(err){status.textContent=err.message;update()}
    };
    content.append(form);
+   if(selection.lesson_id){
+    const review=button(t('Duyệt từ vựng công khai (V2)','Review public vocabulary (V2)'),()=>reviewCards(selection));
+    content.append(review);
+   }
   }
   await load();
+ }
+ function comparison(word,card){
+  if(!word.thinking)return;
+  const section=node('div',undefined,'copyright-comparison');
+  for(const [heading,value,detail] of [[t('Cách nói thông thường','Simple wording'),word.thinking.ordinary,word.thinking.ordinary_focus],[t('Cụm từ đã chọn','Selected expression'),word.phrase,word.thinking.source_focus]]){
+   const block=node('div');block.append(node('strong',heading),node('p',value),node('small',detail));section.append(block);
+  }
+  card.append(section,node('p',word.thinking.difference));
+ }
+ async function reviewCards(selection){
+  if(!admin())return;
+  const dialog=modal(t('Duyệt thẻ từ vựng','Review vocabulary cards'));
+  const status=node('p',t('Đang tải…','Loading…'),'copyright-status');dialog.append(status);
+  const section=node('div',undefined,'copyright-form');dialog.append(section);
+  try{
+   const payload={lesson_id:selection.lesson_id,publication:!!selection.publication};
+   const result=await api('/api/admin/copyright/cards',payload);
+   if(!dialog.isConnected)return;
+   status.textContent=t('Chỉ chọn cụm thông dụng, ví dụ độc lập và ảnh có quyền sử dụng. Giới hạn 16 thẻ là chính sách thận trọng, không phải ngưỡng pháp lý.','Select only reusable expressions, independent examples and images you may share. The 16-card limit is a precaution, not a legal threshold.');
+   const selected=new Set(result.selected||[]);
+   if(!result.candidates.length)section.append(node('p',t('Chưa có thẻ phù hợp. Hãy nâng cấp bài học V5.2.','No suitable cards. Run the V5.2 lesson upgrade.')));
+   for(const item of result.candidates){
+    const card=node('article',undefined,'copyright-review-card'),label=node('label',undefined,'copyright-ack'),check=node('input');
+    check.type='checkbox';check.checked=selected.has(item.id);check.onchange=()=>{if(check.checked)selected.add(item.id);else selected.delete(item.id);if(selected.size>16){selected.delete(item.id);check.checked=false;status.textContent=t('Tối đa 16 thẻ mỗi bài.','Maximum 16 cards per lesson.')}};
+    label.append(check,node('strong',item.card.phrase));card.append(label,node('p',item.card.meaning));
+    if(item.card.study_form)card.append(node('p',item.card.study_form));
+    if(item.card.example)card.append(node('p',item.card.example));comparison(item.card,card);
+    const art=window.SpeakyVisualWordBuilding?.mount(item.card,card,card,vi()?'vi':'en');if(art)card.append(art);
+    section.append(card);
+   }
+   const evidence=node('textarea');evidence.maxLength=2000;evidence.rows=3;evidence.placeholder=t('Căn cứ chọn lọc / quyền sử dụng; không nhập thông tin bí mật','Review basis / permission; no confidential data');
+   const confirm=node('input');confirm.type='checkbox';const ack=node('label',undefined,'copyright-ack');
+   ack.append(confirm,node('span',t('Tôi đã kiểm tra từng thẻ, ví dụ và hình; các thẻ không tái tạo phần đáng kể của lời thoại, và có căn cứ hợp pháp để công khai.','I reviewed each card, example and image, checked that they do not reproduce substantial dialogue, and have a lawful basis for publication.')));
+   const save=button(t('Lưu các thẻ đã duyệt','Save reviewed cards'),async()=>{
+    if(!admin())return;save.disabled=true;
+    try{
+     await api('/api/admin/copyright/cards',{...payload,selected:[...selected],revision:result.revision,evidence:evidence.value,confirmed:confirm.checked});
+     status.textContent=t('Đã lưu. Bài Home chỉ hiển thị các thẻ đã duyệt còn khớp phiên bản.','Saved. Home displays only reviewed cards that still match this revision.');
+    }catch(err){status.textContent=err.message}finally{save.disabled=false}
+   });
+   section.append(evidence,ack,save);
+  }catch(err){status.textContent=err.message}
  }
  function preview(lesson){
   const d=modal(lesson.title||'YouTube');
   const data=lesson.data||{},valid=/^[\w-]{11}$/.test(data.youtube_id||'');
-  d.append(node('p',t('Tài liệu học chưa được phép chia sẻ công khai. Nội dung gốc không được sao chép sang History.','Lesson materials are not currently cleared for public sharing. No copy is added to History.')));
+  const cards=Array.isArray(data.vocabulary)?data.vocabulary:[];
+  d.append(node('p',cards.length?t('Từ vựng chọn lọc đã được Admin duyệt. Không chia sẻ transcript.','Selected vocabulary reviewed by an administrator. No transcript shared.'):t('Tài liệu học chưa được phép chia sẻ công khai. Nội dung gốc không được sao chép sang History.','Lesson materials are not currently cleared for public sharing. No copy is added to History.')));
   if(valid&&data.can_embed===true){
    const iframe=node('iframe',undefined,'copyright-preview-player');iframe.src='https://www.youtube.com/embed/'+data.youtube_id;
    iframe.title=lesson.title||'YouTube';iframe.allowFullscreen=true;iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.setAttribute('allow','encrypted-media; picture-in-picture');d.append(iframe);
   }
   if(valid){
    const source=node('a',t('Xem trên YouTube','Watch on YouTube'));source.href='https://www.youtube.com/watch?v='+data.youtube_id;source.target='_blank';source.rel='noopener noreferrer';d.append(source);
+  }
+  if(cards.length){
+   d.append(node('p',[data.source_title,data.source_channel].filter(Boolean).join(' · '),'copyright-credit'));
+   const host=node('section',undefined,'copyright-reviewed-vocab'),nav=node('div',undefined,'copyright-vocab-nav');
+   let index=0;const counter=node('span',''),prev=button(t('‹ Trước','‹ Previous'),()=>{index=Math.max(0,index-1);draw()}),next=button(t('Tiếp theo ›','Next ›'),()=>{index=Math.min(cards.length-1,index+1);draw()});
+   function draw(){
+    host.replaceChildren();const word=cards[index],card=node('article',undefined,'copyright-review-card');
+    card.append(node('small',word.category||''),node('h2',word.phrase),node('p',word.meaning));
+    const art=window.SpeakyVisualWordBuilding?.mount(word,card,card,vi()?'vi':'en');if(art)card.append(art);
+    if(word.study_form)card.append(node('p',word.study_form));
+    if(word.example)card.append(node('p',t('Ví dụ: ','Example: ')+word.example));comparison(word,card);
+    if(typeof speechSynthesis!=='undefined'&&typeof SpeechSynthesisUtterance!=='undefined')card.append(button(t('▶ Nghe','▶ Listen'),()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(word.study_form||word.phrase);u.lang='en-AU';speechSynthesis.speak(u)}));
+    if(window.SpeakyAuth?.role?.()==='member'||admin()){
+     const save=button(t('+ Lưu','+ Save'),async()=>{
+      save.disabled=true;
+      try{
+       const response=await fetch('/api/vocabulary',{credentials:'same-origin',cache:'no-store'});
+       if(!response.ok)throw Error('Could not check vocabulary');
+       const saved=await response.json();
+       if(!Array.isArray(saved))throw Error('Invalid vocabulary');
+       if(!saved.some(x=>String(x.phrase).toLowerCase()===word.phrase.toLowerCase()))await api('/api/vocabulary',{phrase:word.phrase,meaning:word.meaning,category:word.category||'Key vocabulary',context:'',example:word.example||''});
+       save.textContent=t('✓ Đã lưu','✓ Saved');if(typeof refreshBook==='function')refreshBook();
+      }catch{save.disabled=false;save.textContent=t('Thử lại','Try again')}
+     });card.append(save);
+    }
+    host.append(card);counter.textContent=(index+1)+' / '+cards.length;prev.disabled=index===0;next.disabled=index===cards.length-1;
+   }
+   nav.append(prev,counter,next);d.append(host,nav);draw();
   }
  }
  function credit(data){

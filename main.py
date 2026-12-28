@@ -7,6 +7,7 @@ import unified_video
 import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
 import copyright_checker_v1 as copyright
+import copyright_checker_v2 as copyright_v2
 import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
@@ -130,6 +131,8 @@ async def protect(request: Request, call_next):
         kind = quota_kind(path) if method == 'POST' else None
         if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
             return JSONResponse({'detail':'Daily Web learning quota reached. Please try again tomorrow (UTC).'},status_code=429)
+    if actor.role!='admin' and re.fullmatch(r'/api/history/[^/]+/listening-explain/?',path):
+        return JSONResponse({'detail':'Administrator only'},status_code=403,headers={'Cache-Control':'no-store'})
     if PUBLIC_ACCESS and actor.role=='member' and method!='DELETE':
         imported_match=re.fullmatch(r'/api/history/([a-f0-9]{32})(?:/.*)?',path)
         if imported_match:
@@ -553,6 +556,7 @@ def video_version_info(key,data):
 def store_lesson(kind, title, data, audio=None):
     key = uuid.uuid4().hex
     if kind=='YouTube':
+        copyright_v2.mark(data)
         lesson_versions.stamp_if_ready(data,video_version_info(key,data))
     with db() as conn:
         conn.execute('INSERT INTO lessons VALUES (?,?,?,?,?,?)', (key,kind,title,time.time(),json.dumps(data,ensure_ascii=False),audio))
@@ -674,6 +678,11 @@ def youtube_context(key: str, lang: str = 'vi'):
 
 
 @app.get('/api/history/{key}')
+def get_lesson_response(key: str):
+    lesson=get_lesson(key)
+    if lesson['kind']=='YouTube':lesson['data']=copyright_v2.member_view(lesson['data'],actor_context.get().role)
+    return lesson
+
 def get_lesson(key: str):
     with db() as conn:
         r=conn.execute('SELECT kind,title,data FROM lessons WHERE id=?',(key,)).fetchone()
@@ -2010,7 +2019,7 @@ def youtube_lesson(req: YouTubeRequest):
         existing=unified_video.cached(db,req,spec)
         if existing is not None:
             if existing.get('history_id'): existing['lesson_version']=lesson_versions.summary(video_version_info(existing['history_id'],existing))
-            return existing
+            return copyright_v2.member_view(existing,role)
     canonical=omny_url or 'https://www.youtube.com/watch?v='+vid
     language='Vietnamese' if req.lang=='vi' else 'English'
     model=os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
@@ -2111,12 +2120,13 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         else:
             payload['lesson_topic']=a.get('title')
             a['title']=title
+        copyright_v2.mark(payload)
         if spec:
             result=unified_video.save(db,req,spec,payload,lambda key,data:lesson_versions.stamp_if_ready(data,video_version_info(key,data)))
             if result.get('history_id'): result['lesson_version']=lesson_versions.summary(video_version_info(result['history_id'],result))
-            return result
+            return copyright_v2.member_view(result,role)
         payload['history_id']=store_lesson('YouTube',title,payload,clip_audio)
-        return payload
+        return copyright_v2.member_view(payload,role)
     except HTTPException: raise
     except APIStatusError as e:
         raise HTTPException(502,f'OpenAI API error ({e.status_code}). Code: {e.code}; Parameter: {e.param}; Type: {e.type}') from None
@@ -2287,8 +2297,9 @@ def _upgrade_plan(conn, key, data):
             sync = vocabulary_topics.propagate(data,target) or sync
             sync = visual_building.propagate(data,target) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
-    return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,
-            'available':bool(pending or info['visual_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
+    copyright_pending=copyright_v2.needs_upgrade(data)
+    return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,'copyright_pending':copyright_pending,
+            'available':bool(copyright_pending or pending or info['visual_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
 
 def _upgrade_catalog():
@@ -2366,6 +2377,18 @@ def _request_upgrade_thinking(pending,cues,language,model,lang,existing=None):
 
 
 def _upgrade_one(key, lang):
+    # A completed V5.2 lesson only needs a local review-list refresh, not AI.
+    with closing(db_for('admin')) as conn,conn:
+        if PUBLIC_ACCESS:
+            from public_feed import init
+            init(conn)
+        row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if row:
+            current=json.loads(row[0]);plan=_upgrade_plan(conn,key,current)
+        else:raise HTTPException(404,'Lesson not found.')
+    if plan['copyright_pending'] and plan['ready'] and not plan['publication_sync'] and plan['data_version']==lesson_versions.DATA_TARGET:
+        with youtube_vocabulary_lock:
+            return _save_upgrade_updates(key,smart_upgrade.parts(current)[1],{})
     # A single job runs both migrations, each with its own safe transaction.
     # The category stage releases the vocabulary lock before comparison repair.
     def group_topics():
@@ -2490,7 +2513,8 @@ def _save_upgrade_updates(key,cues,updates):
             raise HTTPException(409,'Captions changed during upgrade; retry.')
         changed=apply_youtube_thinking(latest_words,updates)
         certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest))
-        if changed or certified:
+        rights_updated=copyright_v2.mark(latest)
+        if changed or certified or rights_updated:
             smart_upgrade.backup(conn,'lesson',key,row[0])
             conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
         public_changed=0
@@ -2511,7 +2535,7 @@ def _save_upgrade_updates(key,cues,updates):
                     conn.execute('UPDATE public_lessons SET data=? WHERE id=?',(encoded,pub_id))
                     public_changed+=count or int(public_certified)
         remaining=len(missing_youtube_thinking(latest_words,latest_cues,limit=None))
-        return {'changed':bool(changed or certified or public_changed),'updated':changed,'remaining':remaining,'review_required':not video_version_info(key,latest)['ready']}
+        return {'changed':bool(changed or certified or rights_updated or public_changed),'updated':changed,'remaining':remaining,'review_required':not video_version_info(key,latest)['ready']}
 
 
 def sync_imported_upgrade(key,data):
@@ -2586,7 +2610,7 @@ def lesson_upgrade_detail(key: str,request: Request):
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
     return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'visual_pending':plan['visual_pending'],'blocked':plan['blocked'],'available':plan['available'],
-            'lesson_version':lesson_versions.summary(plan),'job':job}
+            'lesson_version':lesson_versions.summary(plan),'copyright_pending':plan['copyright_pending'],'job':job}
 
 
 @app.get('/api/visual-word-building/{asset}')
@@ -2599,10 +2623,12 @@ def get_visual_word_asset(asset: str, request: Request):
         if raw is None: raise HTTPException(404,'Illustration not found.')
         permitted=actor.role=='admin'
         if not permitted and PUBLIC_ACCESS and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_lessons'").fetchone():
-            for (raw_data,) in conn.execute("SELECT data FROM public_lessons WHERE owner='admin' AND status='approved' AND kind='YouTube' AND instr(data,?)>0",(asset,)):
+            for pub_id,raw_data in conn.execute("SELECT id,data FROM public_lessons WHERE status='approved' AND kind='YouTube' AND instr(data,?)>0",(asset,)):
                 try:
                     source_data=json.loads(raw_data)
-                    if visual_building.has_asset(source_data,asset) and copyright.policy(conn,'YouTube',source_data)[0] in ('full','not_applicable'):
+                    scope,_=copyright.policy(conn,'YouTube',source_data)
+                    safe={'analysis':{'vocabulary':copyright_v2.public_cards(conn,pub_id,source_data,scope)}}
+                    if (scope in ('full','not_applicable') and visual_building.has_asset(source_data,asset)) or visual_building.has_asset(safe,asset):
                         permitted=True;break
                 except (ValueError,TypeError):continue
     if not permitted and actor.role=='member':
@@ -3259,6 +3285,7 @@ listening_explain_lock = threading.Lock()
 
 @app.post('/api/history/{key}/listening-explain')
 def listening_explanation(key: str, req: ListeningExplanationRequest, request: Request):
+    _require_upgrade_admin(request)
     lesson = get_lesson(key)
     if lesson['kind'] != 'YouTube':
         raise HTTPException(404, 'YouTube lesson not found.')
@@ -3335,6 +3362,36 @@ def copyright_check(body: CopyrightCheckRequest,request: Request):
     else:vid=copyright.video_id(body.url)
     if not vid:raise HTTPException(422,'YouTube video only.')
     return copyright.ensure(lambda:db_for('admin'),vid,force=body.force)
+
+
+class CopyrightCardsRequest(BaseModel):
+    lesson_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    publication: bool = False
+    selected: list[str] | None = None
+    revision: str = Field(default='',max_length=64)
+    evidence: str = Field(default='',max_length=2000)
+    confirmed: bool = False
+
+
+@app.post('/api/admin/copyright/cards')
+def copyright_cards(body: CopyrightCardsRequest,request: Request):
+    _require_upgrade_admin(request)
+    with closing(db_for('admin')) as conn,conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if body.publication:
+            from public_feed import init
+            init(conn)
+            row=conn.execute("SELECT kind,data FROM public_lessons WHERE id=?",(body.lesson_id,)).fetchone()
+        else:
+            row=conn.execute("SELECT kind,data FROM lessons WHERE id=?",(body.lesson_id,)).fetchone()
+        if not row or row[0]!='YouTube':raise HTTPException(404,'Saved YouTube lesson not found.')
+        data=json.loads(row[1])
+        if not copyright.source(row[0],data)[1]:raise HTTPException(422,'YouTube video only.')
+        if body.selected is not None:
+            copyright_v2.save(conn,body.lesson_id,data,body.selected,body.evidence,body.confirmed,request.state.actor.owner,body.revision)
+        cards=copyright_v2.candidates(data)
+        approved={copyright_v2.digest(x) for x in copyright_v2.reviewed(conn,body.lesson_id,data)}
+        return {'revision':copyright_v2.revision(data),'candidates':cards,'selected':sorted(approved)}
 
 
 @app.post('/api/admin/copyright/review')
