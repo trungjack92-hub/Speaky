@@ -45,8 +45,11 @@ def pending(data):
     goal=target(data);count=display_count(data)
     m=data.get(STAMP)
     if isinstance(m,dict) and m.get('fingerprint')==fingerprint(data) and m.get('exhausted') is True and type(m.get('count')) is int and count>=m['count']:
-        return 0
-    return max(0,goal-count)
+        phrases=m.get('phrases')
+        current={legacy.norm(w['phrase']) for w in legacy.words(data) if legacy.eligible(w)}
+        if phrases is None or (isinstance(phrases,list) and all(isinstance(p,str) and p in current for p in phrases)):
+            return 0
+    return max(1 if data.get('vocabulary_initial_scan_v3') is True and captions(data) else 0,goal-count)
 
 def sync_stamp(source,dest):
     from copyright_shared_learning_v23 import same_source

@@ -15,8 +15,8 @@ import vocabulary_extraction_v53 as extraction
 import visual_meaning_v60 as meaning_visual
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000034'
-DATA_TARGET = '000000015'
+RELEASE = '000000035'
+DATA_TARGET = '000000016'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'
 LEGACY = '000000000'
@@ -106,16 +106,17 @@ def inspect_video(key,data,grounded,complete,detailed=None):
     component('vocabulary_quality',vocab_valid and quality_pending==0,DATA_TARGET,
               reason='vocabulary_learning_value_review_required',status='update' if quality_pending else None)
     component('visual_building',vocab_valid and visual_pending==0,DATA_TARGET,
-              reason='direct_meaning_and_anatomy_review_required',status='update' if visual_pending else None)
+              reason='direct_meaning_and_anatomy_review_required',status='optional' if vocab_valid and visual_pending else None)
+    components['visual_building']['optional_missing']=visual_pending
     chunk_pending=chunks.pending(words) if vocab_valid else 0
     component('vocabulary_chunks',vocab_valid and chunk_pending==0,DATA_TARGET,reason='long_vocabulary_review_required',status='update' if chunk_pending else None)
     component('grammar',grammar_ready,reason='missing_grammar')
     component('discussion',True,RELEASE,status='runtime')
-    ready=all(x['status'] in ('ready','runtime') for x in components.values())
+    ready=all(x['status'] in ('ready','runtime','optional') for x in components.values())
     version=stored_version(data)
     return {'lesson_code':lesson_code(key),'data_version':version,'release_code':RELEASE,'target_version':DATA_TARGET,
             'components':components,'ready':ready,'pending':len(set(missing)),'blocked':len(set(blocked)),
-            'topics_pending':topics_pending,'quality_pending':quality_pending,'extraction_pending':extraction_pending,'vocabulary_count':extraction.display_count(data),'vocabulary_suggested':extraction.target(data),'visual_pending':visual_pending+chunk_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or visual_pending or chunk_pending or extraction_pending or (cues and topics_pending) else 'review'}
+            'topics_pending':topics_pending,'quality_pending':quality_pending,'extraction_pending':extraction_pending,'vocabulary_count':extraction.display_count(data),'vocabulary_suggested':extraction.target(data),'visual_pending':visual_pending+chunk_pending,'image_pending':visual_pending,'chunk_pending':chunk_pending,'status':'current' if ready and version==DATA_TARGET else 'update' if ready or missing or chunk_pending or extraction_pending or (cues and topics_pending) else 'review'}
 
 
 def stamp_if_ready(data,info):
