@@ -45,7 +45,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
  function paint(result,checked=false){
   if(!result||!host.isConnected)return;
   const job=result.job,running=job?.status==='running';
-  if(['queued','running'].includes(result.auto_visual?.status)){
+  if(['queued','running','vocabulary','illustrating'].includes(result.auto_visual?.status)){
    button.disabled=true;button.textContent=t('Đang tạo ảnh tự động…','Generating illustrations…');
    status.textContent=t('Ảnh đang được xử lý tự động; không cần nâng cấp thủ công.','Automatic visual work is in progress; no manual upgrade needed.');
    clearTimeout(timer);timer=setTimeout(refresh,5000);return;

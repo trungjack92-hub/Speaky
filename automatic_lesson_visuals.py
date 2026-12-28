@@ -11,7 +11,7 @@ import time
 import uuid
 from contextlib import closing
 
-ACTIVE={'queued','running'}
+ACTIVE={'queued','running','vocabulary','illustrating'}
 ID=re.compile(r'^[a-f0-9]{32}$')
 TABLE='auto_lesson_visual_jobs_v31'
 
@@ -46,6 +46,10 @@ class AutoVisualJobs:
             conn.execute(f'UPDATE {TABLE} SET status=?,updated=?,generated=?,reused=? WHERE lesson_id=? AND process=?',
                          (state,time.time(),generated,reused,key,self.process))
 
+    def phase(self,owner,key,state):
+        if state not in ('vocabulary','illustrating'):raise ValueError('Invalid pipeline phase')
+        self._set(owner,key,state)
+
     def enqueue(self,owner,key,lang):
         if not isinstance(key,str) or not ID.fullmatch(key) or lang not in ('vi','en'):
             return {'status':'unavailable'}
@@ -79,7 +83,7 @@ class AutoVisualJobs:
             try:
                 self._set(owner,key,'running')
                 result=self.run(owner,key,lang)
-                self._set(owner,key,'partial' if result.get('remaining',1) else 'complete',
+                self._set(owner,key,'text_partial' if result.get('text_incomplete') else 'partial' if result.get('remaining',1) or result.get('review_required') else 'complete',
                           int(result.get('generated',0)),int(result.get('reused',0)))
             except Exception as exc:
                 print('Automatic lesson visual worker:',type(exc).__name__,flush=True)

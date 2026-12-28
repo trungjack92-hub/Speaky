@@ -19,6 +19,7 @@ import visual_word_building_v4 as visual_building_v4
 import vocabulary_quality_v42 as vocabulary_quality
 import vocabulary_chunks_v52 as vocabulary_chunks
 import vocabulary_extraction_v53 as extraction
+import lesson_completion_v32 as completion_v32
 import visual_meaning_v60 as meaning_visual
 from contextlib import closing
 from admin_video_jobs import VideoJobs
@@ -1670,7 +1671,7 @@ def comparison_response(model,instructions,task):
         return client.responses.create(**options)
 
 
-def request_youtube_thinking(pending, segments, language, model, existing=None):
+def request_youtube_thinking(pending, segments, language, model, existing=None, *, owner=None):
     """One bounded text-only request. No video download, transcript regeneration or split."""
     if not pending:
         return {}, [0, 0, 0]
@@ -1714,7 +1715,7 @@ def request_youtube_thinking(pending, segments, language, model, existing=None):
         task)
     usage = getattr(result,'usage',None)
     counts = [getattr(usage,k,None) for k in ('input_tokens','output_tokens','total_tokens')]
-    with db() as conn:
+    with (db() if owner is None else db_for(owner)) as conn:
         conn.execute('CREATE TABLE IF NOT EXISTS ai_usage (created REAL, engine TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, total_tokens INTEGER)')
         conn.execute('INSERT INTO ai_usage VALUES (?,?,?,?,?,?)',(time.time(),'openai',model,*counts))
     if result.status != 'completed':
@@ -2134,6 +2135,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
             a['title']=title
         pipeline_v3.initial_chunks(payload,youtube_vocabulary_chunks)
         pipeline_v3.initial_coverage(payload,coverage_review,raw_vocabulary)
+        payload[completion_v32.FLAG]=True
         copyright_v2.mark(payload)
         copyright_v21.mark(payload)
         shared_learning.mark(payload)
@@ -2304,26 +2306,46 @@ _visual_upgrade_lock = threading.Lock()
 
 
 def _automatic_visual_run(owner,key,lang):
-    # The existing engine takes a DB factory and uses the literal 'admin'
-    # label internally. Bind that factory to the authenticated lesson owner,
-    # never to an arbitrary request parameter or the administrator's DB.
+    # Every internal legacy "admin" DB lookup is bound to the real owner.
     def owner_db(_):
         return db_for(owner)
-    result=meaning_visual.upgrade(key,lang,db_for=owner_db,lock=_visual_upgrade_lock,
+    def load_info():
+        with closing(owner_db(None)) as conn:
+            row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if not row:raise HTTPException(404,'Lesson not found.')
+        return video_version_info(key,json.loads(row[0]))
+    _auto_visual_jobs.phase(owner,key,'vocabulary')
+    common=dict(db_for=owner_db,lock=youtube_vocabulary_lock,ground=youtube_vocabulary_chunks,
+                request_json=comparison_response,backup=smart_upgrade.backup)
+    thinking=dict(thinking_guide=YOUTUBE_THINKING_GUIDE,thinking_shape=YOUTUBE_THINKING_SHAPE)
+    info=completion_v32.complete_vocabulary(load_info,
+        lambda:vocabulary_topics.upgrade(key,lang,**common,**thinking,public_access=False),
+        lambda:vocabulary_chunks.upgrade(key,lang,**common,public_access=False),
+        lambda:extraction.upgrade(key,lang,**common,**thinking),
+        lambda:_upgrade_comparisons(key,lang,owner=owner,sync_public=False))
+    if not completion_v32.text_ready(info):
+        return {'text_incomplete':True,'remaining':info['image_pending']}
+    _auto_visual_jobs.phase(owner,key,'illustrating')
+    def run_images():
+        return meaning_visual.upgrade(key,lang,db_for=owner_db,lock=_visual_upgrade_lock,
         request_review=lambda model,task,images:meaning_visual.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
         request_qa=lambda model,task,images:meaning_visual.qa_response(OpenAI(timeout=150,max_retries=0),model,task,images),
         render=lambda tiles:meaning_visual.generate_batch(OpenAI(timeout=180,max_retries=0),tiles),
         backup=smart_upgrade.backup,public_access=False)
-    # Use the existing safe publication sync for already-published admin
-    # lessons, without changing the publication approval or copyright policy.
-    if owner=='admin':
-        try:
-            with youtube_vocabulary_lock:
-                with closing(db_for(owner)) as conn:
-                    row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
-                if row:_save_upgrade_updates(key,smart_upgrade.parts(json.loads(row[0]))[1],{})
-        except Exception as exc:
-            print('Automatic visual publication sync:',type(exc).__name__,flush=True)
+    result=run_images()
+    # One automatic recovery for explicit image QA rejections, never for a
+    # provider outage/quota/indeterminate response. Approved images are skipped.
+    if result.get('retryable_rejections') and completion_v32.text_ready(load_info()):
+        retry=run_images()
+        for field in ('generated','reused','batches','rejected'):
+            retry[field]=result.get(field,0)+retry.get(field,0)
+        result=retry
+    with youtube_vocabulary_lock:
+        with closing(owner_db(None)) as conn:
+            row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if row:
+            final=_save_upgrade_updates(key,smart_upgrade.parts(json.loads(row[0]))[1],{},owner=owner)
+            result['review_required']=final['review_required']
     return result
 
 
@@ -2337,7 +2359,7 @@ def _queue_new_lesson_visuals(key,lang):
 
 
 @app.get('/api/history/{key}/auto-visual')
-def auto_visual_status(key: str, request: Request, seen: int = -1):
+def auto_visual_status(key: str, request: Request, seen: int = -1, revision: str = ""):
     # Read only. Existing authentication and imported-lesson checks still run.
     actor=request.state.actor
     if actor.role not in ('admin','member'):raise HTTPException(403,'Sign in to learn.')
@@ -2350,9 +2372,14 @@ def auto_visual_status(key: str, request: Request, seen: int = -1):
     data=json.loads(row[0]);info=video_version_info(key,data)
     status['remaining']=info['image_pending']
     status['lesson_version']=lesson_versions.summary(info)
-    if seen!=info['image_pending']:
-        visible=copyright_v2.member_view(data,actor.role)
-        status['vocabulary']=visual_building.words(visible)
+    status['pipeline_v32']=data.get(completion_v32.FLAG) is True
+    status['text_remaining']=completion_v32.remaining(info)
+    status['vocabulary_count']=info['vocabulary_count']
+    visible=copyright_v2.member_view(data,actor.role)
+    words=visual_building.words(visible)
+    status['revision']=hashlib.sha256(json.dumps(words,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+    if revision!=status['revision']:
+        status['vocabulary']=words
     return status
 
 
@@ -2439,11 +2466,11 @@ def _comparison_error(exc, lang):
     return HTTPException(502,detail+suffix),retry
 
 
-def _request_upgrade_thinking(pending,cues,language,model,lang,existing=None):
+def _request_upgrade_thinking(pending,cues,language,model,lang,existing=None,*,owner=None):
     """One bounded retry for explicitly transient HTTP errors, no provider switch."""
     for attempt in range(2):
         try:
-            return request_youtube_thinking(pending,cues,language,model,**({"existing":existing} if existing else {}))
+            return request_youtube_thinking(pending,cues,language,model,**({"existing":existing} if existing else {}),**({"owner":owner} if owner is not None else {}))
         except ValueError:
             raise
         except Exception as exc:
@@ -2510,6 +2537,13 @@ def _upgrade_one(key, lang, include_visuals=True):
     outcome['vocabulary_added']=topics['added']+extracted['added']
     outcome['extraction_pending']=extracted['remaining']
     visuals={'changed':False,'generated':0,'rejected':0,'reused':0,'batches':0,'remaining':0}
+    if include_visuals and current.get(completion_v32.FLAG):
+        with closing(db_for('admin')) as conn:
+            current_row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
+        if not current_row:raise HTTPException(404,'Lesson not found.')
+        if not completion_v32.text_ready(video_version_info(key,json.loads(current_row[0]))):
+            include_visuals=False
+            outcome['error_detail']=' '.join(filter(None,[outcome.get('error_detail'),'Từ vựng chưa hoàn tất; chưa tạo ảnh mới.' if lang=='vi' else 'Vocabulary incomplete; no new illustrations requested.']))
     if include_visuals:
         visuals=meaning_visual.upgrade(key,lang,db_for=db_for,lock=_visual_upgrade_lock,
             request_review=lambda model,task,images:meaning_visual.review_response(OpenAI(timeout=150,max_retries=0),model,task,images),
@@ -2537,9 +2571,9 @@ def _upgrade_one(key, lang, include_visuals=True):
     return outcome
 
 
-def _upgrade_comparisons(key, lang):
+def _upgrade_comparisons(key, lang, *, owner="admin", sync_public=True):
     with youtube_vocabulary_lock:
-        with closing(db_for('admin')) as conn, conn:
+        with closing(db_for(owner)) as conn, conn:
             row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
             if not row: raise HTTPException(404,'Lesson not found.')
             original=json.loads(row[0])
@@ -2553,7 +2587,7 @@ def _upgrade_comparisons(key, lang):
             model=os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
             retried=False
             try:
-                first,_=_request_upgrade_thinking(pending,cues,language,model,lang,prior)
+                first,_=_request_upgrade_thinking(pending,cues,language,model,lang,prior,**({"owner":owner} if owner!="admin" or not sync_public else {}))
             except ValueError:
                 # Incomplete/invalid structured model response can be recovered
                 # with fewer text tasks. Provider retries are bounded in the helper.
@@ -2563,21 +2597,21 @@ def _upgrade_comparisons(key, lang):
                 retried=True
                 subset=pending[:min(5,max(1,len(pending)//2))]
                 try:
-                    fallback,_=_request_upgrade_thinking(subset,cues,language,model,lang,prior)
+                    fallback,_=_request_upgrade_thinking(subset,cues,language,model,lang,prior,**({"owner":owner} if owner!="admin" or not sync_public else {}))
                     updates={p:fallback[p] for p in subset if merge_youtube_thinking(prior.get(p),fallback.get(p),p) is not None}
                 except ValueError:
                     pass
             if not updates:
                 raise HTTPException(502,'AI chưa trả về phần so sánh hợp lệ. Dữ liệu cũ được giữ nguyên. Hãy thử nâng cấp lại.' if lang=='vi' else 'AI returned no valid comparisons; original lesson retained. Retry this lesson.')
             remaining=[p for p in pending if p not in updates]
-            outcome=_save_upgrade_updates(key,cues,updates)
+            outcome=_save_upgrade_updates(key,cues,updates,owner=owner,sync_public=sync_public)
             if remaining and not retried:
                 # The validated first group is already committed. Retry only missing items.
                 try:
-                    second,_=_request_upgrade_thinking(remaining,cues,language,model,lang,prior)
+                    second,_=_request_upgrade_thinking(remaining,cues,language,model,lang,prior,**({"owner":owner} if owner!="admin" or not sync_public else {}))
                     more={p:second[p] for p in remaining if merge_youtube_thinking(prior.get(p),second.get(p),p) is not None}
                     if more:
-                        extra=_save_upgrade_updates(key,cues,more)
+                        extra=_save_upgrade_updates(key,cues,more,owner=owner,sync_public=sync_public)
                         outcome={'changed':outcome['changed'] or extra['changed'],
                                  'updated':outcome['updated']+extra['updated'],'remaining':extra['remaining'],'review_required':extra['review_required']}
                 except HTTPException as exc:
@@ -2585,13 +2619,13 @@ def _upgrade_comparisons(key, lang):
                 except ValueError:
                     pass
             return outcome
-        return _save_upgrade_updates(key,cues,{})
+        return _save_upgrade_updates(key,cues,{},owner=owner,sync_public=sync_public)
 
 
-def _save_upgrade_updates(key,cues,updates):
-    with closing(db_for('admin')) as conn, conn:
+def _save_upgrade_updates(key,cues,updates,*,owner="admin",sync_public=True):
+    with closing(db_for(owner)) as conn, conn:
         conn.execute('BEGIN IMMEDIATE')
-        if PUBLIC_ACCESS:
+        if PUBLIC_ACCESS and owner=="admin" and sync_public:
             from public_feed import init
             init(conn)
         row=conn.execute("SELECT data FROM lessons WHERE id=? AND kind='YouTube'",(key,)).fetchone()
@@ -2608,7 +2642,7 @@ def _save_upgrade_updates(key,cues,updates):
             smart_upgrade.backup(conn,'lesson',key,row[0])
             conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
         public_changed=0
-        if PUBLIC_ACCESS:
+        if PUBLIC_ACCESS and owner=="admin" and sync_public:
             for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
                 public=json.loads(raw)
                 count=int(shared_learning.sync(latest,public))

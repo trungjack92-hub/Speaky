@@ -6,6 +6,7 @@ from fastapi import HTTPException
 import semantic_vocabulary_v2 as topics
 import vocabulary_quality_v42 as legacy
 STAMP='vocabulary_extraction_v53'
+from lesson_completion_v32 import FLAG, METHOD
 
 def captions(data):
     return [s for s in data.get('segments',[]) or [] if isinstance(s,dict) and not s.get('uncertain') and isinstance(s.get('text'),str) and s['text'].strip()]
@@ -44,12 +45,12 @@ def target(data):
 def pending(data):
     goal=target(data);count=display_count(data)
     m=data.get(STAMP)
-    if isinstance(m,dict) and m.get('fingerprint')==fingerprint(data) and m.get('exhausted') is True and type(m.get('count')) is int and count>=m['count']:
+    if isinstance(m,dict) and (not data.get(FLAG) or (m.get('method')==METHOD and isinstance(m.get('phrases'),list))) and m.get('fingerprint')==fingerprint(data) and m.get('exhausted') is True and type(m.get('count')) is int and count>=m['count']:
         phrases=m.get('phrases')
         current={legacy.norm(w['phrase']) for w in legacy.words(data) if legacy.eligible(w)}
         if phrases is None or (isinstance(phrases,list) and all(isinstance(p,str) and p in current for p in phrases)):
             return 0
-    return max(1 if data.get('vocabulary_initial_scan_v3') is True and captions(data) else 0,goal-count)
+    return max(1 if (data.get(FLAG) is True or data.get('vocabulary_initial_scan_v3') is True) and captions(data) else 0,goal-count)
 
 def sync_stamp(source,dest):
     from copyright_shared_learning_v23 import same_source
@@ -99,7 +100,8 @@ def upgrade(key,lang,*,db_for,lock,ground,request_json,thinking_guide,thinking_s
         if not os.getenv('OPENAI_API_KEY'):raise HTTPException(503,'OpenAI is not configured.')
         model=os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
         # At most 35 new rows per explicit run; do not force a quota.
-        limit=min(35,gap+10)
+        independent=data.get(FLAG) is True
+        limit=35 if independent else min(35,gap+10)
         task={'captions':[{'id':i,'text':s['text']} for i,s in enumerate(captions(data),1)],
               'existing':[{'phrase':w['phrase'],'topic_group':w.get('topic_group')} for w in legacy.words(data) if legacy.eligible(w)],
               'suggested_missing':gap,'max_new':limit}
@@ -111,6 +113,8 @@ Use existing thematic labels for related units. Explain in {'Vietnamese' if vi e
 Category must be one of {', '.join(topics.CATEGORIES)}. Up to {limit} new rows; the suggested count is not mandatory.
 Set exhausted true ONLY after examining the full selection and finding no more useful distinct short units beyond those returned.
 {thinking_guide} {thinking_shape}"""
+        if independent:
+            prompt+='\nAlso return checked_ids: a list of every supplied caption ID exactly once. Do not claim exhaustion without a complete review.'
         try:
             response=request_json(model,prompt,task)
             usage=getattr(response,'usage',None)
@@ -121,6 +125,10 @@ Set exhausted true ONLY after examining the full selection and finding no more u
             if not isinstance(parsed,dict) or not isinstance(parsed.get('vocabulary'),list) or getattr(response,'status',None) not in ('completed','incomplete'):raise ValueError('invalid response')
             new,invalid=additions(data,parsed['vocabulary'],ground,limit)
             exhausted=(getattr(response,'status',None)=='completed' and parsed.get('exhausted') is True and invalid==0 and len(parsed['vocabulary'])<limit)
+            if independent:
+                checked=parsed.get('checked_ids')
+                expected={str(x['id']) for x in task['captions']}
+                exhausted=exhausted and isinstance(checked,list) and all(type(x) in (int,str) for x in checked) and len(checked)==len(expected) and {str(x) for x in checked}==expected
         except Exception as exc:
             print('Vocabulary extraction V5.3:',type(exc).__name__,flush=True)
             return {'added':0,'changed':False,'remaining':gap,'error_detail':'Chưa hoàn tất bổ sung từ vựng; dữ liệu cũ được giữ nguyên.' if vi else 'Vocabulary extraction incomplete; existing data retained.'}
@@ -130,6 +138,8 @@ Set exhausted true ONLY after examining the full selection and finding no more u
             if raw!=prior:raise HTTPException(409,'Lesson changed during vocabulary extraction; retry.')
             latest.setdefault('analysis',{})['vocabulary']=legacy.words(latest)+new
             if exhausted:latest[STAMP]={'fingerprint':fingerprint(latest),'exhausted':True,'count':display_count(latest)}
+            if exhausted and independent:
+                latest[STAMP].update(method=METHOD,phrases=sorted({legacy.norm(w['phrase']) for w in legacy.words(latest) if legacy.eligible(w)}))
             changed=latest!=data
             if changed:
                 encoded=json.dumps(latest,ensure_ascii=False)

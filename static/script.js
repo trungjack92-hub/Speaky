@@ -99,17 +99,20 @@ function showResults(d){
  if(timedLesson&&/^[a-f0-9]{32}$/.test(d.history_id||'')&&['admin','member'].includes(window.SpeakyAuth?.role?.())){
    const visualStatus=el('div',null,'lesson-auto-visual-status lesson-version-feedback');visualStatus.setAttribute('role','status');visualStatus.hidden=true;title.append(visualStatus);
    const vi=lang==='vi',t=(x,y)=>vi?x:y,account=window.SpeakyAuth?.accountKey?.();
-   let seen=-1,errors=0;
+   let seen=-1,seenRevision="",errors=0;
    const alive=()=>out.isConnected&&window.SpeakyAuth?.accountKey?.()===account;
    function paintAutoVisual(job){
-    const running=['queued','running'].includes(job.status);
+    const running=['queued','running','vocabulary','illustrating'].includes(job.status);
     visualStatus.hidden=job.status==='none';
     const n=Number.isInteger(job.remaining)?job.remaining:null;
-    const messages={queued:t('◷ Đã xếp hàng tạo hình minh họa tự động. Có thể tiếp tục học.','◷ Automatic illustrations queued. You can keep studying.'),
-      running:t('◷ Đang tạo và kiểm định hình minh họa','◷ Generating and validating illustrations')+(n===null?'':t(' · còn '+n+' cụm',' · '+n+' expressions left')),
-      complete:t('✓ Hình minh họa đã được xử lý theo tiêu chuẩn mới nhất.','✓ Illustrations processed under the latest standard.'),
-      partial:t('Một số ảnh chưa đạt kiểm định; nội dung và ảnh đạt chuẩn đã được lưu.','Some illustrations did not pass review; lesson and approved art retained.'),
-      failed:t('Chưa hoàn tất ảnh tự động. Bài học vẫn được lưu; kiểm tra kết nối AI.','Automatic illustrations could not finish. Lesson saved; check AI connectivity.'),
+    const messages={queued:t('◷ Đã xếp hàng hoàn thiện bài học tự động. Có thể tiếp tục học.','◷ Lesson completion queued. You can keep studying.'),
+      vocabulary:t('◷ Đang rà soát toàn bộ từ vựng trước khi tạo ảnh.','◷ Reviewing all vocabulary before illustrating.')+(Number.isInteger(job.vocabulary_count)?t(' · '+job.vocabulary_count+' cụm hiện có',' · '+job.vocabulary_count+' current expressions'):''),
+      illustrating:t('◷ Từ vựng đã hoàn thiện. Đang tạo và kiểm định ảnh.','◷ Vocabulary complete. Generating and validating illustrations.')+(n===null?'':t(' · còn '+n+' cụm',' · '+n+' expressions left')),
+      text_partial:t('Chưa hoàn tất kiểm định từ vựng; đã lưu các phần đạt chuẩn, chưa tạo ảnh mới.','Vocabulary review incomplete; valid work saved, no new illustrations requested.'),
+      running:t('◷ Đang chuẩn bị hoàn thiện bài học','◷ Preparing lesson completion'),
+      complete:job.pipeline_v32?t('✓ Từ vựng và hình minh họa đã được xử lý theo tiêu chuẩn mới nhất.','✓ Vocabulary and illustrations processed under the latest standard.'):t('✓ Hình minh họa đã được xử lý.','✓ Illustrations processed.'),
+      partial:t('Một số thành phần hoặc ảnh chưa đạt kiểm định; nội dung đạt chuẩn đã được lưu.','Some components or illustrations need review; valid content retained.'),
+      failed:t('Chưa hoàn tất bài học tự động. Dữ liệu đã lưu; kiểm tra kết nối AI.','Automatic lesson completion failed. Saved work retained; check AI connectivity.'),
       deferred:t('Hàng đợi ảnh đang đầy; bài học đã lưu.','Image queue is full; lesson saved.'),
       interrupted:t('Tiến trình ảnh bị gián đoạn khi máy chủ khởi động lại. Bài học đã lưu.','Image work interrupted by server restart. Lesson saved.'),
       unavailable:t('Chưa thể tạo ảnh tự động; bài học đã lưu.','Automatic illustrations unavailable; lesson saved.')};
@@ -119,7 +122,7 @@ function showResults(d){
    async function pollAutoVisual(){
     if(!alive())return;
     try{
-     const r=await speakyFetch('/api/history/'+encodeURIComponent(d.history_id)+'/auto-visual?seen='+seen);
+     const r=await speakyFetch('/api/history/'+encodeURIComponent(d.history_id)+'/auto-visual?seen='+seen+'&revision='+encodeURIComponent(seenRevision));
      if(!alive())return;
      if(r.status===401||r.status===403||r.status===404){visualStatus.hidden=true;return}
      if(!r.ok)throw Error('status unavailable');
@@ -130,10 +133,11 @@ function showResults(d){
       if(JSON.stringify(words)!==JSON.stringify(updated)){words.splice(0,words.length,...updated);a.vocabulary=updated;if(refreshVisibleVocabulary)refreshVisibleVocabulary();}
      }
      if(Number.isInteger(j.remaining))seen=j.remaining;
+     if(typeof j.revision==='string')seenRevision=j.revision;
      paintAutoVisual(j);
     }catch(e){if(alive()&&errors++<5)setTimeout(pollAutoVisual,Math.min(30000,5000*(errors+1)));}
    }
-   if(d.auto_visual_job&&['queued','running'].includes(d.auto_visual_job.status))paintAutoVisual(d.auto_visual_job);
+   if(d.auto_visual_job&&['queued','running','vocabulary','illustrating'].includes(d.auto_visual_job.status))paintAutoVisual(d.auto_visual_job);
    else pollAutoVisual();
  }
  if(timedLesson)window.SpeakyDiscussion?.mount(out,{localId:d.history_id,publicationId:d.discussion_publication});return out}

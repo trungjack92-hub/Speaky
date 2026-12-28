@@ -577,4 +577,4 @@ def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,publi
             reasons='; '.join(dict.fromkeys(issues))[:600]
             error=summary+(' '+reasons+'.' if reasons else '')+(' Ảnh cũ chưa đạt kiểm tra được giữ nguyên.' if vi else ' Existing images retained until replacement passes QA.')
 
-        return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error,'rejected':rejected,'planned':planned,'review_requests':review_requests,'fallback_groups':fallback_groups}
+        return {'generated':generated,'reused':reused,'batches':batches,'remaining':remaining,'changed':bool(changed),'error_detail':error,'rejected':rejected,'planned':planned,'review_requests':review_requests,'fallback_groups':fallback_groups,'retryable_rejections':bool(remaining and rejected and not issues and not stopped)}
