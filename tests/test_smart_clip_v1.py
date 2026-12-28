@@ -1,44 +1,56 @@
-import ast
-import sqlite3
-import tempfile
-import unittest
+import ast,sqlite3,tempfile,time,threading,unittest
 from pathlib import Path
 from unittest.mock import patch
 import smart_clip as clip
 
-def response(start=0,score=70,reason='Clear explanation'):
-    return {'has_speech':True,'start':start,'score':score,'reason':reason}
+def response(start=0,score=70,reason='Clear explanation',more=()):
+    return {'summary':'Main topic','candidates':[{'start':start,'score':score,'reason':reason},*more]}
 
 class SmartClipTests(unittest.TestCase):
     def test_short_and_full(self):
         self.assertEqual(clip.choose(42,lambda *a:self.fail('short clip provider call'))['end'],42)
         calls=[]
-        self.assertEqual(clip.choose(180,lambda a,b:(calls.append((a,b)) or response(77)))['start'],77)
-        self.assertEqual(calls,[(0,180)])
-    def test_long_bounded_and_absolute_offsets(self):
-        calls=[]
+        more=[{'start':0,'score':68,'reason':'Intro context'},{'start':140,'score':65,'reason':'Example'}]
+        r=clip.choose(240,lambda a,b:(calls.append((a,b)) or response(77,more=more)))
+        self.assertEqual(r['start'],77);self.assertEqual(calls,[(0,240)])
+        self.assertEqual([a['start'] for a in r['alternatives']],[0,140])
+        self.assertEqual(r['scanned_seconds'],240)
+    def test_full_coverage_and_no_boundary_holes(self):
+        for duration in (61,299,300,301,540,541,720,1200,clip.MAX_DURATION):
+            w=clip.windows(duration)
+            self.assertEqual(w[0][0],0);self.assertEqual(w[-1][1],duration)
+            self.assertTrue(all(b-a<=300 for a,b in w))
+            self.assertTrue(all(a2==b1-60 for (_,b1),(a2,_) in zip(w,w[1:])))
+            for start in range(0,duration-59):
+                self.assertTrue(any(a<=start and start+60<=b for a,b in w))
+    def test_global_ranking_can_override_local_score(self):
+        calls=[];tasks=[]
         def ask(a,b):
-            calls.append((a,b))
-            return response(30,90 if a==310 else 60)
-        result=clip.choose(720,ask)
-        self.assertEqual(calls,[(0,100),(310,410),(620,720)])
-        self.assertEqual((result['start'],result['end']),(340,400))
-        self.assertEqual(result['scanned_seconds'],300)
-        self.assertEqual(result['method'],'sampled')
+            calls.append((a,b));return response(30,99 if a==240 else 70)
+        def rank(task):
+            tasks.append(task)
+            ids={r['start']:r['id'] for r in task['candidates']}
+            return {'ids':[ids[510],ids[30],ids[270]]}
+        result=clip.choose(720,ask,rank)
+        self.assertEqual(calls,[(0,300),(240,540),(480,720)])
+        self.assertEqual((result['start'],result['end']),(510,570))
+        self.assertEqual(result['scanned_seconds'],720)
+        self.assertEqual(result['audio_seconds'],840)
+        self.assertEqual(result['ranking'],'global')
+        self.assertEqual([r['start'] for r in result['alternatives']],[30,270])
+        self.assertEqual(len(tasks[0]['windows']),3)
         self.assertNotIn('score',result)
     def test_invalid_never_fakes_recommendation(self):
         for raw in (response(-1),response(41),response(True),response(17,120),{'has_speech':'yes'},response(0,40,'')):
             with self.subTest(raw=raw),self.assertRaises(clip.SmartClipError):
                 clip.choose(100,lambda *a:raw)
-        with self.assertRaises(clip.SmartClipError):
-            clip.choose(120,lambda *a:{'has_speech':False})
+        with self.assertRaises(clip.SmartClipError):clip.choose(120,lambda *a:{'summary':'Silence','candidates':[]})
         with self.assertRaises(ValueError):clip.windows(clip.MAX_DURATION+1)
-    def test_no_repeat_after_provider_failure(self):
+    def test_invalid_global_ranking_falls_back_without_second_call(self):
         calls=[]
-        def ask(a,b):
-            calls.append((a,b));raise RuntimeError('provider failed')
-        with self.assertRaises(RuntimeError):clip.choose(720,ask)
-        self.assertEqual(calls,[(0,100)])
+        result=clip.choose(720,lambda *a:response(10),lambda task:(calls.append(task) or {'ids':[999]}))
+        self.assertEqual(result['ranking'],'local_scores');self.assertEqual(len(calls),1)
+        self.assertEqual(len(result['alternatives']),2)
     def test_cached_owner_scoped_budget(self):
         with tempfile.TemporaryDirectory() as root:
             def db(owner):return sqlite3.connect(Path(root)/owner)
@@ -47,21 +59,75 @@ class SmartClipTests(unittest.TestCase):
                 a=clip.recommend(owner='a',**args,ask=lambda *a:response(20))
                 b=clip.recommend(owner='a',**args,ask=lambda *a:self.fail('cache miss'))
                 self.assertEqual(a['start'],b['start']);self.assertTrue(b['cached'])
-                with self.assertRaises(clip.SmartClipLimit):
-                    clip.recommend(owner='a',**{**args,'key':'new-video'},ask=lambda *a:self.fail('quota bypass'))
+                with self.assertRaises(clip.SmartClipLimit):clip.recommend(owner='a',**{**args,'key':'new-video'},ask=lambda *a:self.fail('quota bypass'))
                 c=clip.recommend(owner='b',**args,ask=lambda *a:response(40))
-                self.assertEqual(c['start'],40)
                 self.assertNotEqual(a['start'],c['start'])
-                admin=clip.recommend(owner='admin',**{**args,'role':'admin','duration':720},ask=lambda *a:response(15))
-                self.assertEqual(admin['end']-admin['start'],60)
-    def test_concurrency_per_owner_and_global(self):
+    def test_interruption_resumes_only_unreviewed_windows(self):
+        with tempfile.TemporaryDirectory() as root:
+            def db(owner):return sqlite3.connect(Path(root)/owner)
+            args=dict(owner='a',role='member',db_for=db,key='long-video',duration=720)
+            calls=[]
+            def fail_second(a,b):
+                calls.append(a)
+                if a==240:raise RuntimeError('provider failed')
+                return response(20)
+            with self.assertRaises(RuntimeError):clip.recommend(**args,ask=fail_second)
+            self.assertEqual(calls,[0,240])
+            calls.clear()
+            result=clip.recommend(**args,ask=lambda a,b:(calls.append(a) or response(20)))
+            self.assertEqual(calls,[240,480]);self.assertEqual(result['scanned_seconds'],720)
+            self.assertEqual(len(result['alternatives']),2)
+    def test_quota_preflight_no_partial_media_spend(self):
+        with tempfile.TemporaryDirectory() as root:
+            def db(owner):return sqlite3.connect(Path(root)/owner)
+            with patch.object(clip,'MEMBER_DAILY_CALLS',2),self.assertRaises(clip.SmartClipLimit):
+                clip.recommend(owner='a',role='member',db_for=db,key='long',duration=720,ask=lambda *a:self.fail('should not partially scan'))
+    def test_concurrency_and_job_owner_isolation(self):
         with clip.permit('a'):
             with self.assertRaises(clip.SmartClipBusy):
                 with clip.permit('a'):pass
             with clip.permit('b'):
                 with self.assertRaises(clip.SmartClipBusy):
                     with clip.permit('c'):pass
-        with clip.permit('a'):pass
+        jobs=clip.Jobs();block=threading.Event()
+        def run(progress):
+            progress(300,720,'scanning');block.wait(2);return {'done':True}
+        job=jobs.start(owner='a',key='key',duration=720,run=run)['job_id']
+        try:
+            self.assertIsNone(jobs.status('b',job))
+            self.assertEqual(jobs.start(owner='a',key='key',duration=720,run=run)['job_id'],job)
+            self.assertEqual(jobs.status('a',job)['status'],'running')
+        finally:block.set()
+        for _ in range(100):
+            if jobs.status('a',job)['status']=='complete':break
+            time.sleep(.01)
+        self.assertEqual(jobs.status('a',job)['result'],{'done':True})
+    def test_cancel_only_owner_and_no_more_provider_calls(self):
+        jobs=clip.Jobs();ready=threading.Event();release=threading.Event()
+        def run(progress):
+            ready.set();release.wait(2);progress(0,720,'scanning')
+            self.fail('cancel did not stop worker')
+        job=jobs.start(owner='a',key='cancel',duration=720,run=run)['job_id']
+        try:
+            self.assertTrue(ready.wait(2));self.assertFalse(jobs.cancel('b',job))
+            self.assertTrue(jobs.cancel('a',job))
+        finally:release.set()
+        for _ in range(100):
+            if jobs.status('a',job)['status']=='cancelled':break
+            time.sleep(.01)
+        self.assertEqual(jobs.status('a',job)['status'],'cancelled')
+        with tempfile.TemporaryDirectory() as root:
+            def db(owner):return sqlite3.connect(Path(root)/owner)
+            calls=[]
+            def stop(reviewed,total,phase):
+                if reviewed>=300:raise clip.SmartClipCancelled()
+            args=dict(owner='a',role='admin',db_for=db,key='cancel-window',duration=720)
+            with self.assertRaises(clip.SmartClipCancelled):
+                clip.recommend(**args,ask=lambda a,b:(calls.append(a) or response(10)),progress=stop)
+            self.assertEqual(calls,[0])
+            calls.clear()
+            clip.recommend(**args,ask=lambda a,b:(calls.append(a) or response(10)))
+            self.assertEqual(calls,[240,480])
     def test_endpoint_isolated(self):
         src=Path('main.py').read_text();tree=ast.parse(src)
         f=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='smart_clip_recommend')
@@ -70,9 +136,9 @@ class SmartClipTests(unittest.TestCase):
         self.assertIn('omny_media.get_asset(req.omny_asset,canonical)',s)
         self.assertIn('youtube_video_id(req.url)',s)
         self.assertIn('owner=actor.owner',s)
-        self.assertNotIn('youtube_lesson(',s)
-        self.assertNotIn('store_lesson(',s)
-        self.assertNotIn('meaning_visual',s)
+        self.assertIn('_smart_clip_jobs.start',s)
+        self.assertNotIn('youtube_lesson(',s);self.assertNotIn('store_lesson(',s);self.assertNotIn('meaning_visual',s)
         self.assertIn("path != '/api/smart-clip'",src)
+        self.assertIn('with closing(db_for(owner)) as conn,conn:',src)
 
 if __name__=='__main__':unittest.main()

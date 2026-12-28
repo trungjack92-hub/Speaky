@@ -380,7 +380,10 @@ function showYouTube(restored = null, discoverySelection = null) {
  const smartButton=el('button',lang==='vi'?'✦ AI đề xuất 60 giây':'✦ AI suggest 60 seconds');
  smartButton.type='button';
  const smartNote=el('p','','note');smartNote.setAttribute('role','status');smartNote.setAttribute('aria-live','polite');
+ const smartChoices=el('div',null,'youtube-clip-actions');
+ smartChoices.hidden=true;
  smartRow.append(smartButton,smartNote);
+ smartRow.append(smartChoices);
  picker.append(el('h3', 'Chọn đoạn video'),rangeNotice,smartRow,timeline,scale,times,actions);
  const status = el('p', '', 'note');
  status.setAttribute('role', 'status');
@@ -405,36 +408,93 @@ function showYouTube(restored = null, discoverySelection = null) {
  let savedLesson = null;
  let smartRevision=0;
  let smartPending=false;
+ let smartJob=null;
+ let smartOptions=[];
+ function clearSmartOptions(){smartOptions=[];smartChoices.replaceChildren();smartChoices.hidden=true;}
+ function paintSmartOptions(){
+  smartChoices.replaceChildren();
+  smartChoices.hidden=!smartOptions.length;
+  for(const [i,item] of smartOptions.entries()){
+   const chosen=start===item.start&&end===item.end;
+   const label=(i===0?smartText('Trọng tâm','Top clip'):smartText('Thay thế ','Alternative ')+i)+' · '+format(item.start)+'–'+format(item.end);
+   const button=el('button',label,chosen?'primary':undefined);button.type='button';
+   button.title=item.reason||'';
+   button.setAttribute('aria-pressed',String(chosen));
+   button.disabled=generating;
+   button.onclick=()=>{
+    if(!video||generating||loading)return;
+    invalidateSmart();
+    start=item.start;end=item.end;refreshSelection();paintSmartOptions();
+    smartNote.textContent=label+(item.reason?' · '+item.reason:'');
+   };
+   smartChoices.append(button);
+  }
+ }
  const smartText=(vi,en)=>lang==='vi'?vi:en;
+ function cancelSmartJob(id){
+  if(/^[a-f0-9]{32}$/.test(id||''))void speakyFetch('/api/smart-clip/'+encodeURIComponent(id)+'/cancel',{method:'POST'}).catch(()=>{});
+ }
  function invalidateSmart(message=''){
+  if(smartJob){cancelSmartJob(smartJob);smartJob=null;}
   smartRevision++;
   smartPending=false;
   smartButton.disabled=go.disabled=generating;
   smartNote.textContent=message;
+  paintSmartOptions();
  }
  async function recommendSmart(){
   if(!video||smartPending||generating)return;
   const selected=video,revision=++smartRevision;
+  clearSmartOptions();
   smartPending=true;smartButton.disabled=go.disabled=true;
   smartNote.textContent=smartText('AI đang tìm 60 giây trọng tâm. Vẫn có thể tự chỉnh đoạn.','AI is finding a key 60-second clip. You can still edit the range.');
   try{
-   const result=await post('/api/smart-clip',{url:selected.url,duration:selected.end,lang,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
-   if(!panel.isConnected||video!==selected||revision!==smartRevision||generating)return;
+   let result=await post('/api/smart-clip',{url:selected.url,duration:selected.end,lang,...(selected.media_source==='omny'?{omny_asset:selected.omny_asset}:{})});
+   const active=()=>panel.isConnected&&video===selected&&revision===smartRevision&&!generating;
+   if(!active()){
+    if(result.status==='running'&&(video!==selected||!smartPending||!panel.isConnected))cancelSmartJob(result.job_id);
+    return;
+   }
+   if(result.status==='running'){
+    const job=result.job_id;
+    if(!/^[a-f0-9]{32}$/.test(job||''))throw Error('Invalid Smart Clip job.');
+    smartJob=job;
+    while(active()){
+     await new Promise(resolve=>setTimeout(resolve,3000));
+     if(!active()){if(!panel.isConnected)cancelSmartJob(job);return;}
+     const r=await speakyFetch('/api/smart-clip/'+encodeURIComponent(job));
+     const state=await r.json();
+     if(!active())return;
+     if(!r.ok||state.status==='failed'||state.status==='cancelled')throw Error(typeof state.detail==='string'?state.detail:'Smart Clip review interrupted.');
+     if(state.status==='complete'){smartJob=null;result=state.result;break;}
+     if(state.status!=='running')throw Error('Invalid Smart Clip status.');
+     const reviewed=Math.max(0,Math.min(selected.end,Number(state.reviewed)||0));
+     smartNote.textContent=state.phase==='ranking'?smartText('Đã rà soát toàn bộ · Đang xếp hạng các đoạn…','Full source reviewed · Ranking clips…'):
+      smartText('Đang rà soát toàn bộ · ','Reviewing full source · ')+format(reviewed)+' / '+format(selected.end)+smartText(' · Có thể tự chỉnh.',' · Manual selection available.');
+    }
+   }
+   if(!active())return;
    const expected=Math.min(60,selected.end);
-   if(!Number.isInteger(result.start)||!Number.isInteger(result.end)||result.start<0||
-      result.end>selected.end||result.duration!==selected.end||result.end-result.start!==expected||
-      !['short','full','sampled'].includes(result.method))throw Error('Invalid Smart Clip response');
-   start=result.start;end=result.end;
-   refreshSelection();
+   const valid=x=>x&&Number.isInteger(x.start)&&Number.isInteger(x.end)&&x.start>=0&&x.end<=selected.end&&x.end-x.start===expected;
+   if(!valid(result)||result.duration!==selected.end||!['short','full'].includes(result.method)||
+      (result.method==='full'&&result.scanned_seconds!==selected.end)||
+      !Array.isArray(result.alternatives)||result.alternatives.length>2)throw Error('Invalid Smart Clip response');
+   const rows=[result,...result.alternatives];
+   for(let i=0;i<rows.length;i++){
+    if(!valid(rows[i])||rows.slice(0,i).some(p=>p.start<rows[i].end&&rows[i].start<p.end))throw Error('Invalid Smart Clip alternatives');
+   }
+   smartOptions=rows.map(x=>({start:x.start,end:x.end,reason:typeof x.reason==='string'?x.reason:''}));
+   start=result.start;end=result.end;refreshSelection();paintSmartOptions();
    const prefix=result.method==='short'?smartText('Video ngắn: chọn toàn bộ.','Short source: entire clip selected.'):
-    smartText('AI đề xuất ','AI suggests ')+format(start)+'–'+format(end)+
-    (result.method==='sampled'?smartText(' · Rà soát 3 vùng đại diện (300 giây).',' · Reviewed three representative regions (300 seconds).'):smartText(' · Rà soát toàn bộ.',' · Entire source reviewed.'));
-   smartNote.textContent=prefix+(typeof result.reason==='string'?' '+result.reason:'');
+    smartText('AI đề xuất ','AI suggests ')+format(start)+'–'+format(end)+smartText(' · Đã rà soát toàn bộ.',' · Entire source reviewed.');
+   const ranking=result.ranking==='local_scores'&&result.reviewed_windows>1?smartText(' · Xếp theo điểm từng vùng.',' · Ranked by regional scores.'):'';
+   smartNote.textContent=prefix+ranking+(typeof result.reason==='string'?' '+result.reason:'')+
+    (result.method==='full'&&rows.length<3?smartText(' · Không đủ 3 đoạn riêng biệt phù hợp.',' · Fewer than three suitable distinct clips.'):'');
   }catch(error){
    if(panel.isConnected&&video===selected&&revision===smartRevision)
     smartNote.textContent=smartText('Chưa có đề xuất AI. Anh vẫn có thể chọn đoạn thủ công hoặc thử lại.','No AI recommendation available. Adjust manually or try again.')+(error.message?' '+error.message:'');
   }finally{
-   if(revision===smartRevision){smartPending=false;smartButton.disabled=go.disabled=generating;}
+   if(revision===smartRevision){smartJob=null;smartPending=false;smartButton.disabled=go.disabled=generating;}
   }
  }
  smartButton.onclick=recommendSmart;
@@ -581,6 +641,7 @@ function showYouTube(restored = null, discoverySelection = null) {
   return data;
  }
  input.oninput = () => {
+  clearSmartOptions();
   invalidateSmart();
   video = null;
   picker.hidden = true;
@@ -595,6 +656,7 @@ function showYouTube(restored = null, discoverySelection = null) {
   const url = input.value.trim();
   if (!url || loading || generating) return;
   clearCategory();
+  clearSmartOptions();
   invalidateSmart();
   video=null;
   picker.hidden=true;
@@ -666,6 +728,7 @@ function showYouTube(restored = null, discoverySelection = null) {
   clearCategory();
   full.disabled=preview.disabled=smartButton.disabled=true;
   busy = generating = true;
+  paintSmartOptions();
   go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = true;
   media.querySelector('audio')?.pause();
   status.textContent = (selectedLang==='vi'?'Đang phân tích toàn bộ đoạn ':'Analysing the full selection ')+format(range.start)+'–'+format(range.end)+'…';
@@ -700,6 +763,7 @@ function showYouTube(restored = null, discoverySelection = null) {
    }
   } finally {
    busy = generating = false;
+   paintSmartOptions();
    full.disabled=preview.disabled=smartButton.disabled=false;
    go.disabled = input.disabled = load.disabled = first.disabled = last.disabled = startField.disabled = endField.disabled = false;
   }

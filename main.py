@@ -138,7 +138,7 @@ async def protect(request: Request, call_next):
         if not web_rate.allow((actor.owner,"write"),limit=120,window=60):
             return JSONResponse({'detail':'Too many Web requests. Please wait a minute.'},status_code=429)
         # Smart Clip has its own bounded provider-call budget; don't consume a lesson use.
-        kind = quota_kind(path) if method == 'POST' and path != '/api/smart-clip' else None
+        kind = quota_kind(path) if method == 'POST' and path != '/api/smart-clip' and not path.startswith('/api/smart-clip/') else None
         if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
             return JSONResponse({'detail':'Daily Web learning quota reached. Please try again tomorrow (UTC).'},status_code=429)
     if actor.role!='admin' and re.fullmatch(r'/api/history/[^/]+/listening-explain/?',path):
@@ -1473,16 +1473,14 @@ class SmartClipRequest(YouTubeVideoRequest):
     omny_asset: str | None = Field(default=None, max_length=80)
 
 
-def _smart_clip_gemini(model,media,seconds,lang):
-    language='Vietnamese' if lang=='vi' else 'English'
-    config={'max_output_tokens':1024}
+def _smart_clip_request(model,inputs,instructions,schema,owner):
+    config={'max_output_tokens':2048}
     if model=='gemini-3.5-flash-lite':config['thinking_level']='minimal'
-    payload={'model':model,'store':False,'system_instruction':smart_clip.INSTRUCTIONS,
-        'input':[media,{'type':'text','text':f'This media interval is {seconds} seconds long. Choose a 60-second clip with relative integer start from 0 to {seconds-60}. Explain the reason in {language}; max 200 characters. Only the requested JSON.'}],
-        'generation_config':config,
-        'response_format':{'type':'text','mime_type':'application/json','schema':smart_clip.SCHEMA}}
+    payload={'model':model,'store':False,'system_instruction':instructions,
+        'input':inputs,'generation_config':config,
+        'response_format':{'type':'text','mime_type':'application/json','schema':schema}}
     response=requests.post('https://generativelanguage.googleapis.com/v1/interactions',
-        headers={'x-goog-api-key':gemini_key()},json=payload,timeout=60,allow_redirects=False)
+        headers={'x-goog-api-key':gemini_key()},json=payload,timeout=90,allow_redirects=False)
     if not response.ok:raise gemini_http_error(response.status_code,response)
     result=response.json()
     if not isinstance(result,dict):raise smart_clip.SmartClipError('Invalid Gemini response')
@@ -1490,10 +1488,26 @@ def _smart_clip_gemini(model,media,seconds,lang):
     usage=usage if isinstance(usage,dict) else {}
     counts=[usage.get('total_input_tokens'),usage.get('total_output_tokens'),usage.get('total_tokens')]
     counts=[x if type(x) is int and x>=0 else None for x in counts]
-    with closing(db()) as conn,conn:
+    # Background workers have no request context; bind usage to authenticated owner.
+    with closing(db_for(owner)) as conn,conn:
         conn.execute('CREATE TABLE IF NOT EXISTS ai_usage (created REAL, engine TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, total_tokens INTEGER)')
         conn.execute('INSERT INTO ai_usage VALUES (?,?,?,?,?,?)',(time.time(),'gemini',model,*counts))
     return parse_gemini_transcript(result)
+
+
+def _smart_clip_gemini(model,media,seconds,lang,owner):
+    language='Vietnamese' if lang=='vi' else 'English'
+    return _smart_clip_request(model,[media,{'type':'text','text':f'Review all {seconds} seconds. Return a brief topic summary and up to 3 distinct 60-second spoken-English candidates. Relative integer start must be 0 to {seconds-60}. Summary and reasons in {language}; no transcript.'}],
+        smart_clip.INSTRUCTIONS,smart_clip.SCHEMA,owner)
+
+
+def _smart_clip_rank(model,task,owner):
+    # Global reranking sends only compact summaries/candidate metadata, not media.
+    return _smart_clip_request(model,[{'type':'text','text':json.dumps(task,ensure_ascii=False)}],
+        smart_clip.RANK_INSTRUCTIONS,smart_clip.RANK_SCHEMA,owner)
+
+
+_smart_clip_jobs=smart_clip.Jobs()
 
 
 @app.post('/api/smart-clip')
@@ -1524,8 +1538,12 @@ def smart_clip_recommend(req: SmartClipRequest):
         if not gemini_key():raise HTTPException(503,'Gemini is not configured. Choose a clip manually.')
         model=youtube_caption_model()
         key=smart_clip.cache_key(source,duration,model,req.lang)
-        return smart_clip.recommend(owner=actor.owner,role=actor.role,db_for=db_for,key=key,duration=duration,
-            ask=lambda a,b:_smart_clip_gemini(model,media_for(a,b),b-a,req.lang))
+        # Capture owner and validated media before leaving request context.
+        owner=actor.owner;role=actor.role;lang=req.lang
+        return _smart_clip_jobs.start(owner=actor.owner,key=key,duration=duration,
+            run=lambda progress:smart_clip.recommend(owner=owner,role=role,db_for=db_for,key=key,duration=duration,
+                ask=lambda a,b:_smart_clip_gemini(model,media_for(a,b),b-a,lang,owner),
+                rank=lambda task:_smart_clip_rank(model,task,owner),progress=progress))
     except smart_clip.SmartClipLimit:
         raise HTTPException(429,'Daily Smart Clip limit reached. You can still choose a clip manually.') from None
     except smart_clip.SmartClipBusy:
@@ -1533,6 +1551,23 @@ def smart_clip_recommend(req: SmartClipRequest):
     except (GeminiTranscriptError,smart_clip.SmartClipError,omny_media.OmnyError,requests.RequestException,ValueError,TypeError,KeyError):
         # No raw provider body or media text in errors; no automatic retry.
         raise HTTPException(422,'Could not recommend a reliable clip. You can adjust the range manually.') from None
+
+
+@app.get('/api/smart-clip/{job_id}')
+def smart_clip_status(job_id: str):
+    actor=actor_context.get()
+    if actor.role not in ('admin','member'):raise HTTPException(403,'Sign in to learn.')
+    data=_smart_clip_jobs.status(actor.owner,job_id)
+    if data is None:raise HTTPException(404,'Smart Clip review expired or unavailable. Retry the recommendation.')
+    return data
+
+
+@app.post('/api/smart-clip/{job_id}/cancel')
+def smart_clip_cancel(job_id: str):
+    actor=actor_context.get()
+    if actor.role not in ('admin','member'):raise HTTPException(403,'Sign in to learn.')
+    if not _smart_clip_jobs.cancel(actor.owner,job_id):raise HTTPException(404,'Smart Clip review unavailable.')
+    return {'ok':True}
 
 
 @app.post('/api/youtube/timeline')
