@@ -72,7 +72,10 @@
    return {link,image};
   };
   const images=[];
-  if(word.visual_meaning_v60?.version===6&&word.visual_meaning_v60.kind==='abstract'&&v.version!==1&&v.tiles.length>1)strip.classList.add('visual-meaning-sequence');
+  if(word.visual_meaning_v60?.version===6&&v.version!==1&&v.tiles.length>1){
+   if(word.visual_meaning_v60.contrast_revision===1&&word.visual_meaning_v60.contrast_method==='contrast')strip.classList.add('visual-meaning-sequence','visual-meaning-contrast');
+   else if(word.visual_meaning_v60.kind==='abstract')strip.classList.add('visual-meaning-sequence');
+  }
   if(v.version===1){
    const item=imageFor(v.asset,v.tiles.map(t=>t.label+' — '+(vi?t.vi:t.en)).join('; '),v.tiles);
    strip.append(item.link);images.push(item.image);

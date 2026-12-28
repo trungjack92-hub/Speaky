@@ -2586,8 +2586,8 @@ def sync_imported_upgrade(key,data):
                 changed+=int(vocabulary_chunks.propagate(public,latest))
                 changed+=smart_upgrade.propagate(public,latest,youtube_thinking_ready,apply_youtube_thinking)
                 changed+=int(vocabulary_topics.propagate(public,latest))
-                changed+=int(visual_building.propagate(public,latest))
                 changed+=int(meaning_visual.propagate(public,latest))
+                changed+=int(visual_building.propagate(public,latest))
                 if lesson_versions.stored_version(public)==lesson_versions.DATA_TARGET and video_version_info(key,public)['ready'] and smart_upgrade.parts(public)[1]==smart_upgrade.parts(latest)[1]:
                     certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest)) or certified
         if changed or certified:

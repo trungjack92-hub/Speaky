@@ -271,3 +271,7 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
 .visual-meaning-sequence .visual-word-label:not(:last-child)::after{content:"→";position:absolute;right:-21px;top:30%;z-index:2;background:#fff;color:#176e8b;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-weight:700;pointer-events:none}
 .visual-meaning-sequence.visual-word-count-4 .visual-word-label:nth-child(2)::after{content:none}
 .visual-meaning-sequence .visual-word-image{aspect-ratio:3/2;object-fit:contain}
+
+/* Direct contrast compares states, not chronological events. */
+.visual-meaning-contrast .visual-word-label:not(:last-child)::after{content:"↔"}
+.visual-meaning-contrast.visual-word-count-4 .visual-word-label:nth-child(2)::after{content:none}
