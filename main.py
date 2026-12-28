@@ -8,6 +8,7 @@ import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
 import copyright_checker_v1 as copyright
 import copyright_checker_v2 as copyright_v2
+import copyright_checker_v21 as copyright_v21
 import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
@@ -55,7 +56,7 @@ TTL = 7 * 86400
 attempts = deque()
 lock = threading.Lock()
 app = FastAPI(title='Speaky', docs_url=None, redoc_url=None, openapi_url=None)
-from chat_room import router as chat_router, end_web_chat_session, verified_member, admin_bridge_configured, connect_web_admin
+from chat_room import router as chat_router, end_web_chat_session, verified_member, admin_bridge_configured, connect_web_admin, conflicting_chat_session, clear_admin_cookie
 from starlette.concurrency import run_in_threadpool
 from web_access import Actor, GUEST, actor_context, member_actor, database_path, AccessRegistry, RateLimit, quota_kind
 
@@ -87,7 +88,8 @@ async def protect(request: Request, call_next):
         origin = request.headers.get('origin')
         if request.headers.get('sec-fetch-site') in ('cross-site','same-site') or (origin and origin not in ('https://'+request.headers.get('host',''), 'http://'+request.headers.get('host',''))):
             return JSONResponse({'detail':'Invalid origin'}, status_code=403)
-    actor = Actor("admin", "admin", USER) if not AUTH or valid_session(request.cookies.get(COOKIE,'')) else GUEST
+    mixed_session=AUTH and valid_session(request.cookies.get(COOKIE,'')) and conflicting_chat_session(request)
+    actor = Actor("admin", "admin", USER) if not AUTH or (valid_session(request.cookies.get(COOKIE,'')) and not mixed_session) else GUEST
     public_discussion_read = method in ('GET','HEAD') and re.fullmatch(r'/api/discussion/thread/[a-f0-9]{32}', path) is not None
     public_visual_read = method in ('GET','HEAD') and re.fullmatch(r'/api/visual-word-building/[a-f0-9]{32}', path) is not None
     # Public browsing is the Railway default; all non-allowlisted operations still fail closed.
@@ -147,6 +149,8 @@ async def protect(request: Request, call_next):
         response = await call_next(request)
     finally:
         actor_context.reset(token)
+    if mixed_session and path not in ('/login','/api/auth/admin-login'):
+        response=clear_admin_cookie(response,request)
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -195,9 +199,8 @@ def _admin_credentials(username, password):
 
 def _admin_cookie(request, response):
     value=str(int(time.time())+TTL)+'.'+secrets.token_hex(24)
-    if admin_bridge_configured():
-        # Do not accidentally act as a previously logged-in, unrelated chat account.
-        response=end_web_chat_session(request,response)
+    # Always leave the previous member session before issuing administrator credentials.
+    response=end_web_chat_session(request,response)
     response.set_cookie(COOKIE,value+'.'+signature(value),max_age=TTL,httponly=True,secure=CLOUD or request.url.scheme=="https",samesite="strict")
     return response
 
@@ -557,6 +560,7 @@ def store_lesson(kind, title, data, audio=None):
     key = uuid.uuid4().hex
     if kind=='YouTube':
         copyright_v2.mark(data)
+        copyright_v21.mark(data)
         lesson_versions.stamp_if_ready(data,video_version_info(key,data))
     with db() as conn:
         conn.execute('INSERT INTO lessons VALUES (?,?,?,?,?,?)', (key,kind,title,time.time(),json.dumps(data,ensure_ascii=False),audio))
@@ -2121,6 +2125,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
             payload['lesson_topic']=a.get('title')
             a['title']=title
         copyright_v2.mark(payload)
+        copyright_v21.mark(payload)
         if spec:
             result=unified_video.save(db,req,spec,payload,lambda key,data:lesson_versions.stamp_if_ready(data,video_version_info(key,data)))
             if result.get('history_id'): result['lesson_version']=lesson_versions.summary(video_version_info(result['history_id'],result))
@@ -2297,7 +2302,7 @@ def _upgrade_plan(conn, key, data):
             sync = vocabulary_topics.propagate(data,target) or sync
             sync = visual_building.propagate(data,target) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
-    copyright_pending=copyright_v2.needs_upgrade(data)
+    copyright_pending=copyright_v2.needs_upgrade(data) or copyright_v21.needs_upgrade(data)
     return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,'copyright_pending':copyright_pending,
             'available':bool(copyright_pending or pending or info['visual_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
@@ -2514,6 +2519,7 @@ def _save_upgrade_updates(key,cues,updates):
         changed=apply_youtube_thinking(latest_words,updates)
         certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest))
         rights_updated=copyright_v2.mark(latest)
+        rights_updated=copyright_v21.mark(latest) or rights_updated
         if changed or certified or rights_updated:
             smart_upgrade.backup(conn,'lesson',key,row[0])
             conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
@@ -2527,13 +2533,15 @@ def _save_upgrade_updates(key,cues,updates):
                 count+=int(visual_building.propagate(latest,public))
                 public_certified=(video_version_info(key,latest)['ready'] and latest_cues==smart_upgrade.parts(public)[1] and lesson_versions.stored_version(latest)==lesson_versions.DATA_TARGET and
                     lesson_versions.stamp_if_ready(public,video_version_info(pub_id,public)))
-                if count or public_certified:
+                public_review_ready=copyright_v2.mark(public)
+                public_review_ready=copyright_v21.mark(public) or public_review_ready
+                if count or public_certified or public_review_ready:
                     encoded=json.dumps(public,ensure_ascii=False)
                     if len(encoded.encode())>8*1024*1024: raise HTTPException(413,'Updated publication too large; original retained.')
                     # Stable revision for additive migration: existing imports retain their IDs.
                     smart_upgrade.backup(conn,'publication',pub_id,raw)
                     conn.execute('UPDATE public_lessons SET data=? WHERE id=?',(encoded,pub_id))
-                    public_changed+=count or int(public_certified)
+                    public_changed+=count or int(public_certified or public_review_ready)
         remaining=len(missing_youtube_thinking(latest_words,latest_cues,limit=None))
         return {'changed':bool(changed or certified or rights_updated or public_changed),'updated':changed,'remaining':remaining,'review_required':not video_version_info(key,latest)['ready']}
 
@@ -3368,6 +3376,8 @@ class CopyrightCardsRequest(BaseModel):
     lesson_id: str = Field(pattern=r'^[a-f0-9]{32}$')
     publication: bool = False
     selected: list[str] | None = None
+    sections: list[str] | None = None
+    sections_revision: str = Field(default='',max_length=64)
     revision: str = Field(default='',max_length=64)
     evidence: str = Field(default='',max_length=2000)
     confirmed: bool = False
@@ -3389,9 +3399,11 @@ def copyright_cards(body: CopyrightCardsRequest,request: Request):
         if not copyright.source(row[0],data)[1]:raise HTTPException(422,'YouTube video only.')
         if body.selected is not None:
             copyright_v2.save(conn,body.lesson_id,data,body.selected,body.evidence,body.confirmed,request.state.actor.owner,body.revision)
+        if body.sections is not None:
+            copyright_v21.save(conn,body.lesson_id,data,body.sections,body.evidence,body.confirmed,request.state.actor.owner,body.sections_revision)
         cards=copyright_v2.candidates(data)
         approved={copyright_v2.digest(x) for x in copyright_v2.reviewed(conn,body.lesson_id,data)}
-        return {'revision':copyright_v2.revision(data),'candidates':cards,'selected':sorted(approved)}
+        return {'revision':copyright_v2.revision(data),'candidates':cards,'selected':sorted(approved),'sections':copyright_v21.sections(data),'sections_revision':copyright_v21.revision(data),'selected_sections':[x['id'] for x in copyright_v21.reviewed(conn,body.lesson_id,data)]}
 
 
 @app.post('/api/admin/copyright/review')

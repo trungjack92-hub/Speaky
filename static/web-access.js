@@ -57,6 +57,6 @@
  $('adminControl').onclick=adminPanel;
  window.SpeakyAuth={ready,role:()=>state.role,accountKey:()=>state.accountKey||state.role,public:()=>state.public,adminChatLinked:()=>state.adminChatLinked===true,
    require:requireMember,
-   changed(){if(state.public&&state.role!=='admin')location.reload()},
+   changed(){if(state.public)location.reload()},
    adminPanel};
 })();

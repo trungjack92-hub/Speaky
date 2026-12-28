@@ -13,7 +13,7 @@ from visual_word_building_v4 import duplicate_target
 from semantic_vocabulary_v2 import is_extra
 
 STAMP='copyright_candidates_v2'
-MAX_CARDS=16
+MAX_CARDS=60
 TOKEN=re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
 def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
@@ -81,7 +81,7 @@ def reviewed(conn,key,data):
 def check_selection(data,ids):
     all_cards={x['id']:x['card'] for x in candidates(data)}
     if len(ids)>MAX_CARDS or len(set(ids))!=len(ids) or any(i not in all_cards for i in ids):
-        raise HTTPException(422,'Select up to 16 distinct current vocabulary cards.')
+        raise HTTPException(422,'Select up to 60 distinct current vocabulary cards.')
     # Conservative heuristic: reject contiguous selected text runs over 6 words.
     # This is not a safe-harbour threshold. Admin must review the actual content.
     source=tokens(data.get('transcript') or ' '.join(str(s.get('text','')) for s in data.get('segments',[]) if isinstance(s,dict)))

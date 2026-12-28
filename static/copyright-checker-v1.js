@@ -70,7 +70,7 @@
    };
    content.append(form);
    if(selection.lesson_id){
-    const review=button(t('Duyệt từ vựng công khai (V2)','Review public vocabulary (V2)'),()=>reviewCards(selection));
+    const review=button(t('Duyệt nội dung học (V2.1)','Review learning material (V2.1)'),()=>reviewCards(selection));
     content.append(review);
    }
   }
@@ -86,33 +86,47 @@
  }
  async function reviewCards(selection){
   if(!admin())return;
-  const dialog=modal(t('Duyệt thẻ từ vựng','Review vocabulary cards'));
+  const dialog=modal(t('Duyệt từ vựng và ngữ pháp','Review vocabulary and grammar'));
   const status=node('p',t('Đang tải…','Loading…'),'copyright-status');dialog.append(status);
   const section=node('div',undefined,'copyright-form');dialog.append(section);
   try{
    const payload={lesson_id:selection.lesson_id,publication:!!selection.publication};
    const result=await api('/api/admin/copyright/cards',payload);
    if(!dialog.isConnected)return;
-   status.textContent=t('Chỉ chọn cụm thông dụng, ví dụ độc lập và ảnh có quyền sử dụng. Giới hạn 16 thẻ là chính sách thận trọng, không phải ngưỡng pháp lý.','Select only reusable expressions, independent examples and images you may share. The 16-card limit is a precaution, not a legal threshold.');
-   const selected=new Set(result.selected||[]);
+   status.textContent=t('Chỉ chọn cụm thông dụng, ví dụ độc lập và ảnh có quyền sử dụng. Chỉ duyệt nội dung độc lập; không tái tạo transcript.','Select only reusable expressions, independent examples and images you may share. Review independent material only; do not reproduce the transcript.');
+   const selected=new Set(result.selected||[]), sectionIds=new Set(result.selected_sections||[]), checks=[];
+   section.append(node('h3',t('Từ vựng','Vocabulary')));
+   const selectAll=button(t('Chọn tất cả ứng viên','Select all candidates'),()=>{
+    let count=0;for(const x of checks){const allowed=x.group!=='word'||count++<60;x.check.checked=allowed;if(allowed)x.ids.add(x.id);else x.ids.delete(x.id);}
+   });section.append(selectAll);
    if(!result.candidates.length)section.append(node('p',t('Chưa có thẻ phù hợp. Hãy nâng cấp bài học V5.2.','No suitable cards. Run the V5.2 lesson upgrade.')));
    for(const item of result.candidates){
     const card=node('article',undefined,'copyright-review-card'),label=node('label',undefined,'copyright-ack'),check=node('input');
-    check.type='checkbox';check.checked=selected.has(item.id);check.onchange=()=>{if(check.checked)selected.add(item.id);else selected.delete(item.id);if(selected.size>16){selected.delete(item.id);check.checked=false;status.textContent=t('Tối đa 16 thẻ mỗi bài.','Maximum 16 cards per lesson.')}};
-    label.append(check,node('strong',item.card.phrase));card.append(label,node('p',item.card.meaning));
+    check.type='checkbox';check.checked=selected.has(item.id);check.onchange=()=>{if(check.checked)selected.add(item.id);else selected.delete(item.id);if(selected.size>60){selected.delete(item.id);check.checked=false;status.textContent=t('Tối đa 60 thẻ mỗi bài.','Maximum 60 cards per lesson.')}};
+    checks.push({group:'word',check,ids:selected,id:item.id});label.append(check,node('strong',item.card.phrase));card.append(label,node('p',item.card.meaning));
     if(item.card.study_form)card.append(node('p',item.card.study_form));
     if(item.card.example)card.append(node('p',item.card.example));comparison(item.card,card);
     const art=window.SpeakyVisualWordBuilding?.mount(item.card,card,card,vi()?'vi':'en');if(art)card.append(art);
     section.append(card);
    }
+   section.append(node('h3',t('Tổng quan và ngữ pháp độc lập','Independent overview and grammar')));
+   for(const item of result.sections||[]){
+    const card=node('article',undefined,'copyright-review-card'),label=node('label',undefined,'copyright-ack'),check=node('input');
+    check.type='checkbox';check.checked=sectionIds.has(item.id);check.onchange=()=>{if(check.checked)sectionIds.add(item.id);else sectionIds.delete(item.id)};
+    checks.push({group:'section',check,ids:sectionIds,id:item.id});
+    label.append(check,node('strong',item.kind==='overview'?t('Tổng quan','Overview'):item.card.title));card.append(label);
+    for(const key of ['summary','takeaway','pattern','explanation','example'])if(item.card[key])card.append(node('p',item.card[key]));
+    for(const example of item.card.examples||[])card.append(node('p',example));
+    section.append(card);
+   }
    const evidence=node('textarea');evidence.maxLength=2000;evidence.rows=3;evidence.placeholder=t('Căn cứ chọn lọc / quyền sử dụng; không nhập thông tin bí mật','Review basis / permission; no confidential data');
    const confirm=node('input');confirm.type='checkbox';const ack=node('label',undefined,'copyright-ack');
-   ack.append(confirm,node('span',t('Tôi đã kiểm tra từng thẻ, ví dụ và hình; các thẻ không tái tạo phần đáng kể của lời thoại, và có căn cứ hợp pháp để công khai.','I reviewed each card, example and image, checked that they do not reproduce substantial dialogue, and have a lawful basis for publication.')));
-   const save=button(t('Lưu các thẻ đã duyệt','Save reviewed cards'),async()=>{
+   ack.append(confirm,node('span',t('Tôi đã kiểm tra từ vựng, ngữ pháp, tổng quan, ví dụ và hình; nội dung không tái tạo phần đáng kể của lời thoại, và có căn cứ hợp pháp để công khai.','I reviewed vocabulary, grammar, overview, examples and images, checked that they do not reproduce substantial dialogue, and have a lawful basis for publication.')));
+   const save=button(t('Lưu nội dung đã duyệt','Save reviewed material'),async()=>{
     if(!admin())return;save.disabled=true;
     try{
-     await api('/api/admin/copyright/cards',{...payload,selected:[...selected],revision:result.revision,evidence:evidence.value,confirmed:confirm.checked});
-     status.textContent=t('Đã lưu. Bài Home chỉ hiển thị các thẻ đã duyệt còn khớp phiên bản.','Saved. Home displays only reviewed cards that still match this revision.');
+     await api('/api/admin/copyright/cards',{...payload,selected:[...selected],revision:result.revision,sections:[...sectionIds],sections_revision:result.sections_revision,evidence:evidence.value,confirmed:confirm.checked});
+     status.textContent=t('Đã lưu. Thành viên xem nội dung đã duyệt còn khớp phiên bản trong bài học.','Saved. Members see reviewed materials that still match this revision.');
     }catch(err){status.textContent=err.message}finally{save.disabled=false}
    });
    section.append(evidence,ack,save);

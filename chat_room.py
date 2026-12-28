@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api/chat")
 # Fixed, first-party upstream from the iOS 15 ChatAPI source. Never accept a URL from the browser.
 UPSTREAM = "https://speaky-backend.onrender.com"
 CHAT_COOKIE = "speaky_chat_session"
+ADMIN_COOKIE = "speaky_session"
 SESSION_TTL = 7 * 86400
 MAX_RESPONSE = 4 * 1024 * 1024
 SECRET = (os.getenv("SPEAKY_SESSION_SECRET", "").encode() or secrets.token_bytes(32))
@@ -83,8 +84,10 @@ def _secure(request):
                 or os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or request.url.scheme == "https")
 
 
-def _encode(token, name):
-    raw = json.dumps({"token": token, "name": name, "exp": int(time.time()) + SESSION_TTL},
+def _encode(token, name, admin_binding=None):
+    claims={"token": token, "name": name, "exp": int(time.time()) + SESSION_TTL}
+    if admin_binding:claims["admin_binding"]=admin_binding
+    raw = json.dumps(claims,
                      ensure_ascii=False, separators=(",", ":")).encode()
     body = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     signature = hmac.new(SECRET, body.encode(), hashlib.sha256).hexdigest()
@@ -106,6 +109,23 @@ def _session(request):
     except (ValueError, KeyError, TypeError, UnicodeError):
         return None
 
+
+
+def bound_admin_chat(request):
+    """A signed chat token created by the admin bridge for this exact admin session."""
+    session=_session(request)
+    admin_cookie=request.cookies.get(ADMIN_COOKIE,"")
+    binding=session.get("admin_binding") if session else None
+    return bool(admin_cookie and isinstance(binding,str) and
+                hmac.compare_digest(binding,hashlib.sha256(admin_cookie.encode()).hexdigest()))
+
+def conflicting_chat_session(request):
+    # Legacy/malformed/normal chat cookies must never inherit a separate admin role.
+    return bool(request.cookies.get(CHAT_COOKIE)) and not bound_admin_chat(request)
+
+def clear_admin_cookie(response,request):
+    response.delete_cookie(ADMIN_COOKIE,path="/",httponly=True,secure=_secure(request),samesite="strict")
+    return response
 
 # Stable identity is available only from the Render service with the bearer token.
 # A short server-side cache avoids introspecting on every lesson API request.
@@ -259,14 +279,15 @@ def chat_session(request: Request):
 def chat_register(request: Request, body: Register):
     _check_mutation(request)
     upstream("POST", "register", body=body.model_dump())
-    return _reply({"ok": True})
+    return clear_admin_cookie(end_web_chat_session(request,_reply({"ok": True})),request)
 
 
 @router.post("/login")
 def chat_login(request: Request, body: Login):
     _check_mutation(request)
     data = upstream("POST", "login", body=body.model_dump())
-    return _issue_chat_cookie(request, data)
+    forget_member(_session(request))
+    return clear_admin_cookie(_issue_chat_cookie(request, data),request)
 
 
 def admin_bridge_configured():
@@ -283,13 +304,15 @@ def connect_web_admin(request: Request):
     except HTTPException as exc:
         # Never relay the secret or let the browser choose the target account.
         raise HTTPException(503,"Admin chat connection unavailable. Check the bridge configuration or use your community email.") from exc
-    return _issue_chat_cookie(request,data)
+    admin_cookie=request.cookies.get(ADMIN_COOKIE,"")
+    if not admin_cookie:raise HTTPException(403,"Administrator sign-in required.")
+    return _issue_chat_cookie(request,data,hashlib.sha256(admin_cookie.encode()).hexdigest())
 
 
-def _issue_chat_cookie(request, data):
+def _issue_chat_cookie(request, data, admin_binding=None):
     if not isinstance(data, dict) or not _valid_token(data.get("token")) or not _valid_name(data.get("name")):
         raise HTTPException(502, "Unexpected community login response.")
-    cookie = _encode(data["token"], data["name"])
+    cookie = _encode(data["token"], data["name"],admin_binding)
     if len(cookie) > 3800:
         raise HTTPException(502, "Community session is too large.")
     response = _reply({"authenticated": True, "name": data["name"]})
@@ -301,16 +324,19 @@ def _issue_chat_cookie(request, data):
 @router.post("/logout")
 def chat_logout(request: Request):
     _check_mutation(request)
+    def finish(response):
+        response=clear_chat_cookie(response,request)
+        return response if bound_admin_chat(request) else clear_admin_cookie(response,request)
     s = _session(request)
     forget_member(s)
     if not s:
-        return clear_chat_cookie(_reply({"ok": True}), request)
+        return finish(_reply({"ok": True}))
     try:
         upstream("POST", "logout", body={}, token=s["token"], timeout=5)
     except HTTPException as exc:
         if exc.status_code != 401:
-            return clear_chat_cookie(_reply({"ok": True, "remoteLogout": False}), request)
-    return clear_chat_cookie(_reply({"ok": True}), request)
+            return finish(_reply({"ok": True, "remoteLogout": False}))
+    return finish(_reply({"ok": True}))
 
 
 @router.get("/messages")

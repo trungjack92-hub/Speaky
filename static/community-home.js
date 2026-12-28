@@ -32,7 +32,7 @@
    v.opening=true;v.status.textContent=t('Opening saved lesson…','Đang mở bài học…');
    try{
      const lesson=await api('/api/community/open',{id},v.controller.signal);
-     if(live(v)){closeLink();if(lesson.restricted_preview){v.status.textContent='';window.SpeakyCopyright?.preview(lesson)}else bridge.open(lesson,lesson.data?.history_id||id)}
+     if(live(v)){closeLink();if(lesson.restricted_preview&&!lesson.data?.reviewed_lesson){v.status.textContent='';window.SpeakyCopyright?.preview(lesson)}else bridge.open(lesson,lesson.data?.history_id||id)}
    }catch(e){if(live(v)){v.status.textContent=e.message;closeLink()}}
    finally{v.opening=false}
  }
@@ -70,7 +70,7 @@
      const length=duration(item.duration);if(length)cover.append(n('span','home-length',length));
      const info=n('div','home-card-info'),title=btn(item.title,'home-card-title',()=>open(v,item.id));
      title.title=item.title;
-     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':'')+(item.preview_only?' · '+(item.vocabulary_preview?t('Reviewed vocabulary','Từ vựng đã duyệt'):t('Video only','Chỉ video')):''));
+     const meta=n('div','home-card-meta',([labels[item.kind],...itemTopics(item).filter(x=>x!=='General').map(topicName)].filter(Boolean).join(' · '))+(item.status==='pending'?' · Pending review':'')+(item.preview_only?' · '+((item.reviewed_material||item.vocabulary_preview)?t('Reviewed material','Nội dung đã duyệt'):t('Review pending','Đang chờ duyệt')):''));
      const bottom=n('div','home-card-bottom'),owner=n('span','home-author',item.author),actions=n('div','home-card-actions');
      const mark=btn(bookmarks.has(item.id)?'★':'☆','home-icon-btn',()=>{
        if(!allowed())return;

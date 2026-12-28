@@ -11,6 +11,7 @@ from community_feed import PublishLesson, KINDS, _check_json, _metadata
 from lesson_topics import clean_topics, suggested_topics
 import copyright_checker_v1 as copyright
 import copyright_checker_v2 as copyright_v2
+import copyright_checker_v21 as copyright_v21
 
 
 def init(conn):
@@ -59,6 +60,7 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
                 try:
                     source_data=json.loads(row[3]);mode,_=copyright.policy(conn,row[1],source_data)
                     item['vocabulary_preview']=bool(copyright_v2.public_cards(conn,row[0],source_data,mode))
+                    item['reviewed_material']=item['vocabulary_preview'] or (mode=='embed_only' and bool(copyright_v21.reviewed(conn,row[0],source_data)))
                 except (ValueError,TypeError):mode='unavailable'
                 item.update(author=row[7],status=row[9],can_manage=a.role=="admin" or row[8]==a.owner,
                             can_approve=a.role=="admin" and row[9]=="pending",preview_only=mode not in ('full','not_applicable'))
@@ -204,7 +206,7 @@ def build_public_router(catalog_db, personal_db, grounded_vocabulary, video_vers
             mode,rights=copyright.policy(conn,kind,data)
         if a.role!='admin' and mode not in ('full','not_applicable'):
             with closing(catalog_db()) as conn,conn:
-                return copyright_v2.projection(conn,body.id,kind,title,data,mode,rights)
+                return copyright_v21.project(conn,body.id,kind,title,data,mode,rights)
         for key in ('usage','estimated_openai_usd'):
             data.pop(key,None)
         if copyright.source(kind,data)[0]:audio=None
