@@ -1,0 +1,7 @@
+# Speaky Copyright Checker V2.3 — Shared learning tabs
+Requires V2.2 and Visual Word Building V5.2 (unchanged data target).
+* For approved, embeddable public YouTube lessons, Members receive the same vocabulary and grammar lists, order, category metadata, examples, source phrases in cards, artwork and comparison metadata as Admin. Both use the same existing renderer (including its quality/duplicate rules).
+* No additional member-specific review, card-count cap, phrase-length gate, AI call or manual selection. Past review records remain stored; they no longer determine visibility of Vocabulary or Grammar. Overview remains under the previous review policy.
+* The publication permission and embedding checks remain unchanged. Source transcript, caption translations, raw segment arrays and Listening Lab are still not delivered to members. This is a sharing policy change, not verification of usage rights; example/source phrases in the learning cards are included as requested.
+* Existing approved publications use the shared view immediately after deployment. Nâng cấp bài học syncs vocabulary and grammar from the matching admin source snapshot only when video identity, clip range and stored caption/transcript data match; older copies are backed up by the existing upgrade system. The original lesson and all photos and previous reviews are retained.
+* Manual Admin account permissions and source/video license controls stay the same.

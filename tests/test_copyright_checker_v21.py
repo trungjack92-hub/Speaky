@@ -41,17 +41,17 @@ class ProjectionTests(CopyrightTests):
         with self.db('admin') as db:db.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(self.data),LESSON))
         self.req('publish','admin')
         initial=self.req('open').json()['data']
-        self.assertTrue(initial['reviewed_lesson']);self.assertFalse(initial['analysis']['grammar'])
+        self.assertTrue(initial['reviewed_lesson']);self.assertEqual(len(initial['analysis']['grammar']),2)
         with self.catalog() as c:
             raw=json.loads(c.execute('SELECT data FROM public_lessons WHERE id=?',(LESSON,)).fetchone()[0])
             cards=v2.candidates(raw);sections=v21.sections(raw)
             v2.save(c,LESSON,raw,[cards[0]['id']],'Independent phrases reviewed',True,'admin',v2.revision(raw))
             v21.save(c,LESSON,raw,[sections[1]['id']],'Independent grammar reviewed',True,'admin',v21.revision(raw))
         result=self.req('open').json()['data']
-        self.assertTrue(result['reviewed_lesson']);self.assertEqual(len(result['analysis']['vocabulary']),1)
+        self.assertTrue(result['reviewed_lesson']);self.assertEqual(len(result['analysis']['vocabulary']),4)
         self.assertEqual(result['analysis']['vocabulary'][0]['_speaky_vocab_timing'],{'start':1,'end':4})
-        self.assertEqual(len(result['analysis']['grammar']),1);self.assertNotIn('overview',result['analysis'])
-        self.assertNotIn('SECRET',json.dumps(result));self.assertNotIn('history_id',result)
+        self.assertEqual(len(result['analysis']['grammar']),2);self.assertNotIn('overview',result['analysis'])
+        self.assertNotIn('SECRET TRANSLATION',json.dumps(result));self.assertNotIn('history_id',result)
         self.assertNotIn('segments',result);self.assertNotIn('transcript',result)
         with self.db('member') as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM lessons').fetchone()[0],0)
 

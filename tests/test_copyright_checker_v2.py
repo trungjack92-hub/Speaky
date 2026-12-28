@@ -47,10 +47,10 @@ class V2RouterTests(CopyrightTests):
             cards=v2.candidates(data)
             v2.save(c,LESSON,data,[cards[0]['id']],'Ordinary expression and independent example',True,'admin',v2.revision(data))
         response=self.req('open');self.assertEqual(response.status_code,200)
-        self.assertEqual(len(response.json()['data']['analysis']['vocabulary']),1)
+        self.assertEqual(len(response.json()['data']['analysis']['vocabulary']),4)
         self.assertNotIn('segments',response.json()['data']);self.assertNotIn('SECRET',response.text)
         with self.db('member') as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM lessons').fetchone()[0],0)
         with self.catalog() as c:
             raw=json.loads(c.execute('SELECT data FROM public_lessons WHERE id=?',(LESSON,)).fetchone()[0]);raw['analysis']['vocabulary'][0]['meaning']='changed'
             c.execute('UPDATE public_lessons SET data=? WHERE id=?',(json.dumps(raw),LESSON))
-        self.assertEqual(self.req('open').json()['data']['analysis']['vocabulary'],[])
+        self.assertEqual(self.req('open').json()['data']['analysis']['vocabulary'][0]['meaning'],'changed')

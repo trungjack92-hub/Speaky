@@ -9,7 +9,7 @@ import lesson_versions
 import copyright_checker_v1 as copyright
 import copyright_checker_v2 as copyright_v2
 import copyright_checker_v21 as copyright_v21
-import copyright_auto_review_v22 as copyright_auto
+import copyright_shared_learning_v23 as shared_learning
 import visual_word_building as visual_building
 import visual_word_building_v2 as visual_building_v2
 import visual_word_building_v3 as visual_building_v3
@@ -562,6 +562,7 @@ def store_lesson(kind, title, data, audio=None):
     if kind=='YouTube':
         copyright_v2.mark(data)
         copyright_v21.mark(data)
+        shared_learning.mark(data)
         lesson_versions.stamp_if_ready(data,video_version_info(key,data))
     with db() as conn:
         conn.execute('INSERT INTO lessons VALUES (?,?,?,?,?,?)', (key,kind,title,time.time(),json.dumps(data,ensure_ascii=False),audio))
@@ -2127,6 +2128,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
             a['title']=title
         copyright_v2.mark(payload)
         copyright_v21.mark(payload)
+        shared_learning.mark(payload)
         if spec:
             result=unified_video.save(db,req,spec,payload,lambda key,data:lesson_versions.stamp_if_ready(data,video_version_info(key,data)))
             if result.get('history_id'): result['lesson_version']=lesson_versions.summary(video_version_info(result['history_id'],result))
@@ -2290,20 +2292,6 @@ _upgrade_jobs = smart_upgrade.UpgradeJobs()
 _visual_upgrade_lock = threading.Lock()
 
 
-def _auto_review_publication(key):
-    return copyright_auto.review_publication(lambda:db_for('admin'),key,
-        lambda instructions,task:comparison_response(OPENAI_MODEL,instructions,task))
-
-
-def _auto_review_for_lesson(key):
-    if not PUBLIC_ACCESS:return False
-    with closing(db_for('admin')) as conn,conn:
-        ids=[row[0] for row in conn.execute("SELECT id FROM public_lessons WHERE owner='admin' AND source_id=? AND status='approved' AND kind='YouTube'",(key,))]
-    changed=False
-    for pub in ids:changed=_auto_review_publication(pub) or changed
-    return changed
-
-
 def _upgrade_plan(conn, key, data):
     info=video_version_info(key,data)
     pending=info['pending']
@@ -2313,15 +2301,15 @@ def _upgrade_plan(conn, key, data):
         row = conn.execute("SELECT data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchone()
         if row:
             target = json.loads(row[0])
-            sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_ready,apply_youtube_thinking))
+            sync = shared_learning.sync(data,target)
+            sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_ready,apply_youtube_thinking)) or sync
             sync = vocabulary_topics.propagate(data,target) or sync
             sync = visual_building.propagate(data,target) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
-    auto_pending=False
+    copyright_pending=shared_learning.needs_upgrade(data)
     if PUBLIC_ACCESS:
         for pub,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND status='approved' AND kind='YouTube'",(key,)):
-            auto_pending=copyright_auto.pending(conn,pub,json.loads(raw)) or auto_pending
-    copyright_pending=copyright_v2.needs_upgrade(data) or copyright_v21.needs_upgrade(data) or auto_pending
+            copyright_pending=shared_learning.needs_upgrade(json.loads(raw)) or copyright_pending
     return {'id':key,**info,'version':info['data_version'],'publication_sync':sync,'eligible':True,'copyright_pending':copyright_pending,
             'available':bool(copyright_pending or pending or info['visual_pending'] or sync or certify or (info['topics_pending'] and smart_upgrade.parts(data)[1]))}
 
@@ -2410,10 +2398,9 @@ def _upgrade_one(key, lang):
         if row:
             current=json.loads(row[0]);plan=_upgrade_plan(conn,key,current)
         else:raise HTTPException(404,'Lesson not found.')
-    if plan['copyright_pending'] and plan['ready'] and not plan['publication_sync'] and plan['data_version']==lesson_versions.DATA_TARGET:
+    if (plan['copyright_pending'] or plan['publication_sync']) and plan['ready'] and plan['data_version']==lesson_versions.DATA_TARGET:
         with youtube_vocabulary_lock:
             outcome=_save_upgrade_updates(key,smart_upgrade.parts(current)[1],{})
-        outcome["changed"]=_auto_review_for_lesson(key) or outcome["changed"]
         return outcome
     # A single job runs both migrations, each with its own safe transaction.
     # The category stage releases the vocabulary lock before comparison repair.
@@ -2463,7 +2450,7 @@ def _upgrade_one(key, lang):
         if not row: raise HTTPException(404,'Lesson not found.')
         latest=json.loads(row[0])
         final=_save_upgrade_updates(key,smart_upgrade.parts(latest)[1],{})
-    outcome['changed']=bool(_auto_review_for_lesson(key) or outcome['changed'] or visuals['changed'] or final['changed'])
+    outcome['changed']=bool(outcome['changed'] or visuals['changed'] or final['changed'])
     outcome['review_required']=final['review_required']
     outcome['remaining']=final['remaining']
     outcome['visual_generated']=visuals['generated']
@@ -2541,6 +2528,7 @@ def _save_upgrade_updates(key,cues,updates):
         certified=lesson_versions.stamp_if_ready(latest,video_version_info(key,latest))
         rights_updated=copyright_v2.mark(latest)
         rights_updated=copyright_v21.mark(latest) or rights_updated
+        rights_updated=shared_learning.mark(latest) or rights_updated
         if changed or certified or rights_updated:
             smart_upgrade.backup(conn,'lesson',key,row[0])
             conn.execute('UPDATE lessons SET data=? WHERE id=?',(json.dumps(latest,ensure_ascii=False),key))
@@ -2548,7 +2536,8 @@ def _save_upgrade_updates(key,cues,updates):
         if PUBLIC_ACCESS:
             for pub_id,raw in conn.execute("SELECT id,data FROM public_lessons WHERE owner='admin' AND source_id=? AND kind='YouTube'",(key,)).fetchall():
                 public=json.loads(raw)
-                count=int(vocabulary_chunks.propagate(latest,public))
+                count=int(shared_learning.sync(latest,public))
+                count+=int(vocabulary_chunks.propagate(latest,public))
                 count+=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
                 count+=int(vocabulary_topics.propagate(latest,public))
                 count+=int(visual_building.propagate(latest,public))
@@ -2556,6 +2545,7 @@ def _save_upgrade_updates(key,cues,updates):
                     lesson_versions.stamp_if_ready(public,video_version_info(pub_id,public)))
                 public_review_ready=copyright_v2.mark(public)
                 public_review_ready=copyright_v21.mark(public) or public_review_ready
+                public_review_ready=shared_learning.mark(public) or public_review_ready
                 if count or public_certified or public_review_ready:
                     encoded=json.dumps(public,ensure_ascii=False)
                     if len(encoded.encode())>8*1024*1024: raise HTTPException(413,'Updated publication too large; original retained.')
@@ -2656,7 +2646,7 @@ def get_visual_word_asset(asset: str, request: Request):
                 try:
                     source_data=json.loads(raw_data)
                     scope,_=copyright.policy(conn,'YouTube',source_data)
-                    safe={'analysis':{'vocabulary':copyright_auto.public_cards(conn,pub_id,source_data,scope)}}
+                    safe={'analysis':{'vocabulary':shared_learning.public_cards(source_data,scope)}}
                     if (scope in ('full','not_applicable') and visual_building.has_asset(source_data,asset)) or visual_building.has_asset(safe,asset):
                         permitted=True;break
                 except (ValueError,TypeError):continue
@@ -3422,11 +3412,9 @@ def copyright_cards(body: CopyrightCardsRequest,request: Request):
             copyright_v2.save(conn,body.lesson_id,data,body.selected,body.evidence,body.confirmed,request.state.actor.owner,body.revision)
         if body.sections is not None:
             copyright_v21.save(conn,body.lesson_id,data,body.sections,body.evidence,body.confirmed,request.state.actor.owner,body.sections_revision)
-        if body.selected is not None or body.sections is not None:
-            copyright_auto.override(conn,body.lesson_id,body.selected is not None,body.sections is not None)
         cards=copyright_v2.candidates(data)
-        approved={copyright_v2.digest(x) for x in copyright_auto.public_cards(conn,body.lesson_id,data,'embed_only')}
-        return {'revision':copyright_v2.revision(data),'candidates':cards,'selected':sorted(approved),'sections':copyright_v21.sections(data),'sections_revision':copyright_v21.revision(data),'selected_sections':[x['id'] for x in copyright_auto.public_sections(conn,body.lesson_id,data)]}
+        approved={copyright_v2.digest(x) for x in copyright_v2.reviewed(conn,body.lesson_id,data)}
+        return {'revision':copyright_v2.revision(data),'candidates':cards,'selected':sorted(approved),'sections':copyright_v21.sections(data),'sections_revision':copyright_v21.revision(data),'selected_sections':[x['id'] for x in copyright_v21.reviewed(conn,body.lesson_id,data)]}
 
 
 @app.post('/api/admin/copyright/auto-review')
@@ -3438,9 +3426,7 @@ def copyright_retry_auto_review(body: CopyrightCardsRequest,request: Request):
         init(conn)
         target=conn.execute("SELECT id FROM public_lessons WHERE id=? AND status='approved' AND kind='YouTube'",(key,)).fetchone()
     if not target:raise HTTPException(404,'Publish this lesson first.')
-    try:_auto_review_publication(key)
-    except Exception:raise HTTPException(503,'AI review unavailable. Retry later; original lesson preserved.') from None
-    return {'ok':True}
+    return {'ok':True,'auto_review':'not_required'}
 
 
 @app.post('/api/admin/copyright/review')
@@ -3452,7 +3438,7 @@ def copyright_review(body: CopyrightReviewRequest,request: Request):
 app.include_router(chat_router)
 if PUBLIC_ACCESS:
     from public_feed import build_public_router
-    app.include_router(build_public_router(lambda: db_for("admin"), db_for, youtube_vocabulary_chunks, video_version_info, _auto_review_publication))
+    app.include_router(build_public_router(lambda: db_for("admin"), db_for, youtube_vocabulary_chunks, video_version_info))
     from lesson_discussion import build_router as discussion_router
     app.include_router(discussion_router(lambda: db_for("admin"), db_for))
 else:

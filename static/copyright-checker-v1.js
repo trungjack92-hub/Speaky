@@ -70,13 +70,9 @@
    };
    content.append(form);
    if(selection.lesson_id){
-    const review=button(t('Kiểm tra / chỉnh nội dung học','Inspect / override learning material'),()=>reviewCards(selection));
-    const retry=button(t('AI kiểm tra từ vựng & ngữ pháp','AI review vocabulary & grammar'),async()=>{
-     if(!admin())return;retry.disabled=true;
-     try{await api('/api/admin/copyright/auto-review',{lesson_id:selection.lesson_id,publication:!!selection.publication});status.textContent=t('Đã kiểm tra. Nội dung đủ điều kiện sẽ hiển thị cho thành viên.','Review completed. Eligible materials are visible to members.')}
-     catch(err){status.textContent=err.message}finally{retry.disabled=false}
-    });
-    content.append(retry,review);
+    content.append(node('p',t('Từ vựng và ngữ pháp dùng chung với thành viên; không cần xét duyệt riêng.','Vocabulary and grammar are shared with members without a separate review.'),'note'));
+    const review=button(t('Duyệt Tổng quan','Review Overview'),()=>reviewCards(selection));
+    content.append(review);
    }
   }
   await load();
@@ -91,31 +87,17 @@
  }
  async function reviewCards(selection){
   if(!admin())return;
-  const dialog=modal(t('Duyệt từ vựng và ngữ pháp','Review vocabulary and grammar'));
+  const dialog=modal(t('Duyệt Tổng quan','Review Overview'));
   const status=node('p',t('Đang tải…','Loading…'),'copyright-status');dialog.append(status);
   const section=node('div',undefined,'copyright-form');dialog.append(section);
   try{
    const payload={lesson_id:selection.lesson_id,publication:!!selection.publication};
    const result=await api('/api/admin/copyright/cards',payload);
    if(!dialog.isConnected)return;
-   status.textContent=t('Chỉ chọn cụm thông dụng, ví dụ độc lập và ảnh có quyền sử dụng. Chỉ duyệt nội dung độc lập; không tái tạo transcript.','Select only reusable expressions, independent examples and images you may share. Review independent material only; do not reproduce the transcript.');
-   const selected=new Set(result.selected||[]), sectionIds=new Set(result.selected_sections||[]), checks=[];
-   section.append(node('h3',t('Từ vựng','Vocabulary')));
-   const selectAll=button(t('Chọn tất cả ứng viên','Select all candidates'),()=>{
-    let count=0;for(const x of checks){const allowed=x.group!=='word'||count++<60;x.check.checked=allowed;if(allowed)x.ids.add(x.id);else x.ids.delete(x.id);}
-   });section.append(selectAll);
-   if(!result.candidates.length)section.append(node('p',t('Chưa có thẻ phù hợp. Hãy nâng cấp bài học V5.2.','No suitable cards. Run the V5.2 lesson upgrade.')));
-   for(const item of result.candidates){
-    const card=node('article',undefined,'copyright-review-card'),label=node('label',undefined,'copyright-ack'),check=node('input');
-    check.type='checkbox';check.checked=selected.has(item.id);check.onchange=()=>{if(check.checked)selected.add(item.id);else selected.delete(item.id);if(selected.size>60){selected.delete(item.id);check.checked=false;status.textContent=t('Tối đa 60 thẻ mỗi bài.','Maximum 60 cards per lesson.')}};
-    checks.push({group:'word',check,ids:selected,id:item.id});label.append(check,node('strong',item.card.phrase));card.append(label,node('p',item.card.meaning));
-    if(item.card.study_form)card.append(node('p',item.card.study_form));
-    if(item.card.example)card.append(node('p',item.card.example));comparison(item.card,card);
-    const art=window.SpeakyVisualWordBuilding?.mount(item.card,card,card,vi()?'vi':'en');if(art)card.append(art);
-    section.append(card);
-   }
-   section.append(node('h3',t('Tổng quan và ngữ pháp độc lập','Independent overview and grammar')));
-   for(const item of result.sections||[]){
+   status.textContent=t('Duyệt phần Tổng quan độc lập. Từ vựng và ngữ pháp đã dùng chung.','Review the independent overview. Vocabulary and grammar are shared.');
+   const sectionIds=new Set(result.selected_sections||[]),checks=[];
+   section.append(node('h3',t('Tổng quan','Overview')));
+   for(const item of (result.sections||[]).filter(x=>x.kind==='overview')){
     const card=node('article',undefined,'copyright-review-card'),label=node('label',undefined,'copyright-ack'),check=node('input');
     check.type='checkbox';check.checked=sectionIds.has(item.id);check.onchange=()=>{if(check.checked)sectionIds.add(item.id);else sectionIds.delete(item.id)};
     checks.push({group:'section',check,ids:sectionIds,id:item.id});
@@ -126,11 +108,11 @@
    }
    const evidence=node('textarea');evidence.maxLength=2000;evidence.rows=3;evidence.placeholder=t('Căn cứ chọn lọc / quyền sử dụng; không nhập thông tin bí mật','Review basis / permission; no confidential data');
    const confirm=node('input');confirm.type='checkbox';const ack=node('label',undefined,'copyright-ack');
-   ack.append(confirm,node('span',t('Tôi đã kiểm tra từ vựng, ngữ pháp, tổng quan, ví dụ và hình; nội dung không tái tạo phần đáng kể của lời thoại, và có căn cứ hợp pháp để công khai.','I reviewed vocabulary, grammar, overview, examples and images, checked that they do not reproduce substantial dialogue, and have a lawful basis for publication.')));
+   ack.append(confirm,node('span',t('Tôi đã kiểm tra tổng quan; nội dung không tái tạo phần đáng kể của lời thoại, và có căn cứ hợp pháp để công khai.','I reviewed the overview and checked that it do not reproduce substantial dialogue, and have a lawful basis for publication.')));
    const save=button(t('Lưu nội dung đã duyệt','Save reviewed material'),async()=>{
     if(!admin())return;save.disabled=true;
     try{
-     await api('/api/admin/copyright/cards',{...payload,selected:[...selected],revision:result.revision,sections:[...sectionIds],sections_revision:result.sections_revision,evidence:evidence.value,confirmed:confirm.checked});
+     await api('/api/admin/copyright/cards',{...payload,sections:[...sectionIds],sections_revision:result.sections_revision,evidence:evidence.value,confirmed:confirm.checked});
      status.textContent=t('Đã lưu. Thành viên xem nội dung đã duyệt còn khớp phiên bản trong bài học.','Saved. Members see reviewed materials that still match this revision.');
     }catch(err){status.textContent=err.message}finally{save.disabled=false}
    });

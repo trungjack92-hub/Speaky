@@ -54,7 +54,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   const error=ownJob&&job?.id===ownJob?job.errors?.find(e=>e.id===id):null;
   if(error&&result.lesson_version?.status!=='current'){status.textContent=error.detail;ownJob=null;return;}
   if(result.copyright_pending){
-   status.textContent=t('Cần nâng cấp để AI kiểm tra từ vựng và ngữ pháp. Không tự cấp giấy phép video.','Run the upgrade to review vocabulary and grammar with AI. No automatic video licensing.');
+   status.textContent=t('Cần đồng bộ từ vựng và ngữ pháp với bài học Member.','Run the upgrade to synchronize vocabulary and grammar with the member lesson.');
   }else if(result.lesson_version?.status==='current'){
    status.textContent=(checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'';
    if(ownJob&&job?.id===ownJob&&((job.visual_batches||0)+(job.visual_reused||0)>0)){
