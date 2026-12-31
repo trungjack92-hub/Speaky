@@ -1,0 +1,110 @@
+/* Speaky Mobile Lesson Layout V1.0.
+   Phone-only, native lesson DOM; no content or feature changes. */
+@media (max-width: 767px) {
+  /* The tall, multi-row mobile header must be able to scroll away. */
+  body.speaky-app:has(#workspace:not(.ll-layout) #results .youtube-vocab-navigator) > header {
+    position: relative !important;
+    top: auto !important;
+  }
+
+  /* Undo the desktop split/video pin only while using the paged study UI.
+     Keep the same player instance and source tools; never move the DOM. */
+  body.speaky-app #workspace.hub-study-layout:not(.ll-layout):has(#results .youtube-vocab-navigator) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: auto !important;
+    align-items: start !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  body.speaky-app #workspace.hub-study-layout:not(.ll-layout):has(#results .youtube-vocab-navigator) > .hub-study-creator,
+  body.speaky-app #workspace.hub-study-layout:not(.ll-layout):has(#results .youtube-vocab-navigator) > #results {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    align-self: start !important;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  body.speaky-app #workspace.hub-study-layout:not(.ll-layout):has(#results .youtube-vocab-navigator) > #results {
+    order: 2;
+  }
+  body.speaky-app #workspace.hub-study-layout:not(.ll-layout):has(#results .youtube-vocab-navigator) > .hub-study-rail {
+    grid-column: 1 / -1 !important;
+    grid-row: auto !important;
+    /* Keep progress/notes before the results, so Discussion stays last. */
+    order: 1;
+  }
+  body.speaky-app #workspace:not(.ll-layout):has(#results .youtube-vocab-navigator) :is(.hub-study-creator, .youtube-clip-media, #youtubePlayer) {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+  }
+  body.speaky-app #workspace:not(.ll-layout):has(#results .youtube-vocab-navigator) .youtube-clip-media:not(.omny-media) {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+  body.speaky-app #workspace:not(.ll-layout):has(#results .youtube-vocab-navigator) iframe#youtubePlayer {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 16 / 9 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  /* A single vertical document scroll: no viewport-derived card height.
+     Include overview/grammar because they reuse the same navigator. */
+  body.speaky-app #workspace:not(.ll-layout) #results:has(.youtube-vocab-navigator),
+  body.speaky-app #workspace:not(.ll-layout) #results > .result-panel:has(.youtube-vocab-navigator),
+  body.speaky-app #workspace:not(.ll-layout) #results .youtube-vocab-navigator,
+  body.speaky-app #workspace:not(.ll-layout) #results .youtube-vocab-navigator > .youtube-vocab-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    min-width: 0;
+    overflow: visible !important;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results .youtube-vocab-navigator > .youtube-vocab-scroll {
+    flex: 0 0 auto !important;
+    overscroll-behavior: auto;
+    scrollbar-gutter: auto;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results .youtube-vocab-navigator > .youtube-vocab-navigation {
+    position: relative !important;
+    inset: auto !important;
+    z-index: auto !important;
+    flex: 0 0 auto !important;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results .youtube-vocab-lanes button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-height: 44px;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results .youtube-vocab-navigator > .youtube-vocab-navigation button {
+    min-height: 44px;
+  }
+
+  /* Discussion remains visible, fully interactive and after study content.
+     Only reduce excess chrome; never truncate comments or hide composer. */
+  body.speaky-app #workspace:not(.ll-layout) #results:has(.youtube-vocab-navigator) > .lesson-discussion {
+    margin-top: 16px;
+    padding: 12px;
+    height: auto !important;
+    max-height: none !important;
+    min-width: 0;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results:has(.youtube-vocab-navigator) > .lesson-discussion .ld-heading {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results:has(.youtube-vocab-navigator) > .lesson-discussion .ld-heading h3 {
+    font-size: 17px;
+    line-height: 1.35;
+  }
+  body.speaky-app #workspace:not(.ll-layout) #results:has(.youtube-vocab-navigator) > .lesson-discussion .ld-field {
+    font-size: 16px;
+    min-height: 48px;
+  }
+}
