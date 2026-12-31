@@ -4,6 +4,7 @@ from copy import deepcopy
 from contextlib import closing
 from fastapi import HTTPException
 import vocabulary_quality_v42 as quality
+import smart_vocabulary_selection_v1 as selection_v1
 
 FIELD='chunk_review_v52'
 SOURCE='chunk_source_v52'
@@ -18,7 +19,7 @@ long sentence pattern may stay unchanged. For example 'fundamental breakthrough
 needed to make life multiplanetary' -> 'fundamental breakthrough' and 'life
 multiplanetary' (study_form: 'make life multiplanetary'). Keep original context.
 For every ID return {id,decision:'keep'|'split',children:[{phrase,meaning,category,
-study_form}]} in an items array. Use the requested language for concise meanings;
+study_form,study_route}]} in an items array. Use the requested language for concise meanings;
 study_form optional, natural and clearly not the quote. Each child must be
 useful independently and grounded in its parent and in the actual captions.
 Do not output explanations of grammar fragments or arbitrary word sequences."""
@@ -71,6 +72,7 @@ def validate(raw,parent,entries,cues,ground):
         meaning=item.get('meaning');category=item.get('category')
         if not isinstance(meaning,str) or not meaning.strip() or len(meaning)>300 or category not in CATEGORIES:return None
         matches=[w for w in entries if quality.eligible(w) and norm(w['phrase'])==phrase]
+        if matches and selection_v1.basic(matches[0]):continue
         if matches:
             # Reuse a single existing visible exact chunk; don't invent duplicates.
             if len(matches)!=1 or displayed_parent(matches[0],entries):return None
@@ -83,9 +85,14 @@ def validate(raw,parent,entries,cues,ground):
             if k in parent:child[k]=parent[k]
         if child.get('topic_classification_version')==2:child['topic_category']=category
         if not ground([child],cues,limit=None):return None
+        child[selection_v1.ROUTE]=item.get(selection_v1.ROUTE)
+        child=selection_v1.select_new(child)
+        if child is None:continue
         child[quality.FIELD]={'version':quality.VERSION,'signature':quality.signature(child),'decision':'keep','method':'rule','reason':'Selected independently useful grounded learning chunk.'}
         children.append(child)
-    return {'decision':'split','children':children}
+    # If every proposed new child is elementary, keep the original card
+    # instead of generating empty children or retrying the same split.
+    return {'decision':'split','children':children} if children else {'decision':'keep','children':[],'selection_text_only':True}
 
 def apply(data,plans):
     entries=words(data);changed=False
@@ -102,6 +109,8 @@ def apply(data,plans):
             elif SOURCE not in existing:
                 existing[SOURCE]={'phrase':w['phrase'],'meaning':w.get('meaning','')}
         w[FIELD]={'version':1,'signature':quality.signature(w),'decision':plan['decision'],'children':wanted}
+        if plan.get('selection_text_only') and not (isinstance(w.get('visual_building'),dict) and w['visual_building'].get('tiles')):
+            w[selection_v1.FIELD]={'version':1,'route':'text'}
         changed=True
     return changed
 
@@ -121,6 +130,8 @@ def propagate(source,target):
                 if existing is None:dst.append(deepcopy(child));changed=True
                 elif SOURCE in child and SOURCE not in existing:existing[SOURCE]=deepcopy(child[SOURCE]);changed=True
         if w.get(FIELD)!=meta:w[FIELD]=deepcopy(meta);changed=True
+        if selection_v1.text_decision(parent) and w.get(selection_v1.FIELD)!=parent[selection_v1.FIELD]:
+            w[selection_v1.FIELD]=deepcopy(parent[selection_v1.FIELD]);changed=True
     return changed
 
 def upgrade(key,lang,*,db_for,lock,request_json,ground,backup,public_access):
@@ -143,7 +154,7 @@ def upgrade(key,lang,*,db_for,lock,request_json,ground,backup,public_access):
                 if not os.getenv('OPENAI_API_KEY'):raise RuntimeError('Missing OpenAI key')
                 task={'existing_vocabulary':[{'phrase':w['phrase'],'meaning':w.get('meaning','')} for w in entries if quality.eligible(w)],'items':[{'id':i,'phrase':w['phrase'],'meaning':w.get('meaning','')} for i,w in enumerate(batch,1)]}
                 model=os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
-                parsed=quality._parsed(request_json(model,GUIDE+' Meanings in '+('Vietnamese' if lang=='vi' else 'English')+'.',task))
+                parsed=quality._parsed(request_json(model,GUIDE+'\n'+selection_v1.GUIDE+' Apply selection to new children only; return every existing parent ID and keep the original card if no useful child exists. Meanings in '+('Vietnamese' if lang=='vi' else 'English')+'.',task))
                 for i,w in enumerate(batch,1):
                     result=validate(parsed.get(i),w,entries,cues,ground)
                     if result:plans[quality.signature(w)]=result

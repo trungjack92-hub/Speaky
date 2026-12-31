@@ -9,6 +9,7 @@ import visual_word_building_v4 as v4
 import visual_landscape_v51 as wide
 import visual_image_recovery_v62 as recovery
 import drawing_sketch_v1 as sketch
+import smart_vocabulary_selection_v1 as selection_v1
 from vocabulary_chunks_v52 import displayed_parent, candidate as long_chunk_pending
 
 FIELD='visual_meaning_v60'
@@ -27,7 +28,7 @@ Choose the simplest teaching method, in priority order: direct object/action for
 Composite phrases: 2–4 separate meaningful components, optionally final combined result. No mechanical splitting of function words.
 Use clear visual evidence: scoreboards, physical actions, objects, diagrams, results. If video topic helps, use a fictional context-specific example; do not claim it happened in the original video.
 Examples: all over the place (disorganized football team) — same pitch and same players in disciplined positions versus scattered out of position with obvious open gaps, with score and context unchanged. NEVER merely a convincing win versus a costly defeat because the pictures only teach winning and losing. If literal meaning is physical scattering, show scattered objects; if emotionally erratic, show direct instability of behavior, not outcomes alone. Take it for granted: same lead, protecting it versus neglecting it because it seems guaranteed; get into that: same topic outline versus actively examining a specific detail; buy into that: same proposed plan, hesitation versus visibly adopting it; straightforward conversation: same communicators comparing contradictory instructions versus one clear shared plan. The meaning must be visible without English labels, not rescued by them.
-For a different context use appropriate evidence, not football by default. For any phrase with no faithful, distinguishable visual, choose text-only. Do not invent a visual merely to fill a card.
+For a different context use appropriate evidence, not football by default. For any phrase with no faithful, distinguishable visual, choose text-only. Do not invent a visual merely to fill a card. For a new illustration with no existing artwork, also choose text-only if a drawing would merely restate a transparent basic phrase, depict generic people, or add no learning value beyond the text comparison. Respect required visual-kind decisions for meaningful targets. Do not discard existing valid art merely because the phrase is simple or styling has changed.
 Review old pictures for exact contextual meaning, distinctness, landscape and anatomy. Reject extra/missing arms/legs, detached limbs/hands, floating body parts, fused fingers, implausible joint positions, duplicated bodies, or disconnected shadows. Ordinary natural occlusion is fine, but ambiguity about extra limbs is not.
 Avoid crowded people, overlapping limbs, close-up complex hand gestures. Use simple poses, natural framing, visible connections of limbs to bodies; avoid relying on facial expression alone.
 Keep old art only if actually visible and clearly passes all checks; keep useful old individual landscape tiles in a replacement when they pass. Don't replace merely for styling. No claim of actual video frames, no recognizable real people or logos. Minimal numbers/diagrams allowed only when needed; captions are separate UI text, never burned into images.
@@ -85,7 +86,7 @@ def set_anchor_caption(w,plan,tile):
         tile['en']=v1._short(plan.get('target_meaning'),160) or tile['en']
 
 def relevant(w,entries):
-    return v1.eligible(w) and not displayed_parent(w,entries) and not v4.duplicate_target(w,entries) and not v1.hidden_duplicate(w,entries)
+    return v1.eligible(w) and not selection_v1.no_new_art(w) and not displayed_parent(w,entries) and not v4.duplicate_target(w,entries) and not v1.hidden_duplicate(w,entries)
 
 def pending(entries):
     return sum(relevant(w,entries) and not reviewed(w) for w in entries)

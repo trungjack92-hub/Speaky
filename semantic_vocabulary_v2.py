@@ -5,6 +5,7 @@ import time
 from contextlib import closing
 from fastapi import HTTPException
 from vocabulary_topics import key, label, words
+import smart_vocabulary_selection_v1 as selection_v1
 
 VERSION=2
 MARKER='topic_classification_version'
@@ -85,7 +86,7 @@ def append_new(existing, additions, cap=30):
     old=list(existing) if isinstance(existing,list) else []
     seen={key(w.get('phrase','')) for w in old if isinstance(w,dict)}
     new=[]
-    for w in additions:
+    for w in selection_v1.filter_new(additions):
         p=key(w.get('phrase',''))
         if not p or p in seen:continue
         w=dict(w);w.pop(MARKER,None)
@@ -134,7 +135,7 @@ def _new_rows(raw,groups,existing,cues,ground,core_count):
         meta=_meta(group,rank,'core',w.get('category'))
         if meta:candidates.append({**w,**meta})
     additions=[]
-    for w in ground(candidates,cues,limit=None):
+    for w in selection_v1.filter_new(ground(candidates,cues,limit=None)):
         p=key(w.get('phrase',''))
         if p and p not in seen:
             clean=dict(w);clean.pop('group_id',None)
@@ -156,7 +157,10 @@ def propagate(source,target):
     for w in old:
         if not isinstance(w,dict):result.append(w);continue
         p=key(w.get('phrase',''));other=by_phrase.get(p);seen.add(p)
-        result.append({**w,**{f:other[f] for f in fields}} if other else w)
+        merged={**w,**{f:other[f] for f in fields}} if other else w
+        if other and other.get('meaning')==w.get('meaning') and selection_v1.text_decision(other):
+            merged={**merged,selection_v1.FIELD:dict(other[selection_v1.FIELD])}
+        result.append(merged)
     for p,w in by_phrase.items():
         if p not in seen:result.append(dict(w))
     result=_dedupe(result)
@@ -185,7 +189,7 @@ def upgrade(key_id,lang,*,db_for,lock,ground,request_json,thinking_guide,thinkin
 Review ALL existing IDs, even ones already classified. Previous categories can be wrong. Return a single JSON object:
 groups: ordered array of objects with integer id and label, main thematic group first.
 assignments: exactly one row per existing ID with id, group_id (from groups), priority ('core' or 'extra'), category (one grammatical type from the allowed list). Even duplicate or incidental old rows must get an assignment, marked extra; place them in the closest meaningful group, never invent an extra-only group. Keep at least one core learning item when useful material exists.
-vocabulary: up to 12 additional valuable distinct grounded items to fill genuine gaps in the main themes, keeping the total near 30 where possible. Each has phrase, group_id, category, meaning, thinking. Do not invent phrases; if the fuller source phrase is added, mark its redundant fragment extra. {thinking_guide} {thinking_shape}
+vocabulary: up to 12 additional valuable distinct grounded items to fill genuine gaps in the main themes, without any minimum or padding; return no rows if none are useful. Each has phrase, group_id, category, meaning, thinking. Do not invent phrases; if the fuller source phrase is added, mark its redundant fragment extra. {selection_v1.GUIDE} The selection rules apply only to additional vocabulary: never omit an existing assignment ID. {thinking_guide} {thinking_shape}
 Prioritize the coherent group plan and every ID assignment over generating additions."""
         def call(prompt,payload):
             response=request_json(model,prompt,payload)

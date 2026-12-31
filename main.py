@@ -7,6 +7,7 @@ import unified_video
 import smart_lesson_upgrade as smart_upgrade
 import lesson_versions
 import lesson_pipeline_v3 as pipeline_v3
+import smart_vocabulary_selection_v1 as selection_v1
 from automatic_lesson_visuals import AutoVisualJobs, owned_asset, ACTIVE as AUTO_VISUAL_ACTIVE
 import copyright_checker_v1 as copyright
 import copyright_checker_v2 as copyright_v2
@@ -1601,7 +1602,7 @@ def youtube_timeline(req: YouTubeVideoRequest, prefer_player: bool = False):
     raise HTTPException(422,'Could not determine the duration from the YouTube player. Reload the video or try another playable link.')
 
 
-YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the entire selected transcript, not just the first topic. Select useful, distinct items across: verb + object, phrasal verbs, natural collocations (including noun + adjective and noun phrases), common spoken expressions, idioms/slang where genuinely present, reusable sentence patterns, and high-value single words when appropriate. Never require a verb in every item. For a 15–30 second clip aim for 4–8 useful items, 30–60 seconds aim for 8–14, 60–180 seconds aim for 12–20, and 180–300 seconds aim for 25–35 if the transcript supports them. These are targets, not quotas: omit fillers, redundant near-duplicates, and invented expressions. A creative metaphor is not automatically a conventional idiom; classify it according to actual usage. Prefer 1–5 words (up to 6 normally). Break long clauses into distinct reusable chunks, not disconnected grammar; keep longer expressions only for genuinely useful indivisible patterns. For example fundamental breakthrough / life multiplanetary (study_form make life multiplanetary). For phrase, copy the shortest meaningful contiguous excerpt ACTUALLY PRESENT in the captions, even when split across adjacent caption lines; preserve inflections and wording. Do not silently correct missing articles, stutters or auto-caption wording. Optionally give study_form as a separate natural reusable form (base verb or grammatically natural example), clearly distinct from the actual quote; use an empty string when no normalization is needed. Include a concise meaning, context, example, ipa, workplace, casual, related (array of strings), category (one of Verb + object, Phrasal verb, Collocation, Spoken expression, Idiom, Slang, Sentence pattern, Key vocabulary). Preserve the original phrase, and keep descriptions concise. Order the three highest-value items first; cover the remaining captions. Do not fabricate source phrases or pad to a quota."""
+YOUTUBE_VOCABULARY_GUIDE = """Vocabulary is a major part of the lesson. Scan the entire selected transcript, not just the first topic. Select useful, distinct items across: verb + object, phrasal verbs, natural collocations (including noun + adjective and noun phrases), common spoken expressions, idioms/slang where genuinely present, reusable sentence patterns, and high-value single words when appropriate. Never require a verb in every item. Select only as many genuinely useful items as the source supports, even zero: omit fillers, redundant near-duplicates, and invented expressions. A creative metaphor is not automatically a conventional idiom; classify it according to actual usage. Prefer 1–5 words (up to 6 normally). Break long clauses into distinct reusable chunks, not disconnected grammar; keep longer expressions only for genuinely useful indivisible patterns. For example fundamental breakthrough / life multiplanetary (study_form make life multiplanetary). For phrase, copy the shortest meaningful contiguous excerpt ACTUALLY PRESENT in the captions, even when split across adjacent caption lines; preserve inflections and wording. Do not silently correct missing articles, stutters or auto-caption wording. Optionally give study_form as a separate natural reusable form (base verb or grammatically natural example), clearly distinct from the actual quote; use an empty string when no normalization is needed. Include a concise meaning, context, example, ipa, workplace, casual, related (array of strings), category (one of Verb + object, Phrasal verb, Collocation, Spoken expression, Idiom, Slang, Sentence pattern, Key vocabulary). Preserve the original phrase, and keep descriptions concise. Order the three highest-value items first; cover the remaining captions. Do not fabricate source phrases or pad to a quota."""
 
 
 # Learning explanations are interpretations of wording, never claims about a
@@ -1679,7 +1680,7 @@ def youtube_thinking_complete(value, phrase):
 
 
 import semantic_vocabulary_v2 as vocabulary_topics
-YOUTUBE_VOCABULARY_GUIDE += "\n" + vocabulary_topics.GUIDE
+YOUTUBE_VOCABULARY_GUIDE += "\n" + vocabulary_topics.GUIDE + "\n" + selection_v1.GUIDE
 
 def youtube_vocabulary_chunks(entries, segments, limit=30):
     import unicodedata
@@ -1731,6 +1732,7 @@ def missing_youtube_thinking(words, segments, limit=30):
                if isinstance(w, dict) and isinstance(w.get('phrase'), str)
                and w['phrase'] in grounded
                and not vocabulary_topics.is_extra(w)
+               and not selection_v1.basic(w)
                and not vocabulary_chunks.displayed_parent(w,words)
                and not visual_building.hidden_duplicate(w,words)
                and not visual_building_v4.duplicate_target(w,words)
@@ -2187,7 +2189,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
             if not isinstance(a.get(k),list): a[k]=[]
         coverage_review=a.pop('vocabulary_coverage',None)
         raw_vocabulary=a['vocabulary']
-        a['vocabulary'] = vocabulary_topics.prepare_initial(youtube_vocabulary_chunks(raw_vocabulary, segs,limit=35))
+        a['vocabulary'] = vocabulary_topics.prepare_initial(selection_v1.filter_new(youtube_vocabulary_chunks(raw_vocabulary, segs,limit=None),limit=35))
         thinking_repair_attempted = False
         pending_thinking = missing_youtube_thinking(a['vocabulary'], segs)
         if not spec and pending_thinking:
@@ -2249,6 +2251,7 @@ Also return quick_lesson with summary (one or two short sentences) and steps (up
         pipeline_v3.initial_chunks(payload,youtube_vocabulary_chunks)
         pipeline_v3.initial_coverage(payload,coverage_review,raw_vocabulary)
         payload[completion_v32.FLAG]=True
+        payload[selection_v1.FLAG]=True
         copyright_v2.mark(payload)
         copyright_v21.mark(payload)
         shared_learning.mark(payload)
@@ -2334,11 +2337,13 @@ def expand_youtube_vocabulary(key: str, lang: str = 'vi'):
             parsed = json.loads(result.output_text)
             if not isinstance(parsed, dict) or not isinstance(parsed.get('vocabulary'), list):
                 raise ValueError('Invalid vocabulary response')
-            new_items = youtube_vocabulary_chunks(parsed['vocabulary'], segments)
+            new_items = youtube_vocabulary_chunks(parsed['vocabulary'], segments,limit=None)
+            if parsed['vocabulary'] and not new_items:
+                raise HTTPException(422, 'No source-grounded vocabulary was found.')
             # Keep previously saved useful items even if the new call returns fewer.
             merged = vocabulary_topics.append_new(existing, new_items)
-            if not merged:
-                raise HTTPException(422, 'No source-grounded vocabulary was found.')
+            # A valid expansion with no additional valuable phrases is fine.
+            # Store the completion flag rather than repeatedly bill for padding.
             with db() as conn:
                 row = conn.execute('SELECT data FROM lessons WHERE id=? AND kind=?',(key,'YouTube')).fetchone()
                 if not row:
