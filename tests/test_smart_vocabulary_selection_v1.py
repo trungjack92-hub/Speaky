@@ -34,11 +34,13 @@ class SelectionRules(unittest.TestCase):
 
     def test_text_route_is_not_qa_approval(self):
         text=s.select_new(row('come out on top','text'))
-        self.assertTrue(s.no_new_art(text))
+        self.assertTrue(s.text_decision(text))
+        self.assertFalse(s.no_new_art(text))
         self.assertFalse(visuals.reviewed(text))
-        self.assertEqual(visuals.pending([text]),0)
+        self.assertEqual(visuals.pending([text]),1)
         self.assertFalse(s.no_new_art(s.select_new(row('pull it off','visual'))))
-        self.assertTrue(s.no_new_art(s.select_new(row('another heart','visual'))))
+        self.assertTrue(s.text_decision(s.select_new(row('another heart','visual'))))
+        self.assertFalse(s.no_new_art(s.select_new(row('another heart','visual'))))
         self.assertIsNone(s.select_new(row('a weak example','skip')))
         injected=row('get over it')
         injected[s.FIELD]={'version':1,'route':'text'}
@@ -53,14 +55,16 @@ class SelectionRules(unittest.TestCase):
         self.assertEqual(old,previous)
         self.assertEqual(merged[0],previous[0])
         self.assertEqual([w['phrase'] for w in merged],['sing a song','pull it off'])
-        self.assertTrue(s.no_new_art(merged[1]))
+        self.assertTrue(s.text_decision(merged[1]))
+        self.assertFalse(s.no_new_art(merged[1]))
 
     def test_topic_additions_preserve_grounding_and_selection(self):
         raw=[row('sing a song')|{'group_id':1},row('pull it off','text')|{'group_id':1},row('invented')|{'group_id':1}]
         cues=[{'text':'sing a song and pull it off'}]
         out=topics._new_rows(raw,{1:('Topic',1)},[],cues,chunk_fixture.ground,0)
         self.assertEqual([w['phrase'] for w in out],['pull it off'])
-        self.assertTrue(s.no_new_art(out[0]))
+        self.assertTrue(s.text_decision(out[0]))
+        self.assertFalse(s.no_new_art(out[0]))
 
     def test_chunk_split_does_not_resurrect_basic_phrase(self):
         data=chunk_fixture.lesson('they always win when they pull it off')
@@ -70,10 +74,11 @@ class SelectionRules(unittest.TestCase):
         self.assertEqual([w['phrase'] for w in plan['children']],['pull it off'])
         self.assertTrue(chunks.apply(data,{quality.signature(parent):plan}))
         self.assertEqual(len(chunks.words(data)),2)
-        self.assertTrue(s.no_new_art(chunks.words(data)[1]))
+        self.assertTrue(s.text_decision(chunks.words(data)[1]))
+        self.assertFalse(s.no_new_art(chunks.words(data)[1]))
         self.assertTrue(chunks.displayed_parent(parent,chunks.words(data)))
 
-    def test_only_basic_children_keeps_parent_without_new_art(self):
+    def test_only_basic_children_keeps_parent_for_independent_review(self):
         data=chunk_fixture.lesson('i wanna fight and then sing a song')
         parent=chunks.words(data)[0]
         raw={'decision':'split','children':[row('i wanna fight'),row('sing a song')]}
@@ -81,7 +86,8 @@ class SelectionRules(unittest.TestCase):
         self.assertEqual(plan['decision'],'keep')
         self.assertTrue(chunks.apply(data,{quality.signature(parent):plan}))
         self.assertEqual(len(chunks.words(data)),1)
-        self.assertTrue(s.no_new_art(parent))
+        self.assertTrue(s.text_decision(parent))
+        self.assertFalse(s.no_new_art(parent))
         self.assertEqual(chunks.pending([parent]),0)
 
     def test_initial_lesson_filters_before_comparisons(self):
@@ -134,11 +140,12 @@ class PipelineSelection(unittest.TestCase):
         words=saved['analysis']['vocabulary']
         self.assertEqual(words[0],data['analysis']['vocabulary'][0])
         self.assertEqual([w['phrase'] for w in words],['build momentum','take responsibility','bounce back'])
-        self.assertTrue(s.no_new_art(words[1]))
+        self.assertTrue(s.text_decision(words[1]))
+        self.assertFalse(s.no_new_art(words[1]))
         self.assertFalse(s.no_new_art(words[2]))
         self.assertEqual(saved['notes'],data['notes'])
 
-    def test_legacy_and_text_only_no_image_provider_calls(self):
+    def test_legacy_basic_skips_but_text_hint_gets_visual_review(self):
         fixture=visual_fixture.V60()
         fixture.setUp();self.addCleanup(fixture.tearDown)
         data=deepcopy(fixture.old)
@@ -147,9 +154,17 @@ class PipelineSelection(unittest.TestCase):
         text=s.select_new(row('get over it','text'))
         data['analysis']['vocabulary'].append(text)
         with fixture.db('admin') as c:c.execute('UPDATE lessons SET data=?',(json.dumps(data),))
-        result=fixture.run_job(lambda *args:self.fail('unnecessary image review'))
+        def review(model,task,images):
+            self.assertEqual([w['phrase'] for w in task['items']],['get over it'])
+            self.assertTrue(task['items'][0]['previous_text_only_hint'])
+            self.assertEqual(images,[])
+            return visual_fixture.reply({'items':[{'id':1,'decision':'none','kind':'text','method':'text_only','target_meaning':'accept an unpleasant situation','evidence':[],'reason':'No faithful visual distinction in this particular context','existing_not_direct':True}]})
+        result=fixture.run_job(review)
         self.assertEqual((result['batches'],result['remaining'],result['generated']),(0,0,0))
-        self.assertEqual(fixture.saved(),data)
+        saved=fixture.saved()
+        self.assertEqual(saved['analysis']['vocabulary'][0],old)
+        self.assertEqual(saved['analysis']['vocabulary'][1][visuals.FIELD]['text_review_revision'],visuals.TEXT_REVIEW_REVISION)
+        self.assertEqual(fixture.run_job(lambda *a:self.fail('unnecessary repeat review'))['remaining'],0)
         self.assertEqual(fixture.renders,0)
 
 

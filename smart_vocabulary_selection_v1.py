@@ -1,4 +1,4 @@
-"""Conservative learning-value selection before comparison repair and image spend.
+"""Learning-value selection before comparison repair; visual hints are advisory.
 
 Only filter new candidates; never remove or rewrite previously stored cards.
 No scores, CEFR word blacklist, external service or extra AI request.
@@ -22,7 +22,7 @@ _BASIC = frozenset((
 ))
 _TEXT_ONLY = frozenset(("another heart",))
 
-GUIDE = """SMART VOCABULARY SELECTION V1 (overrides earlier quantity targets):
+GUIDE = """SMART VOCABULARY SELECTION V1.1 (overrides earlier quantity targets):
 Choose the learning targets BEFORE writing any translations, examples,
 comparisons or planning pictures. Target practical Intermediate–Advanced
 English: reusable idioms, phrasal verbs, meaningful collocations, precise domain
@@ -40,12 +40,18 @@ Do not force a synonym comparison where no meaningful difference exists. An
 alternative that is more advanced than a trivial source phrase does not make
 the trivial source phrase a useful target. Do not replace source wording with
 that alternative or add words not actually in the captions.
-First decide omit, text, or visual. Return only valuable, distinct grounded
-items; for each new item include study_route: "text" (images would add little)
-or "visual" (a direct object/action or faithful contextual visual contrast
-would materially clarify meaning). Do not choose visual merely because an
-object or action can be drawn. Abstract expressions may be visual only if
-the exact meaning can be conveyed directly, without relying on captions.
+First decide learning value: omit routine low-value items, retain valuable
+distinct grounded items. For each retained item include study_route as an
+ADVISORY hint: "visual" if the meaning can be taught by a direct visual or a
+meaningful contrast, or "text" if a visual initially seems difficult. Neither
+hint is final. The dedicated V6.4 reviewer assesses every retained relevant
+item independently. Prioritize imagery-rich idioms, phrasal verbs, figurative
+or precise descriptive collocations; do not confuse difficult visual planning
+with low learning value. Try comparing the same situation before/after or
+under two meaningfully different states. In particular, knowing a place very
+well and encountering something by chance can be taught by contrast. Do not
+choose visuals merely because objects can be drawn: they must directly clarify
+the target contextual meaning without relying on captions.
 Existing visual QA remains mandatory for every image. Do not output scores
 or server certification markers. Quantity is never a minimum: zero useful
 items is valid after a genuine full-caption review. If you exhaust the
@@ -70,11 +76,10 @@ def text_decision(word):
 
 
 def no_new_art(word):
-    if not isinstance(word, dict):
-        return False
-    if basic(word) or normalize(word.get("phrase")) in _TEXT_ONLY:
-        return True
-    return text_decision(word)
+    # The only pre-review exclusion is a teacher-rejected routine phrase.
+    # Old text-only markers and metaphor hints remain advisory; V6.4 must
+    # make the final image decision based on the contextual meaning.
+    return basic(word)
 
 
 def select_new(word):
@@ -91,7 +96,7 @@ def select_new(word):
         return None
     if route == "text" or normalize(clean.get("phrase")) in _TEXT_ONLY:
         clean[FIELD] = {"version": 1, "route": "text"}
-    # Missing/unknown route is backward-compatible; V6.4 still reviews it.
+    # All retained routes (including text) go through the dedicated V6.4 review.
     return clean
 
 

@@ -16,6 +16,10 @@ FIELD='visual_meaning_v60'
 ARCHIVE='visual_archive_v60'
 CONTRAST_REVISION=1
 ANCHOR_REVISION=1
+TEXT_REVIEW_REVISION=1
+COVERAGE_REVISION=1
+COVERAGE_LIMIT=24
+COVERAGE_MAX_PLANS=6
 METHODS={'direct','contrast','process','composition','text_only'}
 QA_FLAGS=('approved','anatomy_ok','meaning_ok','comparison_ok','direct_ok','contrast_ok','target_ok')
 KNOWN_ABSTRACT={'take it for granted','get into that','buy into that','straightforward a conversation','a straightforward conversation','stop doubting yourself','believing in yourself','believe in yourself'}
@@ -28,7 +32,8 @@ Choose the simplest teaching method, in priority order: direct object/action for
 Composite phrases: 2–4 separate meaningful components, optionally final combined result. No mechanical splitting of function words.
 Use clear visual evidence: scoreboards, physical actions, objects, diagrams, results. If video topic helps, use a fictional context-specific example; do not claim it happened in the original video.
 Examples: all over the place (disorganized football team) — same pitch and same players in disciplined positions versus scattered out of position with obvious open gaps, with score and context unchanged. NEVER merely a convincing win versus a costly defeat because the pictures only teach winning and losing. If literal meaning is physical scattering, show scattered objects; if emotionally erratic, show direct instability of behavior, not outcomes alone. Take it for granted: same lead, protecting it versus neglecting it because it seems guaranteed; get into that: same topic outline versus actively examining a specific detail; buy into that: same proposed plan, hesitation versus visibly adopting it; straightforward conversation: same communicators comparing contradictory instructions versus one clear shared plan. The meaning must be visible without English labels, not rescued by them.
-For a different context use appropriate evidence, not football by default. For any phrase with no faithful, distinguishable visual, choose text-only. Do not invent a visual merely to fill a card. For a new illustration with no existing artwork, also choose text-only if a drawing would merely restate a transparent basic phrase, depict generic people, or add no learning value beyond the text comparison. Respect required visual-kind decisions for meaningful targets. Do not discard existing valid art merely because the phrase is simple or styling has changed.
+For a different context use appropriate evidence, not football by default.
+SMART VOCABULARY SELECTION V1.1: vocabulary selection and visual suitability are independent. Previous text-only decisions and extraction hints are not proof that a faithful visual is impossible. For each retained useful phrase without art, deliberately look for a direct visual or a contrast of the same meaning-bearing variable before choosing text-only. Especially prioritize idioms with vivid meaning, phrasal verbs that describe a recognizable action or surprise, and meaningful collocations. For familiarity with a place, compare someone relying on directions with the same person recognizing landmarks and navigating the same junction without directions. For an accidental encounter, compare intentionally looking for an object to unexpectedly noticing it while passing through the same place. These are examples of visual teaching, not claims about the original video. For a valuable expression, prefer a clear meaningful illustration to generic dialogue. If no direct visual can be devised, return none with a specific pedagogical explanation of why a direct or contrast illustration would mislead or not add value; do not merely say abstract or difficult. For a transparent basic phrase or generic scene with no extra learning value, text-only remains appropriate. Respect required visual-kind rules, the exact final target, and all existing QA checks. Do not force pictures or erase existing valid art just because of style or learning-value changes.
 Review old pictures for exact contextual meaning, distinctness, landscape and anatomy. Reject extra/missing arms/legs, detached limbs/hands, floating body parts, fused fingers, implausible joint positions, duplicated bodies, or disconnected shadows. Ordinary natural occlusion is fine, but ambiguity about extra limbs is not.
 Avoid crowded people, overlapping limbs, close-up complex hand gestures. Use simple poses, natural framing, visible connections of limbs to bodies; avoid relying on facial expression alone.
 Keep old art only if actually visible and clearly passes all checks; keep useful old individual landscape tiles in a replacement when they pass. Don't replace merely for styling. No claim of actual video frames, no recognizable real people or logos. Minimal numbers/diagrams allowed only when needed; captions are separate UI text, never burned into images.
@@ -88,8 +93,43 @@ def set_anchor_caption(w,plan,tile):
 def relevant(w,entries):
     return v1.eligible(w) and not selection_v1.no_new_art(w) and not displayed_parent(w,entries) and not v4.duplicate_target(w,entries) and not v1.hidden_duplicate(w,entries)
 
+def needs_review(w):
+    """Keep approved art; resume a selected coverage plan if it has not passed QA."""
+    if not reviewed(w):return True
+    art=w[v1.FIELD]
+    return not art['tiles'] and (w[FIELD].get('text_review_revision')!=TEXT_REVIEW_REVISION
+                                or w[FIELD].get('coverage_state')=='planned')
+
+
+def visible_art_count(entries):
+    # Match the visible lanes, including existing basic cards with valid art.
+    return sum(v1.eligible(w) and not displayed_parent(w,entries)
+               and not v4.duplicate_target(w,entries) and not v1.hidden_duplicate(w,entries)
+               and bool(v1.valid(w.get(v1.FIELD)) and w[v1.FIELD]['tiles']) for w in entries)
+
+
+def coverage_candidates(entries):
+    """Only a zero-art lesson whose regular V6.4 review has completed."""
+    if visible_art_count(entries):return []
+    eligible=[w for w in entries if relevant(w,entries)]
+    if any(needs_review(w) or long_chunk_pending(w,entries) for w in eligible):return []
+    fresh=[w for w in eligible if w[FIELD].get('coverage_revision')!=COVERAGE_REVISION]
+    # Useful idioms/phrasal verbs first when the cap is reached; no lexical
+    # blacklist or count quota. Deduplicate by actual descriptor.
+    def rank(w):
+        return 0 if str(w.get('topic_category') or w.get('category','')).casefold() in ('idiom','phrasal verb') else 1
+    return list({digest(w):w for w in sorted(fresh,key=rank)}.values())
+
+
 def pending(entries):
-    return sum(relevant(w,entries) and not reviewed(w) for w in entries)
+    regular=sum(relevant(w,entries) and needs_review(w) for w in entries)
+    return regular or len(coverage_candidates(entries))
+
+
+def coverage_summary(entries):
+    count=visible_art_count(entries);remaining=pending(entries)
+    return {'illustrated':count,'pending':remaining,
+            'state':'illustrated' if count else 'pending' if remaining else 'text_only' if any(v1.eligible(w) for w in entries) else 'empty'}
 
 def kind_required(w):
     p=v2.canonical(w['phrase'])
@@ -236,8 +276,11 @@ def old_photos(conn,w):
         buf=io.BytesIO();photo.save(buf,'JPEG',quality=92);photos.append(buf.getvalue())
     return photos
 
+COVERAGE_GUIDE="""SMART VOCABULARY SELECTION V1.2: This is the ONE final visual-coverage recovery pass for a lesson whose entire first review produced zero pictures. Independently reconsider all supplied candidates, ignoring the old text-only decision except as a critique to improve upon. Rank by learning value AND ability to visually distinguish the contextual meaning. Prioritize reusable idioms, phrasal verbs, visual metaphors, precise collocations and meaningful actions. Try a direct object/action or matched contrast of the SAME variable. Example: locked in place can compare a mechanism that moves freely with the same mechanism visibly immobilized; in a figurative context instead depict the actual kind of fixed position or restricted change, not an unrelated mechanism. Never illustrate a literal reading that misrepresents the contextual sense. Avoid ordinary phrases, generic conversations or filler. Return at most SIX valid replace plans, selecting the strongest plans first, and a valid none plan with a phrase-specific reason for EVERY remaining supplied ID. There is NO minimum. If genuinely none are suitable, all none is valid, but do not simply repeat old reasons, claim that all abstract meanings are unillustratable or use a generic reason for all items. Existing V6.4 structure, direct meaning, final anchor and actual image QA are mandatory. No images are approved by this text planning step."""
+
+
 def review_response(client,model,task,images):
-    return vision(client,model,GUIDE,task,images)
+    return vision(client,model,GUIDE+('\n'+COVERAGE_GUIDE if task.get('coverage_recovery') is True else ''),task,images)
 
 def qa_response(client,model,task,images):
     return vision(client,model,QA_GUIDE,task,images)
@@ -284,10 +327,16 @@ def staged_parts(conn,group,count):
 
 def load_plan(conn,key,w):
     row=conn.execute('SELECT plan FROM visual_meaning_plans_v64 WHERE lesson_id=? AND descriptor=?',(key,digest(w))).fetchone()
-    return json.loads(row[0]) if row else None
+    plan=json.loads(row[0]) if row else None
+    # Do not reuse a premature historical no-image plan after policy changed.
+    # Replacement plans/candidates and approved assets keep their original keys.
+    if isinstance(plan,dict) and plan.get('decision')=='none' and plan.get('text_review_revision')!=TEXT_REVIEW_REVISION:return None
+    return plan
 
 def save_plan(conn,key,w,plan):
-    conn.execute('INSERT OR REPLACE INTO visual_meaning_plans_v64 VALUES(?,?,?)',(key,digest(w),json.dumps(plan,ensure_ascii=False)))
+    cached=dict(plan)
+    if cached.get('decision')=='none':cached['text_review_revision']=TEXT_REVIEW_REVISION
+    conn.execute('INSERT OR REPLACE INTO visual_meaning_plans_v64 VALUES(?,?,?)',(key,digest(w),json.dumps(cached,ensure_ascii=False)))
 
 def feedback(conn,key,w):
     row=conn.execute('SELECT feedback FROM visual_meaning_feedback_v63 WHERE lesson_id=? AND descriptor=?',(key,digest(w))).fetchone()
@@ -307,9 +356,10 @@ def attach(conn,key,cues,w,plan,art,backup):
     if latest.get('segments')!=cues:raise HTTPException(409,'Lesson captions changed; retry.')
     count=0
     for item in v1.words(latest):
-        if not v1.eligible(item) or reviewed(item) or digest(item)!=digest(w):continue
+        if not v1.eligible(item) or not needs_review(item) or digest(item)!=digest(w):continue
         if art!=item.get(v1.FIELD):
             archive(item);item[v1.FIELD]=deepcopy(art)
+        prior_meaning=dict(item.get(FIELD) or {})
         prior_review=dict(item.get(v1.REVIEW_FIELD) or {})
         prior_review.pop('duplicate_of',None)
         # Preserve a previous study form and other reviewed metadata.
@@ -317,6 +367,10 @@ def attach(conn,key,cues,w,plan,art,backup):
         if v2.canonical(item['phrase'])=='straightforward a conversation' and not item.get('study_form') and not item[v1.REVIEW_FIELD].get('study_form'):
             item[v1.REVIEW_FIELD]['study_form']='a straightforward conversation'
         item[FIELD]={'version':6,'contrast_revision':CONTRAST_REVISION,'contrast_method':plan['method'],'anchor_revision':ANCHOR_REVISION,'descriptor_hash':digest(item),'kind':plan['kind'],'reason':plan['reason']}
+        if plan['decision']=='none':
+            item[FIELD]['text_review_revision']=TEXT_REVIEW_REVISION
+        if prior_meaning.get('coverage_revision')==COVERAGE_REVISION:
+            item[FIELD].update(coverage_revision=COVERAGE_REVISION,coverage_state='reviewed')
         count+=1
     if count:
         conn.execute('DELETE FROM visual_meaning_feedback_v63 WHERE lesson_id=? AND descriptor=?',(key,digest(w)))
@@ -325,15 +379,18 @@ def attach(conn,key,cues,w,plan,art,backup):
         backup(conn,'lesson',key,raw);conn.execute('UPDATE lessons SET data=? WHERE id=?',(encoded,key))
     return count
 
-def propagate(source,target):
+def propagate(source,target,*,coverage_only=False):
     # For matching saved-caption imported copies, retain personal fields and archive prior art.
     if not source.get('segments') or source['segments']!=target.get('segments'):return False
-    known={v1.signature(w):w for w in v1.words(source) if v1.eligible(w) and reviewed(w)}
+    known={v1.signature(w):w for w in v1.words(source) if v1.eligible(w) and reviewed(w) and not needs_review(w)
+           and isinstance(w.get(v1.REVIEW_FIELD),dict) and (not coverage_only or w[FIELD].get('coverage_revision')==COVERAGE_REVISION)}
     changed=False
     for w in v1.words(target):
         if not v1.eligible(w):continue
         other=known.get(v1.signature(w))
         if not other:continue
+        # A current text-only decision must not erase a separately approved image.
+        if (coverage_only or not other[v1.FIELD]['tiles']) and reviewed(w) and w[v1.FIELD]['tiles']:continue
         if w.get(FIELD)==other.get(FIELD) and w.get(v1.FIELD)==other.get(v1.FIELD):continue
         if w.get(v1.FIELD)!=other.get(v1.FIELD):archive(w)
         for f in (v1.FIELD,v1.REVIEW_FIELD,FIELD):w[f]=deepcopy(other[f])
@@ -410,6 +467,41 @@ def approved_example(w,data):
     return validate({'decision':'replace','kind':'abstract','reason':'Direct contrast in the same fictional football context, not an actual video event.','mode':'sequence','tiles':tiles,
                      'method':'contrast','target_meaning':w.get('meaning') or w['phrase'],'evidence':[t['scene'][:300] for t in tiles],'direct_ok':True,'contrast_ok':True,'target_ok':True,'target_index':len(tiles)},w,True)
 
+def teacher_visual_plan(w,lang):
+    """Preplanned scenes for teacher-reported meanings, never preapproved artwork."""
+    if v1.valid(w.get(v1.FIELD)) and w[v1.FIELD]['tiles']:return None
+    phrase=selection_v1.normalize(w.get('phrase'))
+    meaning=selection_v1.normalize(w.get('meaning'))
+    vi=lang=='vi'
+    if (phrase in {'like the back of my hand','like the back of your hand','like the back of his hand','like the back of her hand','like the back of their hand','like the back of our hand'}
+        and any(x in meaning for x in ('quen thuộc','biết rõ','rất rõ','lòng bàn tay','very well','familiar','intimately','inside out'))):
+        target='know the place extremely well'
+        first='Unfamiliar with the route'
+        first_vi='Chưa quen đường, cần xem chỉ dẫn'
+        first_en='needs directions at an unfamiliar junction'
+        a='Fictional walker in plain teal jacket accompanied by a friend in ochre at a quiet village fork with a distinctive stone bridge, a red-roof cottage and an old oak in view. Same oblique wide framing, walker studies a simple unfolded route map uncertain which fork to take; friend waits. Natural relaxed arms, clear landmarks, no signs or text.'
+        b='Exact same two fictional people, clothing, village fork, stone bridge, red-roof cottage, oak, framing and scale. The teal-jacket walker navigates confidently along the correct route, recognizes the visible familiar landmarks and leads the friend without consulting the folded map; the friend follows. Make the demonstrated knowledge of the same route, not merely a smile, the visual focus. No signs or text, simple natural poses.'
+        evidence=['walker has to consult directions at the fork','same walker recognizes landmarks and leads the way without needing directions']
+    elif (phrase in {'come across','came across','comes across','coming across'}
+        and any(x in meaning for x in ('tình cờ','bắt gặp','vô tình','by chance','unexpected','stumble','happen upon','accidentally'))):
+        target='encounter something unexpectedly or by chance'
+        first='Looking for something'
+        first_vi='Chủ động đi tìm'
+        first_en='intentionally searching for the object'
+        a='Fictional adult walker wearing a muted teal jacket on a woodland path, with a distinctive fallen tree visible beside the path. Fixed wide oblique view, same tree, woodland and framing for both panels. The walker deliberately consults a simple sketch of the fallen tree on a small map and searches for that very object. Clearly deliberate directed search; simple natural hands, no lettering.'
+        b='Exact same fictional adult, jacket, woodland trail, distinctive fallen tree, camera angle and scale. The walker is simply out for a casual walk, map put away, and unexpectedly notices the very same fallen tree while passing; turning toward the tree in mild surprise, hands relaxed. Show unplanned encounter, not intentional searching or generic conversation. No text.'
+        evidence=['walker actively uses a reference map to seek the tree','walker casually passes and unexpectedly notices the tree without searching']
+    else:return None
+    last=exact_target(w)
+    if not last:return None
+    tiles=[
+        {'label':first,'vi':first_vi,'en':first_en,'scene':a,'sense':first_en,'variant':first_en},
+        {'label':last,'vi':v1._short(w.get('meaning'),160) if vi else target,'en':target,'scene':b,'sense':target,'variant':target},
+    ]
+    return validate({'decision':'replace','kind':'abstract','reason':'Teacher-reported contextual meaning can be taught by a direct matched contrast. Fictional illustration, not a video frame.',
+                     'mode':'sequence','method':'contrast','target_meaning':target,'evidence':evidence,'direct_ok':True,'contrast_ok':True,'target_ok':True,'target_index':2,'tiles':tiles},w,False)
+
+
 def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,public_access):
     vi=lang=='vi';generated=reused=batches=changed=rejected=0;fallback_groups=0
     model=os.getenv('SPEAKY_VISUAL_REVIEW_MODEL') or os.getenv('SPEAKY_YOUTUBE_MODEL','gpt-6-luna')
@@ -417,7 +509,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,publi
         with closing(db_for('admin')) as conn,conn:
             _,data=v1._lesson(conn,key);init(conn)
             cues=data.get('segments');entries=v1.words(data)
-            todo=list({digest(w):w for w in entries if relevant(w,entries) and not reviewed(w) and not long_chunk_pending(w,entries)}.values())
+            todo=list({digest(w):w for w in entries if relevant(w,entries) and needs_review(w) and not long_chunk_pending(w,entries)}.values())
         issues=[];stage=['image preparation'];planned=0;review_requests=0
         def process_one(w,plan):
             nonlocal generated,reused,batches,changed,rejected,fallback_groups
@@ -617,7 +709,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,publi
                 cached=[]
                 for w in todo:
                     p=load_plan(conn,key,w)
-                    fixed=approved_example(w,data) if not feedback(conn,key,w) else None
+                    fixed=(teacher_visual_plan(w,lang) or approved_example(w,data)) if not feedback(conn,key,w) else None
                     if fixed and (not p or p.get('decision')!='replace'):p=fixed
                     if p and v4.suitable_plan(conn,w,p):
                         save_plan(conn,key,w,p);cached.append((w,p))
@@ -635,7 +727,7 @@ def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,publi
                                 if photos:
                                     seen.add(i)
                                     images.extend((f'{i}, panel {j}',photo) for j,photo in enumerate(photos,1))
-                                task['items'].append({'id':i,'phrase':w['phrase'],'meaning':w.get('meaning',''),'category':w.get('topic_category',w.get('category')),'context':v1.context_excerpt(w,cues),'old_visual':w.get(v1.FIELD),'old_tile_landscape':v4.old_landscape(conn,w),'required_kind':kind_required(w),'previous_direct_rejection':feedback(conn,key,w)})
+                                task['items'].append({'id':i,'phrase':w['phrase'],'meaning':w.get('meaning',''),'category':w.get('topic_category',w.get('category')),'context':v1.context_excerpt(w,cues),'old_visual':w.get(v1.FIELD),'old_tile_landscape':v4.old_landscape(conn,w),'required_kind':kind_required(w),'previous_text_only_hint':selection_v1.text_decision(w) or bool(v1.valid(w.get(v1.FIELD)) and not w[v1.FIELD]['tiles']),'previous_direct_rejection':feedback(conn,key,w)})
                         review_requests+=1
                         rows=v4._response(request_review(model,task,images))
                     except Exception as exc:
@@ -651,8 +743,76 @@ def upgrade(key,lang,*,db_for,lock,request_review,request_qa,render,backup,publi
                             else:issues.append('image review: missing or invalid plan')
                     if not run_ready(ready):stopped=True
                     if stopped:break
+            # Only after normal review finished cleanly with zero visible art.
+            # No recovery on quota/transport/validation failure or QA rejection.
+            if not stopped and not issues and not rejected:
+                with closing(db_for('admin')) as conn:
+                    _,latest=v1._lesson(conn,key)
+                    candidates=coverage_candidates(v1.words(latest))
+                if candidates:
+                    stage[0]='zero-image coverage review'
+                    if not os.getenv('OPENAI_API_KEY'):raise MissingProviderKey()
+                    sample=candidates[:COVERAGE_LIMIT]
+                    task={'title':data.get('title',''),'coverage_recovery':True,
+                          'max_plans':COVERAGE_MAX_PLANS,'items':[]}
+                    for i,w in enumerate(sample,1):
+                        task['items'].append({'id':i,'phrase':w['phrase'],'meaning':w.get('meaning',''),
+                            'category':w.get('topic_category',w.get('category')),'context':v1.context_excerpt(w,cues),
+                            'required_kind':kind_required(w),'previous_text_only_hint':True,
+                            'previous_reason':w[FIELD].get('reason','')})
+                    review_requests+=1
+                    response=request_review(model,task,[])
+                    rows=v4._response(response) if getattr(response,'status',None)=='completed' else {}
+                    if set(rows)!=set(range(1,len(sample)+1)):
+                        raise ValueError('Incomplete coverage review')
+                    plans={}
+                    for i,w in enumerate(sample,1):
+                        p=validate(rows.get(i),w,False)
+                        if not p or p['decision'] not in ('replace','none'):
+                            raise ValueError('Invalid coverage plan')
+                        plans[digest(w)]=p
+                    # Reject repeated generic no-image explanations rather
+                    # than silently certifying an all-none batch.
+                    reasons=[selection_v1.normalize(p['reason']) for p in plans.values() if p['decision']=='none']
+                    if any(len(reason)<20 for reason in reasons) or len(set(reasons))!=len(reasons):
+                        raise ValueError('Coverage text-only reasons are not specific')
+                    if sum(p['decision']=='replace' for p in plans.values())>COVERAGE_MAX_PLANS:
+                        raise ValueError('Coverage plan limit exceeded')
+                    # Atomically record the one-time review and cache selected
+                    # replacements BEFORE paying for art. A failed QA remains
+                    # pending via coverage_state=planned for normal retry.
+                    ready=[]
+                    with closing(db_for('admin')) as conn,conn:
+                        conn.execute('BEGIN IMMEDIATE')
+                        raw,current=v1._lesson(conn,key)
+                        if current.get('segments')!=cues:raise HTTPException(409,'Lesson captions changed; retry.')
+                        current_candidates=coverage_candidates(v1.words(current))
+                        if {digest(w) for w in current_candidates}!={digest(w) for w in candidates}:
+                            raise HTTPException(409,'Vocabulary changed; retry.')
+                        eligible_keys={digest(w) for w in candidates}
+                        for w in v1.words(current):
+                            if not relevant(w,v1.words(current)) or digest(w) not in eligible_keys:continue
+                            p=plans.get(digest(w))
+                            selected=bool(p and p['decision']=='replace')
+                            w[FIELD].update(coverage_revision=COVERAGE_REVISION,
+                                coverage_state='planned' if selected else 'reviewed' if p else 'not_sampled')
+                            if p:
+                                save_plan(conn,key,w,p)
+                                if selected:
+                                    ready.append((w,p))
+                                else:
+                                    w[FIELD]['reason']=p['reason']
+                        encoded=json.dumps(current,ensure_ascii=False)
+                        if len(encoded.encode())>8*1024*1024:raise HTTPException(413,'Lesson too large; original retained.')
+                        backup(conn,'lesson',key,raw)
+                        conn.execute('UPDATE lessons SET data=? WHERE id=?',(encoded,key))
+                        changed+=1
+                    # Dedup descriptors; the existing planner/renderer does
+                    # the exact same batch packing and per-card V6.4 QA.
+                    ready=list({digest(w):(w,p) for w,p in ready}.values())
+                    if not run_ready(ready):stopped=True
         except Exception as exc:
-            issue=diagnostic('visual job',exc);issues.append(issue);print('Target Phrase Anchor V6.4:',issue,flush=True)
+            issue=diagnostic(stage[0] if stage[0]=='zero-image coverage review' else 'visual job',exc);issues.append(issue);print('Target Phrase Anchor V6.4:',issue,flush=True)
         with closing(db_for('admin')) as conn:_,latest=v1._lesson(conn,key)
         remaining=pending(v1.words(latest))
         error=''

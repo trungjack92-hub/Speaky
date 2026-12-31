@@ -2489,6 +2489,9 @@ def auto_visual_status(key: str, request: Request, seen: int = -1, revision: str
     if status['status']=='none':return status
     data=json.loads(row[0]);info=video_version_info(key,data)
     status['remaining']=info['image_pending']
+    status['visual_coverage']=info['visual_coverage']
+    if status['status']=='partial' and info['ready'] and not info['image_pending']:
+        status['status']='complete' # persisted historical job may predate a manual recovery
     status['lesson_version']=lesson_versions.summary(info)
     status['pipeline_v32']=data.get(completion_v32.FLAG) is True
     status['text_remaining']=completion_v32.remaining(info)
@@ -2515,6 +2518,7 @@ def _upgrade_plan(conn, key, data):
             sync = bool(smart_upgrade.propagate(data,target,youtube_thinking_ready,apply_youtube_thinking)) or sync
             sync = vocabulary_topics.propagate(data,target) or sync
             sync = visual_building.propagate(data,target) or sync
+            sync = meaning_visual.propagate(data,target,coverage_only=True) or sync
             sync = sync or (info['ready'] and smart_upgrade.parts(data)[1]==smart_upgrade.parts(target)[1] and video_version_info(key,target)['ready'] and lesson_versions.stored_version(target)!=lesson_versions.DATA_TARGET)
     auto_visual=_auto_visual_jobs.status(conn,key)
     auto_active=auto_visual['status'] in AUTO_VISUAL_ACTIVE
@@ -2769,6 +2773,7 @@ def _save_upgrade_updates(key,cues,updates,*,owner="admin",sync_public=True):
                 count+=smart_upgrade.propagate(latest,public,youtube_thinking_ready,apply_youtube_thinking)
                 count+=int(vocabulary_topics.propagate(latest,public))
                 count+=int(visual_building.propagate(latest,public))
+                count+=int(meaning_visual.propagate(latest,public,coverage_only=True))
                 public_certified=(video_version_info(key,latest)['ready'] and latest_cues==smart_upgrade.parts(public)[1] and lesson_versions.stored_version(latest)==lesson_versions.DATA_TARGET and
                     lesson_versions.stamp_if_ready(public,video_version_info(pub_id,public)))
                 public_review_ready=copyright_v2.mark(public)
@@ -2859,7 +2864,7 @@ def lesson_upgrade_detail(key: str,request: Request):
             from public_feed import init
             init(conn)
         plan=_upgrade_plan(conn,key,lesson['data'])
-    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'extraction_pending':plan['extraction_pending'],'vocabulary_count':plan['vocabulary_count'],'vocabulary_suggested':plan['vocabulary_suggested'],'visual_pending':plan['visual_pending'],'image_pending':plan['image_pending'],'chunk_pending':plan['chunk_pending'],'text_available':plan['text_available'],'blocked':plan['blocked'],'available':plan['available'],
+    return {'vocabulary':words,'pending':plan['pending'],'topics_pending':plan['topics_pending'],'extraction_pending':plan['extraction_pending'],'vocabulary_count':plan['vocabulary_count'],'vocabulary_suggested':plan['vocabulary_suggested'],'visual_pending':plan['visual_pending'],'image_pending':plan['image_pending'],'visual_coverage':plan['visual_coverage'],'chunk_pending':plan['chunk_pending'],'text_available':plan['text_available'],'blocked':plan['blocked'],'available':plan['available'],
             'lesson_version':lesson_versions.summary(plan),'copyright_pending':plan['copyright_pending'],'auto_visual':plan['auto_visual'],'job':job}
 
 

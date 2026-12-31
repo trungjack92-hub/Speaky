@@ -70,7 +70,7 @@ function showResults(d){
  const timedLesson=Boolean(d.youtube_id||d.media_source==='omny');
  window.SpeakyListeningLab?.dispose();
  $('results')?.remove();const out=el('section',null,'everyday-panel');out.id='results';const a=d.analysis||{};const words=Array.isArray(a.vocabulary)?a.vocabulary.filter(w=>w&&typeof w.phrase==='string'):[];
- let refreshVisibleVocabulary=null,versionAction=null;
+ let refreshVisibleVocabulary=null,versionAction=null,refreshVisualStatus=null;
  const title=el('div',null,'result-heading');title.append(el('small','LEARNING SESSION'),el('h2',d.media_source==='omny'?'Podcast Intelligence':timedLesson?'YouTube Intelligence':'Audio Intelligence'),el('p',d.title||historyAudio?.title||chosen?.name||''));if(timedLesson&&/^[a-f0-9]{32}$/.test(d.history_id||'')&&window.SpeakyCommunityHome?.publishFromHistory){
  const publish=el('button','Publish to Home','home-primary result-publish');publish.type='button';
  publish.onclick=()=>window.SpeakyCommunityHome.publishFromHistory(out,{id:d.history_id,kind:'YouTube',title:d.title||'Untitled',topics:a.community_topics});
@@ -95,6 +95,7 @@ function showResults(d){
      if(changed){words.splice(0,words.length,...updated);a.vocabulary=updated;}
    }
    if(changed&&refreshVisibleVocabulary)refreshVisibleVocabulary();
+   if(refreshVisualStatus)refreshVisualStatus(result);
  });
  if(timedLesson&&/^[a-f0-9]{32}$/.test(d.history_id||'')&&['admin','member'].includes(window.SpeakyAuth?.role?.())){
    const visualStatus=el('div',null,'lesson-auto-visual-status lesson-version-feedback');visualStatus.setAttribute('role','status');visualStatus.hidden=true;title.append(visualStatus);
@@ -110,7 +111,7 @@ function showResults(d){
       illustrating:t('◷ Từ vựng đã hoàn thiện. Đang tạo và kiểm định ảnh.','◷ Vocabulary complete. Generating and validating illustrations.')+(n===null?'':t(' · còn '+n+' cụm',' · '+n+' expressions left')),
       text_partial:t('Chưa hoàn tất kiểm định từ vựng; đã lưu các phần đạt chuẩn, chưa tạo ảnh mới.','Vocabulary review incomplete; valid work saved, no new illustrations requested.'),
       running:t('◷ Đang chuẩn bị hoàn thiện bài học','◷ Preparing lesson completion'),
-      complete:job.pipeline_v32?t('✓ Từ vựng và hình minh họa đã được xử lý theo tiêu chuẩn mới nhất.','✓ Vocabulary and illustrations processed under the latest standard.'):t('✓ Hình minh họa đã được xử lý.','✓ Illustrations processed.'),
+      complete:job.visual_coverage?.state==='pending'?t('Từ vựng đã lưu · Chưa có ảnh đạt chuẩn; còn '+n+' cụm cần rà soát.','Vocabulary saved · No approved illustrations yet; '+n+' expressions need review.'):job.visual_coverage?.state==='text_only'?t('Đã rà soát hình ảnh; chưa tìm được minh họa phù hợp. Từ vựng vẫn được lưu dạng chữ.','Visual review finished; no suitable illustrations found. Vocabulary is saved as text.'):job.visual_coverage?.state==='empty'?t('Đã lưu bài học · Không có cụm từ phù hợp để minh họa.','Lesson saved · No expressions suitable for illustrations.'):job.visual_coverage?.illustrated>0?t('Đã lưu '+job.visual_coverage.illustrated+' cụm có hình ảnh.','Saved '+job.visual_coverage.illustrated+' illustrated expressions.'):t('Đã xử lý từ vựng; kiểm tra tab từ vựng để xem hình ảnh hiện có.','Vocabulary processed; check the vocabulary tab for existing illustrations.'),
       partial:t('Một số thành phần hoặc ảnh chưa đạt kiểm định; nội dung đạt chuẩn đã được lưu.','Some components or illustrations need review; valid content retained.'),
       failed:t('Chưa hoàn tất bài học tự động. Dữ liệu đã lưu; kiểm tra kết nối AI.','Automatic lesson completion failed. Saved work retained; check AI connectivity.'),
       deferred:t('Hàng đợi ảnh đang đầy; bài học đã lưu.','Image queue is full; lesson saved.'),
@@ -137,6 +138,12 @@ function showResults(d){
      paintAutoVisual(j);
     }catch(e){if(alive()&&errors++<5)setTimeout(pollAutoVisual,Math.min(30000,5000*(errors+1)));}
    }
+   refreshVisualStatus=result=>{
+    const job=result.auto_visual;
+    if(!job||!['complete','partial'].includes(job.status)||!result.visual_coverage)return;
+    const status=job.status==='partial'&&!result.image_pending&&result.lesson_version?.status==='current'?'complete':job.status;
+    paintAutoVisual({...job,status,remaining:result.image_pending,visual_coverage:result.visual_coverage});
+   };
    if(d.auto_visual_job&&['queued','running','vocabulary','illustrating'].includes(d.auto_visual_job.status))paintAutoVisual(d.auto_visual_job);
    else pollAutoVisual();
  }

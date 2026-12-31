@@ -61,7 +61,7 @@ function mountSingleLessonUpgrade(host,id,locale,onUpdate){
   if(result.copyright_pending){
    status.textContent=t('Cần đồng bộ từ vựng và ngữ pháp với bài học Member.','Run the upgrade to synchronize vocabulary and grammar with the member lesson.');
   }else if(result.lesson_version?.status==='current'){
-   status.textContent=result.image_pending?t('Nội dung đã đạt chuẩn · '+result.image_pending+' cụm có thể bổ sung/kiểm định ảnh tùy chọn.','Core lesson validated · '+result.image_pending+' optional image reviews.'):((checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'');
+   status.textContent=result.image_pending?t('Nội dung đã đạt chuẩn · '+result.image_pending+' cụm có thể bổ sung/kiểm định ảnh tùy chọn.','Core lesson validated · '+result.image_pending+' optional image reviews.'):result.visual_coverage?.state==='text_only'?t('Đã rà soát; không có hình phù hợp. Từ vựng được giữ nguyên dạng chữ.','Visual review finished; no suitable illustrations. Vocabulary kept as text.'):((checked||ownJob)?t('Đã cập nhật phiên bản dữ liệu.','Data version is current.'):'');
    if(ownJob&&job?.id===ownJob&&job.vocabulary_added>0)status.textContent+=' '+t('Đã bổ sung ','Added ')+job.vocabulary_added+t(' cụm từ.',' expressions.');
    if(ownJob&&job?.id===ownJob&&((job.visual_batches||0)+(job.visual_reused||0)>0)){
     status.textContent+=' '+t('Lượt tạo ảnh: ','Image requests: ')+(job.visual_batches||0)+' · '+t('Ô ảnh mới: ','New tiles: ')+(job.visual_generated||0)+' · '+t('Ô dùng lại: ','Reused tiles: ')+(job.visual_reused||0);
