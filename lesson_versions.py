@@ -16,7 +16,7 @@ import smart_vocabulary_selection_v1 as selection_v1
 import visual_meaning_v60 as meaning_visual
 from visual_word_building_v4 import duplicate_target
 
-RELEASE = '000000041'
+RELEASE = '000000042'
 DATA_TARGET = '000000016'
 TOPICS_TARGET = '000000004'
 COMPARISON_TARGET = '000000002'

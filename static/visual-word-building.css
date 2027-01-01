@@ -278,3 +278,13 @@ dialog.visual-word-lightbox::backdrop{background:#142431aa}
 
 /* The final panel repeats the exact learned phrase. */
 .visual-word-label.visual-target-anchor > strong { color: #17677b; font-weight: 800; }
+
+/* V6.5: independent components combine into the exact final target. */
+.visual-meaning-composition .visual-word-labels{column-gap:18px!important}
+.visual-meaning-composition .visual-word-label{position:relative;min-width:0}
+.visual-meaning-composition .visual-word-label:not(:last-child)::after{content:"+";position:absolute;right:-17px;top:30%;z-index:2;background:#fff;color:#176e8b;border-radius:50%;width:16px;height:16px;display:grid;place-items:center;font-weight:800;pointer-events:none}
+.visual-meaning-composition .visual-word-label:nth-last-child(2)::after{content:"="}
+/* Keep the existing mobile 2x2 four-panel arrangement. The third component
+   starts a new row; the equality cue remains between it and the final target. */
+.visual-meaning-composition.visual-word-count-4 .visual-word-label:nth-child(2)::after{content:none}
+.visual-meaning-composition.visual-word-count-4 .visual-word-label:nth-child(3)::before{content:"+";position:absolute;left:2px;top:2px;z-index:2;background:#fff;color:#176e8b;border-radius:50%;width:16px;height:16px;display:grid;place-items:center;font-weight:800;pointer-events:none}

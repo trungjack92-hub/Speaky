@@ -73,7 +73,8 @@
   };
   const images=[];
   if(word.visual_meaning_v60?.version===6&&v.version!==1&&v.tiles.length>1){
-   if(word.visual_meaning_v60.contrast_revision===1&&word.visual_meaning_v60.contrast_method==='contrast')strip.classList.add('visual-meaning-sequence','visual-meaning-contrast');
+   if(word.visual_meaning_v60.composition_revision===1&&word.visual_meaning_v60.contrast_method==='composition'&&v.mode==='equation')strip.classList.add('visual-meaning-composition');
+   else if(word.visual_meaning_v60.contrast_revision===1&&word.visual_meaning_v60.contrast_method==='contrast')strip.classList.add('visual-meaning-sequence','visual-meaning-contrast');
    else if(word.visual_meaning_v60.kind==='abstract')strip.classList.add('visual-meaning-sequence');
   }
   if(v.version===1){
