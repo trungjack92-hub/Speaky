@@ -1,7 +1,7 @@
 """One bounded, owner-scoped automatic visual job per newly saved video lesson.
 
 No provider calls on GET, no recurring retries, no cross-account private cache.
-The existing Composition First V6.5 engine performs all actual generation and QA.
+The existing Semantic Decomposition V6.6 engine performs all actual generation and QA.
 """
 import json
 import queue

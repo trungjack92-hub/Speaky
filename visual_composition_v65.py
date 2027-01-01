@@ -47,6 +47,16 @@ EXAMPLES = {
             ('','trải nghiệm liền mạch','an uninterrupted frictionless experience','One wide continuous hotel lobby scene: a fictional traveller with luggage is greeted at reception and naturally directed by a staff member toward the open lift, room key ready on the counter and unobstructed walkway. No queue, confusion or obstacles; show smooth handover across stages in one coherent setting, no collage.','uninterrupted hotel arrival and handover'),
         ),
     },
+    'none of my business': {
+        'cues': ('không phải việc','không phải chuyện','không thuộc','can thiệp','không liên quan','not my concern','not my business','no concern','private matter','not my affair','not my place','does not concern','doesn t concern','none of my business'),
+        'labels': (('none of','none of these'), ('my business','my personal matters')),
+        'target': 'a matter that does not concern me and that I should not interfere in',
+        'tiles': (
+            ('none of','không một cái nào trong số đó','zero members of a specified set','A small tabletop showing a defined set of three sealed envelopes, each placed near a different recipient; a fourth fictional observer has an entirely empty mail tray, no envelope from the set. The empty tray is the emphasis; show no rejection or refusal gesture. Natural anatomy, no readable names.','zero envelopes from the defined set belong to observer'),
+            ('my business','chuyện riêng của mình','my own personal matters','A fictional person calmly attends to their own private diary and personal correspondence on their own desk, private matters clearly belonging to that person, no commercial business symbols, no legible text.','person attending to their own private matters'),
+            ('','không phải chuyện của tôi','not a matter I should interfere in','In a quiet shared home, two fictional adults are having a private conversation over a personal document. A third adult notices that private exchange and respectfully steps away to give them privacy, with relaxed posture and no refusal gesture. Focus on personal boundaries and deliberate noninterference rather than boredom or rejection. No text.','respecting the privacy of someone else’s personal matter'),
+        ),
+    },
     'on the house': {
         'cues': ('miễn phí','chi trả','nhà hàng','free','compliment','no charge','paid for','establishment'),
         'labels': (('on me','it s on me',"it's on me",'paying for someone','taking responsibility for the bill'), ('the house','restaurant establishment','the establishment')),
