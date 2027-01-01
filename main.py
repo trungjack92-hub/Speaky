@@ -70,6 +70,14 @@ from web_access import Actor, GUEST, actor_context, member_actor, database_path,
 
 web_registry = AccessRegistry(DATA_DIR)
 web_rate = RateLimit()
+from premium_membership_v1 import Membership, router_for, charge_for, WEBHOOK
+membership_registry = Membership(web_registry)
+app.include_router(router_for(membership_registry))
+from social_login_v2 import router as social_router, CALLBACK as SOCIAL_CALLBACK
+from ios_credit_bridge_v2 import router_for as ios_credit_router, PATH as IOS_CREDIT_PATH
+app.include_router(ios_credit_router(membership_registry))
+if PUBLIC_ACCESS:
+    app.include_router(social_router)
 
 def signature(value):
     return hmac.new(SECRET.encode(), value.encode(), hashlib.sha256).hexdigest()
@@ -91,6 +99,12 @@ async def protect(request: Request, call_next):
         return JSONResponse({'detail':'Speaky authentication is not configured'}, status_code=503)
     # Dedicated server-to-server endpoint; its handler verifies the shared bridge secret.
     if method == 'GET' and path == '/api/community/companion-topics':
+        return await call_next(request)
+    if PUBLIC_ACCESS and method == 'GET' and path == SOCIAL_CALLBACK:
+        return await call_next(request)
+    if method == 'POST' and path == IOS_CREDIT_PATH:
+        return await call_next(request)
+    if method == 'POST' and path == WEBHOOK:
         return await call_next(request)
     if method not in ('GET','HEAD','OPTIONS'):
         origin = request.headers.get('origin')
@@ -122,8 +136,8 @@ async def protect(request: Request, call_next):
                 return RedirectResponse('/login', status_code=303)
         else:
             guest_get = method in ('GET','HEAD') and (
-                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages'))
-            guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login','/api/native-ads/event')
+                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages','/api/chat/social/providers'))
+            guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login','/api/native-ads/event','/api/chat/social/start')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
             if actor.role == "guest" and not (guest_get or guest_post):
@@ -135,9 +149,21 @@ async def protect(request: Request, call_next):
         # No trust in caller-provided IP headers. A reverse proxy may share this budget.
         if not web_rate.allow((peer,path),limit=20 if path.endswith('/login') else 8,window=300):
             return JSONResponse({'detail':'Please wait before trying again'},status_code=429)
+    credit_cost = None
     if PUBLIC_ACCESS and actor.role == "member" and method in ('POST','PUT','PATCH','DELETE'):
         if not web_rate.allow((actor.owner,"write"),limit=120,window=60):
             return JSONResponse({'detail':'Too many Web requests. Please wait a minute.'},status_code=429)
+        if method == 'POST':
+            try:
+                # Canonical URLs only; trailing slash redirects must not debit.
+                body = await request.json() if path == '/api/youtube' else None
+                credit_cost = charge_for(path, body) if not path.endswith('/') else None
+            except (HTTPException, ValueError) as exc:
+                return JSONResponse({'detail':getattr(exc,'detail','Invalid request')},status_code=422)
+            if credit_cost is not None:
+                summary = await run_in_threadpool(membership_registry.summary, actor.owner)
+                if summary['credits'] < max(1,credit_cost):
+                    return JSONResponse({'detail':'Premium membership and sufficient AI credits required'},status_code=402,headers={'X-Speaky-Premium-Required':'1','Cache-Control':'no-store'})
         # Smart Clip has its own bounded provider-call budget; don't consume a lesson use.
         kind = quota_kind(path) if method == 'POST' and path != '/api/smart-clip' and not path.startswith('/api/smart-clip/') else None
         if kind and not await run_in_threadpool(web_registry.reserve, actor, kind):
@@ -153,11 +179,25 @@ async def protect(request: Request, call_next):
             except Exception:
                 permitted=False
             if not permitted:return JSONResponse({'detail':'Public lesson permission is not verified. Your original saved data has been retained.'},status_code=403,headers={'Cache-Control':'no-store'})
+    debit = None
+    if credit_cost is not None:
+        debit = await run_in_threadpool(membership_registry.debit, actor.owner, credit_cost, path)
+        if debit is None:
+            return JSONResponse({'detail':'Premium membership and sufficient AI credits required'},status_code=402,headers={'X-Speaky-Premium-Required':'1','Cache-Control':'no-store'})
     token = actor_context.set(actor)
     try:
         response = await call_next(request)
+        if debit and response.status_code >= 400:
+            await run_in_threadpool(membership_registry.refund, actor.owner, debit)
+    except Exception:
+        if debit:
+            await run_in_threadpool(membership_registry.refund, actor.owner, debit)
+        raise
     finally:
         actor_context.reset(token)
+    if credit_cost is not None:
+        summary = await run_in_threadpool(membership_registry.summary, actor.owner)
+        response.headers['X-Speaky-Credits'] = str(summary['credits'])
     if mixed_session and path not in ('/login','/api/auth/admin-login'):
         response=clear_admin_cookie(response,request)
     response.headers['Cache-Control'] = 'no-store'
@@ -181,7 +221,13 @@ class MemberStatus(BaseModel):
 def admin_members(request: Request):
     if request.state.actor.role != "admin":
         raise HTTPException(403, "Administrator only")
-    return {"members":web_registry.list_members()}
+    members = web_registry.list_members()
+    with closing(membership_registry.db()) as conn:
+        balances = dict(conn.execute("SELECT owner,SUM(delta) FROM premium_ledger WHERE bucket='live' GROUP BY owner"))
+    for member in members:
+        member['credits'] = balances.get(member['id'],0)
+        member['premium'] = member['credits'] > 0
+    return {"members":members}
 
 
 @app.post('/api/admin/member-status')

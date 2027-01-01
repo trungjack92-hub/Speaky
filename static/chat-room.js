@@ -224,6 +224,8 @@
       const submit=node('button','cr-primary',registering?this.t('Create account','Đăng ký'):this.t('Sign in','Đăng nhập'));submit.type='submit';
       const toggle=makeButton(registering?this.t('Already have an account? Sign in','Đã có tài khoản? Đăng nhập'):this.t('New to the community? Create account','Chưa có tài khoản? Đăng ký'),'cr-link',()=>this.showAuth('',!registering,email.value));
       form.append(status,submit,toggle);
+      const providers=node('div','cr-social');form.append(providers);
+      queueMicrotask(()=>window.SpeakyAuth?.socialButtons?.(providers,false));
       form.addEventListener('submit',async e=>{
         e.preventDefault();if(submit.disabled)return;
         submit.disabled=toggle.disabled=true; status.textContent=this.t('Connecting…','Đang kết nối…');
