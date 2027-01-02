@@ -49,7 +49,11 @@
           "vị umami, vị ngọt thịt",
           "Dried mushrooms add umami to the broth."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 0,
+        "alt": "Mật ong, ớt, chanh và muối để minh họa các vị"
+      }
     },
     {
       "name": "Kết cấu",
@@ -84,7 +88,11 @@
           "mọng nước",
           "The peaches are sweet and juicy."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 1,
+        "alt": "Gà chiên có lớp vỏ giòn"
+      }
     },
     {
       "name": "Độ tươi và độ chín",
@@ -119,7 +127,11 @@
           "nấu quá chín",
           "The pasta is a little overcooked."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 2,
+        "alt": "Cà chua chín và rau thơm tươi"
+      }
     },
     {
       "name": "Khen và góp ý",
@@ -154,7 +166,11 @@
           "có thể thêm một chút muối",
           "The soup could use a little more salt."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 3,
+        "alt": "Món ăn được trình bày tại nhà hàng"
+      }
     },
     {
       "name": "Gia vị và rau thơm",
@@ -189,7 +205,11 @@
           "rau mùi, ngò rí trong tiếng Anh Úc",
           "Top the soup with fresh coriander."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 4,
+        "alt": "Tiêu, gừng, rau mùi và bột ớt"
+      }
     },
     {
       "name": "Chế biến và nêm nếm",
@@ -229,7 +249,11 @@
           "đun liu riu",
           "Let the broth simmer for thirty minutes."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 5,
+        "alt": "Xào rau củ trong chảo"
+      }
     },
     {
       "name": "Gọi món và khẩu vị",
@@ -254,7 +278,11 @@
           "đồ ăn, thực phẩm",
           "The food here is delicious."
         ]
-      ]
+      ],
+      "photo": {
+        "cell": 6,
+        "alt": "Suất ăn với nước xốt để riêng"
+      }
     }
   ]
 }

@@ -22,7 +22,7 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes')
 FRESH_QUERIES = {
     'tasty': ('"so tasty" recipe shorts', '"really tasty" cooking shorts', '"tasty" restaurant food review shorts'),
     'crunchy': ('"crunchy" chips review', '"crunchy" fried chicken recipe shorts', '"so crunchy" snack taste test shorts'),
@@ -53,6 +53,12 @@ def lesson_templates():
             topics=['food'], series='food-library',
         )
         # The library's second example is English-only.
+    for term, (meaning, example) in entries.items():
+        if term not in templates and term != 'food':
+            templates[term] = dict(
+                phrase=term, meaning=meaning, example=example,
+                topics=['food'], series='food-library',
+            )
     return templates
 
 
@@ -63,16 +69,21 @@ def search_round(provider, words, suffix):
             query = SPOKEN_QUERIES[term][0 if suffix == 'spoken examples' else 1]
         elif suffix in ('short tastings', 'kitchen tutorials', 'food reactions'):
             query = FRESH_QUERIES[term][('short tastings', 'kitchen tutorials', 'food reactions').index(suffix)]
+        elif suffix == 'captioned library recipes':
+            query = f'"{term}" cooking recipe taste test'
         elif suffix == 'ingredient reviews':
             query = f'"{term}" taste and texture snack review shorts'
         else:
             query = f'"{term}" {suffix}'
-        found = provider.get('search', {
+        params = {
             'part': 'id', 'type': 'video', 'q': query,
             'videoDuration': 'short', 'videoEmbeddable': 'true',
             'regionCode': 'AU', 'relevanceLanguage': 'en', 'safeSearch': 'strict',
             'maxResults': 32 if suffix in ('short tastings', 'kitchen tutorials', 'food reactions') else 22, 'fields': 'items(id/videoId)',
-        })
+        }
+        if suffix == 'captioned library recipes':
+            params.update(videoCaption='closedCaption', maxResults=8)
+        found = provider.get('search', params)
         result_lists.append([row['id']['videoId'] for row in found if VIDEO_ID.fullmatch(row.get('id', {}).get('videoId', ''))])
     ids = list(dict.fromkeys(vid for batch in zip_longest(*result_lists) for vid in batch if vid))
     details = {}
@@ -144,7 +155,7 @@ def run_food_verification(path, provider, locate, transcribe):
         for (raw,) in db.execute('SELECT lesson FROM published'):
             publish(prepare_lessons([json.loads(raw)])[0])
 
-        clips = {term: [] for term in TERMS}
+        clips = {term: [] for term in templates}
         scanned = {}
         for video, raw in db.execute('SELECT video, results FROM scanned'):
             scanned[video] = json.loads(raw)
@@ -168,28 +179,35 @@ def run_food_verification(path, provider, locate, transcribe):
             collect(result)
 
         def pending():
-            return [term for term in TERMS if not any(row['phrase'] == term for row in LESSONS)]
+            return [term for term in templates if not any(row['phrase'] == term for row in LESSONS)]
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             for round_index, suffix in enumerate(SEARCH_SUFFIXES):
-                if not pending():
+                words = pending()
+                if not words:
                     return
+                is_library = suffix == 'captioned library recipes'
+                if not is_library:
+                    words = [word for word in words if word in TERMS]
+                if not words:
+                    continue
                 stored = db.execute('SELECT videos FROM discovery WHERE round=?', (round_index,)).fetchone()
                 if stored:
                     candidates = json.loads(stored[0])
                 else:
                     try:
-                        candidates = search_round(provider, pending(), suffix)
+                        candidates = search_round(provider, words, suffix)
                     except DiscoveryError as error:
                         print(f'Bee Clips food search stopped: {error.code}', flush=True)
                         return
                     with db:
                         db.execute('INSERT INTO discovery VALUES (?,?)', (round_index, json.dumps(candidates)))
-                remaining = [candidate for candidate in candidates if candidate[0] not in scanned][:60]
+                limit = 120 if is_library else 60
+                remaining = [candidate for candidate in candidates if candidate[0] not in scanned][:limit]
                 for index in range(0, len(remaining), 4):
-                    definitions = pending()
+                    definitions = [word for word in words if word in pending()]
                     if not definitions:
-                        return
+                        break
                     batch = remaining[index:index+4]
                     futures = [pool.submit(scan_video, candidate, definitions, locate, transcribe) for candidate in batch]
                     for candidate, future in zip(batch, futures):

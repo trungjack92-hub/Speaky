@@ -33,6 +33,46 @@
     return node;
   }
 
+  function showMedia(term) {
+    const group = library.groups.find(({terms}) => terms.some(([word]) => word === term));
+    const cover = element('div', '', 'media-cover');
+    const photo = group?.photo;
+    if (term === 'spicy') {
+      const image = element('img', '', 'dish');
+      image.src = '/bee-library-curry.webp';
+      image.alt = 'Cà ri với ớt đỏ';
+      image.width = 800;
+      image.height = 400;
+      cover.append(image);
+    } else if (photo) {
+      const image = element('div', '', 'group-photo');
+      image.setAttribute('role', 'img');
+      image.setAttribute('aria-label', photo.alt);
+      image.style.backgroundPosition = (photo.cell % 3) * 50 + '% ' + Math.floor(photo.cell / 3) * 50 + '%';
+      cover.append(image);
+    }
+    const available = clips.get(term);
+    if (available?.length) {
+      const first = available[0];
+      const preview = element('button', '▶ Xem trước', 'preview-clip');
+      preview.type = 'button';
+      preview.onclick = () => {
+        const player = element('iframe', '', 'preview-player');
+        player.title = term + ' · ' + first.speaker;
+        player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        player.referrerPolicy = 'strict-origin-when-cross-origin';
+        player.allowFullscreen = true;
+        player.src = 'https://www.youtube.com/embed/' + first.video + '?' + new URLSearchParams({
+          start: first.start, end: first.end, autoplay: 1, playsinline: 1, rel: 0,
+        });
+        cover.replaceChildren(player);
+        player.focus();
+      };
+      cover.append(preview);
+    }
+    return cover;
+  }
+
   function showDetail([term, meaning, example]) {
     const title = element('div', '', 'detail-head');
     const name = element('h2', term);
@@ -56,15 +96,8 @@
     sentence.lang = 'en';
     detail.append(element('p', meaning, 'meaning'), sentence);
     if (featured[term]) detail.append(element('p', featured[term][1], 'translation'));
-    if (term === 'spicy') {
-      const image = element('img', '', 'dish');
-      image.src = '/bee-library-curry.webp';
-      image.alt = 'Cà ri với ớt đỏ';
-      image.width = 800;
-      image.height = 400;
-      detail.append(image);
-    }
-    const count = clips.get(term);
+    detail.append(showMedia(term));
+    const count = clips.get(term)?.length;
     if (count) {
       const link = element('a', 'Xem ' + count + ' đoạn trên Bee Clips ↗', 'clip');
       link.href = '/bee-clips.html?' + new URLSearchParams({topic: library.topic, q: term});
@@ -114,7 +147,7 @@
   }
 
   try {
-    const response = await fetch('/bee-library-food.json?v=1');
+    const response = await fetch('/bee-library-food.json?v=media1');
     if (!response.ok) throw new Error();
     library = await response.json();
   } catch {
@@ -138,7 +171,7 @@
     const response = await fetch('/api/bee-clips');
     if (!response.ok) throw new Error();
     for (const lesson of await response.json()) {
-      if (lesson.topics?.includes(library.topic) && lesson.clips?.length) clips.set(lesson.phrase, lesson.clips.length);
+      if (lesson.topics?.includes(library.topic) && lesson.clips?.length) clips.set(lesson.phrase, lesson.clips);
     }
     clipStatus = 'ready';
   } catch {
