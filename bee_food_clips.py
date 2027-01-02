@@ -233,6 +233,8 @@ def run_food_verification(path, provider, locate, transcribe):
                     try:
                         candidates = search_round(provider, words, suffix)
                     except DiscoveryError as error:
+                        if error.code == 'youtube_http_429':
+                            raise
                         print(f'Bee Clips food search stopped: {error.code}', flush=True)
                         return
                     with db:
