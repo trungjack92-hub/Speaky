@@ -18,7 +18,7 @@ class Action(BaseModel):
     parent: str | None = Field(default=None,pattern=ID)
 
 
-def build_router(catalog_db, personal_db):
+def build_router(catalog_db, personal_db, clip_feed=None):
     router=APIRouter(prefix="/api/discussion")
 
     def resolve(request, key, *, local=False):
@@ -32,6 +32,8 @@ def build_router(catalog_db, personal_db):
             else:
                 row=db.execute("SELECT id FROM public_lessons WHERE id=? AND status='approved' AND kind='YouTube'",(key,)).fetchone()
                 if row:return row[0]
+                if clip_feed and any(item["thread"] == key for item in clip_feed()):
+                    return key
                 raise HTTPException(404,"Published video not found")
         with closing(personal_db(a.owner)) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_imports'").fetchone():return None

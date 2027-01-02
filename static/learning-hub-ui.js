@@ -36,10 +36,10 @@
   sidebar.inert=true;
   const logo=node('a','hub-brand');logo.href='/';
   const wordmark=node('img','hub-wordmark');
-  wordmark.src='/fluenbee-logo.webp?v=bee3';
+  wordmark.src='/bee-night.svg';
   wordmark.alt='FluenBee';
-  wordmark.style.cssText='display:block;width:174px;max-width:100%;height:auto';
-  logo.style.minWidth='0';
+  wordmark.setAttribute('style','display:block;width:174px;max-width:100%;height:auto');
+  logo.setAttribute('style','min-width:0');
   logo.append(wordmark);
   logo.addEventListener('click',e=>{if(sourceFor('Home')){e.preventDefault();dispatch('Home');setOpen(false);}});
   const close=btn('hub-close','×',()=>{setOpen(false);menu.focus();});close.setAttribute('aria-label','Close navigation');
@@ -126,6 +126,8 @@
     if(navSignature!==lastNav){
       const focused=nav.contains(d.activeElement)?d.activeElement?.dataset?.hubKey:'';
       nav.replaceChildren(...keys.map(k=>makeItem(k,names[k]?.[2]||'•',label(k),active(sourceFor(k)),blocked(sourceFor(k)),()=>{if(dispatch(k))setOpen(false);})));
+      const clips=makeItem('Bee Clips','▷','Bee Clips',false,false,()=>location.assign('/bee-clips.html'));
+      nav.firstElementChild?.after(clips);
       if(virtualChat)nav.append(makeItem('Community Chat','▱',vi()?'Chat Room':'Chat Room',false,false,requestChat));
       if(focused)Array.from(nav.children).find(x=>x.dataset.hubKey===focused)?.focus();
       lastNav=navSignature;
