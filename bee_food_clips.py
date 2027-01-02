@@ -1,5 +1,6 @@
 """Find spoken food descriptors and verify their exact Bee Clips intervals."""
 import json
+import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -21,7 +22,7 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews')
 FRESH_QUERIES = {
     'tasty': ('"so tasty" recipe shorts', '"really tasty" cooking shorts', '"tasty" restaurant food review shorts'),
     'crunchy': ('"crunchy" chips review', '"crunchy" fried chicken recipe shorts', '"so crunchy" snack taste test shorts'),
@@ -62,6 +63,8 @@ def search_round(provider, words, suffix):
             query = SPOKEN_QUERIES[term][0 if suffix == 'spoken examples' else 1]
         elif suffix in ('short tastings', 'kitchen tutorials', 'food reactions'):
             query = FRESH_QUERIES[term][('short tastings', 'kitchen tutorials', 'food reactions').index(suffix)]
+        elif suffix == 'ingredient reviews':
+            query = f'"{term}" taste and texture snack review shorts'
         else:
             query = f'"{term}" {suffix}'
         found = provider.get('search', {
@@ -101,13 +104,16 @@ def search_round(provider, words, suffix):
 def scan_video(candidate, words, locate, transcribe):
     video, channel, name, duration = candidate
     findings = locate(video, duration, words)
-    if duration <= 75 and not any(type(findings.get(term)) is int and findings[term] >= 0 for term in words):
-        cues, _, _ = transcribe(video, 0, duration)
-        for term in words:
-            for cue in cues:
-                if confirms_phrase(term, [cue]):
-                    findings[term] = round((cue['start'] + cue['end']) / 2)
-                    break
+    if not any(type(findings.get(term)) is int and findings[term] >= 0 for term in words):
+        cues, _, _ = transcribe(video, 0, min(duration, 75))
+        food = re.compile(r"\b(food|taste|flavou?r|sauce|dish|recipe|bite|snack|texture|chili|pepper|crispy|cook|chicken|dessert|sugar|salt|cheese|noodles|chocolate)\b", re.I)
+        spoken = ' '.join(cue['text'] for cue in cues if not cue.get('uncertain'))
+        if food.search(spoken):
+            for term in words:
+                for cue in cues:
+                    if confirms_phrase(term, [cue]):
+                        findings[term] = round((cue['start'] + cue['end']) / 2)
+                        break
     result = {}
     for term in words:
         at = findings.get(term)
