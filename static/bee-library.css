@@ -58,3 +58,16 @@ h1{font-size:clamp(1.9rem,4vw,3.05rem);letter-spacing:-.042em;line-height:1.12;m
 .ipa{font-weight:500}
 .speak-word{border:1px solid var(--bee-honey-border);border-radius:20px;background:var(--bee-honey-soft);color:var(--bee-ink);padding:5px 10px;font-size:.85rem;cursor:pointer}
 .speak-word:hover{background:var(--bee-honey)}
+
+.library-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.propose-word{border:1px solid var(--bee-honey-border);border-radius:10px;background:var(--bee-honey-soft);color:var(--bee-ink);font-weight:600;cursor:pointer;padding:9px 13px}
+.propose-word:hover{background:var(--bee-honey)}
+.propose-word:disabled{opacity:.65;cursor:wait}
+#suggest-word-dialog{width:min(440px,calc(100% - 30px));color:var(--bee-ink);background:var(--bee-white);border:1px solid var(--bee-border);border-radius:15px;padding:20px}
+#suggest-word-dialog::backdrop{background:#17141066}
+.suggest-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}
+.suggest-heading h2{font-size:1.25rem;margin:0}
+#close-word-suggestion{border:0;background:none;color:inherit;padding:3px 8px;font-size:1.35rem;cursor:pointer}
+#suggested-word{width:100%;border:1px solid var(--bee-border);border-radius:8px;padding:9px;margin-top:5px}
+#suggest-word-status{font-size:.9rem;color:var(--bee-muted);margin:9px 0}
+#suggest-word-login{display:block;margin:0 0 9px}
