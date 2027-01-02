@@ -1,0 +1,169 @@
+"""Find spoken food descriptors and verify their exact Bee Clips intervals."""
+import json
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from itertools import zip_longest
+from pathlib import Path
+
+from fastapi import HTTPException
+from requests import RequestException
+
+from auto_discovery import DiscoveryError, VIDEO_ID, seconds
+from bee_topic_verification import confirms_phrase, publish
+from phrase_lessons import LESSONS, prepare_lessons
+
+TERMS = {
+    'tasty': ('a tasty + món ăn', 'This dip is really tasty.', 'Món xốt chấm này ngon lắm.'),
+    'crunchy': ('stay / turn crunchy', 'The topping stays crunchy.', 'Lớp phủ vẫn giòn rộp.'),
+    'salty': ('too salty for me', 'The chips are too salty for me.', 'Khoai tây chiên hơi mặn với mình.'),
+    'sweet': ('naturally sweet', 'These carrots are naturally sweet.', 'Cà rốt này có vị ngọt tự nhiên.'),
+    'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
+    'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
+}
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting')
+
+
+def lesson_templates():
+    library = json.loads(Path(__file__).with_name('static').joinpath('bee-library-food.json').read_text())
+    entries = {term: (meaning, example) for group in library['groups'] for term, meaning, example in group['terms']}
+    templates = {}
+    for term, (pattern, second, second_vi) in TERMS.items():
+        meaning, example = entries[term]
+        templates[term] = dict(
+            phrase=term, meaning=meaning, example=second, vi=second_vi,
+            second=example, pattern=pattern, usage=f'Dùng để nói món ăn có vị hoặc kết cấu {meaning.lower()}.',
+            topics=['food'], series='food-library',
+        )
+        # The library's second example is English-only.
+    return templates
+
+
+def search_round(provider, words, suffix):
+    result_lists = []
+    for term in words:
+        found = provider.get('search', {
+            'part': 'id', 'type': 'video', 'q': f'"{term}" {suffix}',
+            'videoDuration': 'short', 'videoEmbeddable': 'true',
+            'regionCode': 'AU', 'relevanceLanguage': 'en', 'safeSearch': 'strict',
+            'maxResults': 22, 'fields': 'items(id/videoId)',
+        })
+        result_lists.append([row['id']['videoId'] for row in found if VIDEO_ID.fullmatch(row.get('id', {}).get('videoId', ''))])
+    ids = list(dict.fromkeys(vid for batch in zip_longest(*result_lists) for vid in batch if vid))
+    details = {}
+    for index in range(0, len(ids), 50):
+        rows = provider.get('videos', {
+            'part': 'snippet,contentDetails,status', 'id': ','.join(ids[index:index+50]),
+            'fields': 'items(id,snippet(channelId,channelTitle,defaultAudioLanguage),contentDetails(duration),status(embeddable,privacyStatus))',
+        })
+        details.update((row['id'], row) for row in rows)
+    picked = []
+    totals = {}
+    for video in ids:
+        row = details.get(video, {})
+        snippet = row.get('snippet', {})
+        channel = snippet.get('channelId')
+        name = snippet.get('channelTitle')
+        duration = seconds(row.get('contentDetails', {}).get('duration'))
+        status = row.get('status', {})
+        language = snippet.get('defaultAudioLanguage', 'en').lower().split('-')[0]
+        if not channel or not name or totals.get(channel, 0) >= 3:
+            continue
+        if status.get('embeddable') is not True or status.get('privacyStatus') != 'public' or not 12 <= duration <= 236 or language != 'en':
+            continue
+        totals[channel] = totals.get(channel, 0) + 1
+        picked.append((video, channel, name, duration))
+    return picked
+
+
+def scan_video(candidate, words, locate, transcribe):
+    video, channel, name, duration = candidate
+    findings = locate(video, duration, words)
+    result = {}
+    for term in words:
+        at = findings.get(term)
+        if type(at) is not int or not 0 <= at < duration:
+            continue
+        offset = min(max(at - 2, 1), duration - 8)
+        for proposed in dict.fromkeys((offset, min(max(at + 2, 1), duration - 8))):
+            start, end = max(0, proposed - 2), proposed + 8
+            try:
+                cues, _, _ = transcribe(video, start, end)
+            except (HTTPException, ValueError):
+                continue
+            if confirms_phrase(term, cues):
+                result[term] = dict(video=video, speaker=name, channel=channel,
+                                    offset=proposed * 1000, duration=6000,
+                                    source=f'https://www.youtube.com/watch?v={video}')
+                break
+    return result
+
+
+def run_food_verification(path, provider, locate, transcribe):
+    with closing(sqlite3.connect(path, timeout=15)) as db:
+        with db:
+            db.execute('CREATE TABLE IF NOT EXISTS published (phrase TEXT PRIMARY KEY, lesson TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS scanned (video TEXT PRIMARY KEY, results TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS discovery (round INTEGER PRIMARY KEY, videos TEXT NOT NULL)')
+        templates = lesson_templates()
+        for (raw,) in db.execute('SELECT lesson FROM published'):
+            publish(prepare_lessons([json.loads(raw)])[0])
+
+        clips = {term: [] for term in TERMS}
+        scanned = {}
+        for video, raw in db.execute('SELECT video, results FROM scanned'):
+            scanned[video] = json.loads(raw)
+
+        def collect(result):
+            for term, clip in result.items():
+                if any(row['phrase'] == term for row in LESSONS):
+                    continue
+                accepted = clips[term]
+                if any(c['channel'] == clip['channel'] or c['speaker'] == clip['speaker'] for c in accepted):
+                    continue
+                accepted.append(clip)
+                if len(accepted) == 4:
+                    lesson = prepare_lessons([{**templates[term], 'clips': accepted}])[0]
+                    with db:
+                        db.execute('INSERT OR REPLACE INTO published VALUES (?,?)', (term, json.dumps(lesson)))
+                    publish(lesson)
+                    print(f'Bee Clips food published {term} with four verified channels', flush=True)
+
+        for result in scanned.values():
+            collect(result)
+
+        def pending():
+            return [term for term in TERMS if not any(row['phrase'] == term for row in LESSONS)]
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for round_index, suffix in enumerate(SEARCH_SUFFIXES):
+                if not pending():
+                    return
+                stored = db.execute('SELECT videos FROM discovery WHERE round=?', (round_index,)).fetchone()
+                if stored:
+                    candidates = json.loads(stored[0])
+                else:
+                    try:
+                        candidates = search_round(provider, pending(), suffix)
+                    except DiscoveryError as error:
+                        print(f'Bee Clips food search stopped: {error.code}', flush=True)
+                        return
+                    with db:
+                        db.execute('INSERT INTO discovery VALUES (?,?)', (round_index, json.dumps(candidates)))
+                remaining = [candidate for candidate in candidates if candidate[0] not in scanned][:44]
+                for index in range(0, len(remaining), 4):
+                    definitions = pending()
+                    if not definitions:
+                        return
+                    batch = remaining[index:index+4]
+                    futures = [pool.submit(scan_video, candidate, definitions, locate, transcribe) for candidate in batch]
+                    for candidate, future in zip(batch, futures):
+                        try:
+                            result = future.result()
+                        except (HTTPException, RequestException, ValueError, TypeError):
+                            continue
+                        scanned[candidate[0]] = result
+                        with db:
+                            db.execute('INSERT OR REPLACE INTO scanned VALUES (?,?)', (candidate[0], json.dumps(result)))
+                        collect(result)
+                print(f'Bee Clips food round {round_index+1}: {[(word,len(clips[word])) for word in pending()]}', flush=True)

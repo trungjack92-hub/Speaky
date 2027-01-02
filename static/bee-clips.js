@@ -269,7 +269,7 @@
   if(!['member','admin'].includes(session.role)){join();return}
   if(ready)player.pauseVideo();
   $('suggestion').value=$('query').value;
-  $('response').textContent='Cụm từ sẽ được xét duyệt khi có đủ bảy đoạn video.';
+  $('response').textContent='Cụm từ sẽ được xét duyệt khi có đủ video đã xác minh.';
   dialog.showModal();$('suggestion').focus();
  };
  $('submit').onclick=async()=>{

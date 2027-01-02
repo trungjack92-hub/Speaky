@@ -10,9 +10,10 @@ from fastapi import HTTPException
 def prepare_lessons(lessons):
     for row in lessons:
         clips = row['clips']
-        if (len(clips) != 7 or len({c['speaker'] for c in clips}) != 7
-                or len({c['video'] for c in clips}) != 7):
-            raise ValueError('Expected seven different sources and videos')
+        expected = 4 if row.get('series') == 'food-library' else 7
+        if (len(clips) != expected or len({c['speaker'] for c in clips}) != expected
+                or len({c['video'] for c in clips}) != expected):
+            raise ValueError(f'Expected {expected} different sources and videos')
         for c in clips:
             if not re.fullmatch(r'[\w-]{11}', c['video'], re.ASCII) or not (0 < c['duration'] <= 6000 and c['offset'] >= 0):
                 raise ValueError('Invalid player cue')
