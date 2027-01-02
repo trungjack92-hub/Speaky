@@ -13,8 +13,7 @@ class ProfileTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         app = FastAPI()
-        self.registry = AccessRegistry(directory.name)
-        app.include_router(router_for(self.registry))
+        app.include_router(router_for(AccessRegistry(directory.name)))
         self.actor = member_actor("one", "Sam")
 
         @app.middleware("http")
@@ -42,16 +41,6 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(result.json(), dict(self.data, accountKey=self.actor.owner, name="New name"))
         self.assertEqual(self.save(bio="").status_code, 200)
         self.assertEqual(self.client.get(self.url).json()["bio"], "")
-
-    def test_dashboard_name_survives_login_and_can_be_reset(self):
-        self.assertEqual(self.registry.display_name(self.actor), "Sam")
-        self.assertEqual(self.save(nickname="  Hà  ").status_code, 200)
-        self.assertEqual(self.registry.display_name(member_actor("one", "Sam")), "Hà")
-        self.assertEqual(self.registry.display_name(member_actor("two", "Sam")), "Sam")
-        self.assertEqual(self.client.get(self.url).json()["name"], "Sam")
-        self.assertEqual(self.save(nickname="x"*61).status_code, 422)
-        self.assertEqual(self.save(nickname="   ").status_code, 200)
-        self.assertEqual(self.registry.display_name(self.actor), "Sam")
 
     def test_invalid_fields(self):
         for change in [dict(level="C3"), dict(bio="x"*281), dict(owner="other"), dict(credits=100)]:

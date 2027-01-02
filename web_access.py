@@ -69,14 +69,6 @@ class AccessRegistry:
         """)
         return conn
 
-    def display_name(self, actor):
-        if actor.role != "member":
-            return actor.name
-        with closing(self.db()) as db:
-            row = db.execute("SELECT nickname FROM member_profiles WHERE owner=?",
-                             (actor.owner,)).fetchone()
-        return (row and row[0].strip()) or actor.name
-
     def active(self, actor):
         if actor.role != "member":
             return actor.role == "admin"
