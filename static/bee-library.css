@@ -93,3 +93,22 @@ h1{font-size:clamp(1.9rem,4vw,3.05rem);letter-spacing:-.042em;line-height:1.12;m
 .word-proverbs{display:inline-block;margin:0 0 12px;padding:6px 10px;border:1px solid var(--bee-honey-border);border-radius:9px;font-size:.86rem;font-weight:650}
 .proverb-scope{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 13px}
 .proverb-scope a{font-size:.9rem;text-decoration:underline}
+
+#phrase-groups{display:grid;gap:4px}
+#phrase-groups button{cursor:pointer;text-align:left;border:1px solid transparent;border-radius:9px;padding:10px 12px;background:none;color:inherit}
+#phrase-groups button:hover{background:var(--hover)}
+#phrase-groups button[aria-pressed=true]{background:var(--gold-bg);border-color:var(--bee-honey-border);color:var(--gold)}
+#phrase-group-select{display:none}
+#phrase-search{width:min(100%,600px);padding:11px 15px;border:1px solid var(--border);border-radius:10px}
+#phrase-status{font-size:.85rem;color:var(--muted);margin:2px 9px 10px}
+.phrase-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+.phrase-row span{grid-row:2;grid-column:1/-1}
+.phrase-row-kind,.phrase-kind{color:var(--gold);background:var(--gold-bg);border-radius:12px;padding:2px 8px;font-size:.75rem}
+.phrase-row-kind{grid-row:1;grid-column:2}
+.phrase-kind{display:inline-block;margin:7px 0 0}
+#phrase-detail .clip{margin-right:8px}
+#phrase-detail .dish{margin:0 0 14px}
+@media(max-width:720px){
+ #phrase-groups{display:none}
+ #phrase-group-select{display:block;max-width:100%;padding:7px;border:1px solid var(--border);border-radius:8px}
+}

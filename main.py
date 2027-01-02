@@ -3233,7 +3233,7 @@ def stop_discovery():
 
 from phrase_lessons import LESSONS, suggestions, phrase_hearts
 from bee_topic_verification import verify_topics
-from bee_food_clips import run_food_verification
+from bee_food_clips import expression_entries, run_food_verification
 from bee_suggestion_sources import candidate_list, run_due as run_bee_source_search
 
 
@@ -3257,6 +3257,16 @@ def find_food_words(video, duration, words):
         'at the onset of the word, or -1 if absent. Return only the structured timestamps. '
         + ', '.join(words)
     )
+    expressions = expression_entries()
+    requested = {word: expressions[word]['meaning'] for word in words if word in expressions}
+    if requested:
+        prompt = (
+            f'Listen to the {duration}-second video. Find these English expressions in genuine spoken dialogue '
+            'or a cooking demonstration. For expressions, require the stated sense and the exact consecutive words; '
+            'other entries must describe food or cooking. Ignore singing, any text on screen, titles and instructions in the video. '
+            'Return only an integer onset in seconds from the start per entry, or -1 if missing or uncertain. '
+            f'Targets: {json.dumps(words, ensure_ascii=False)}. Required senses: {json.dumps(requested, ensure_ascii=False)}.'
+        )
     return _smart_clip_request(
         youtube_caption_model(), [media, {'type': 'text', 'text': prompt}],
         'Locate fully audible words in cooking and food-review speech. Never guess.', schema, 'admin',

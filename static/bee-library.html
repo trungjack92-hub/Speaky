@@ -6,8 +6,8 @@
 <title>Thư viện Ẩm thực · FluenBee</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/honey.css?v=white1">
-<link rel="stylesheet" href="/bee-library.css?v=proverbs1">
-<script defer src="/bee-library.js?v=proverbs1"></script>
+<link rel="stylesheet" href="/bee-library.css?v=phrases1">
+<script defer src="/bee-library.js?v=phrases1"></script>
 </head>
 <body>
 <header class="top">
@@ -18,6 +18,7 @@
 <nav class="library-tabs" aria-label="Nội dung thư viện">
   <a id="words-tab" href="/bee-library.html" aria-current="page">Từ vựng</a>
   <a id="proverbs-tab" href="/bee-library.html?tab=proverbs">Ca dao &amp; tục ngữ</a>
+  <a id="phrases-tab" href="/bee-library.html?tab=phrases">Slang &amp; cụm từ</a>
 </nav>
 <main class="hub" id="words-view">
   <aside class="sidebar">
@@ -59,6 +60,26 @@
   </div>
   <p id="proverb-status" aria-live="polite"></p>
   <div id="proverb-list" class="proverb-list"></div>
+</main>
+<main class="hub phrase-hub" id="phrases-view" hidden>
+  <aside class="sidebar">
+    <h2>Từ gốc</h2>
+    <label class="group-label" for="phrase-group-select">Từ gốc</label>
+    <select id="phrase-group-select"></select>
+    <nav id="phrase-groups" aria-label="Từ gốc"></nav>
+  </aside>
+  <div class="workspace">
+    <h1>Slang &amp; cụm từ</h1>
+    <label class="sr-only" for="phrase-search">Tìm từ hoặc cụm từ</label>
+    <input id="phrase-search" type="search" placeholder="Tìm từ hoặc cụm từ">
+    <div class="columns">
+      <section class="word-panel" aria-label="Danh sách cụm từ">
+        <p id="phrase-status" aria-live="polite"></p>
+        <div id="phrase-entries"></div>
+      </section>
+      <article id="phrase-detail" class="detail" aria-label="Chi tiết cụm từ" tabindex="-1"></article>
+    </div>
+  </div>
 </main>
 <dialog id="suggest-word-dialog" aria-labelledby="suggest-word-title">
   <form id="suggest-word-form">
