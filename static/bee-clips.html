@@ -2,9 +2,9 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bee Clips · FluenBee</title><link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/lesson-discussion.css"><link rel="stylesheet" href="/honey.css">
-<link rel="stylesheet" href="/bee-clips.css?v=inline2">
+<link rel="stylesheet" href="/bee-clips.css?v=dots1">
 <script defer src="/honey.js"></script><script defer src="/lesson-discussion.js?v=clips"></script>
-<script defer src="/bee-clips.js?v=inline2"></script></head>
+<script defer src="/bee-clips.js?v=dots1"></script></head>
 <body class="speaky-app">
 <div class="bar"><a href="/#home"><img src="/bee-night.svg" alt="FluenBee"></a>
 <input type="search" id="query" maxlength="70" aria-label="Tìm cụm từ" placeholder="Tìm cụm từ tiếng Anh">
@@ -15,7 +15,14 @@
 <button id="queue" hidden>Đề xuất chờ duyệt</button>
 <small>Cuộn hoặc vuốt để chuyển cụm từ</small></nav>
 <section id="stage">
+<div class="viewer">
 <div id="screen"><div id="player"></div></div>
+<button class="turn left" id="previousClip" aria-label="Đoạn trước"></button>
+<button class="turn right" id="nextClip" aria-label="Đoạn tiếp theo"></button>
+<div id="dots" role="group" aria-label="Chọn đoạn trong cụm từ">
+<button aria-label="Đoạn 1"></button><button aria-label="Đoạn 2"></button><button aria-label="Đoạn 3"></button>
+</div>
+</div>
 <div class="rail">
 <button id="prev" aria-label="Cụm trước">↑</button><small id="counter"></small>
 <button id="next" aria-label="Cụm tiếp">↓</button>
