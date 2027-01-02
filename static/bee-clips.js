@@ -25,12 +25,12 @@
   }
   document.querySelector('aside').scrollTop=0;
   add('h2',r.meaning);
-  add('p',r.usage);
-  add('strong',r.pattern);
   const a=add('article','');
   add('small','Ví dụ của FluenBee',a);
   add('div',r.example,a);
   add('p',r.vi,a);
+  add('strong',r.pattern);
+  add('p',r.usage);
   const btn=add('button',saved().has(r.phrase)?'♥ Đã lưu':'♡ Lưu cụm từ');
   btn.className='pill';
   btn.onclick=()=>{
