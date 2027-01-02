@@ -34,8 +34,13 @@
   let lastNav='',lastCats='',lastLocale='';
   const sidebar=node('aside','hub-sidebar');sidebar.id='learningHubSidebar';sidebar.setAttribute('aria-label','Learning Hub');
   sidebar.inert=true;
-  const logo=node('a','hub-brand');logo.href='/';logo.append(node('span','hub-brand-mark','S'));
-  const brandText=node('span','hub-brand-text');brandText.append(node('strong',null,'speaky.'),node('small',null,'Learning Hub'));logo.append(brandText);
+  const logo=node('a','hub-brand');logo.href='/';
+  const wordmark=node('img','hub-wordmark');
+  wordmark.src='/fluenbee-logo.webp';
+  wordmark.alt='FluenBee';
+  wordmark.style.cssText='display:block;width:174px;max-width:100%;height:auto';
+  logo.style.minWidth='0';
+  logo.append(wordmark);
   logo.addEventListener('click',e=>{if(sourceFor('Home')){e.preventDefault();dispatch('Home');setOpen(false);}});
   const close=btn('hub-close','×',()=>{setOpen(false);menu.focus();});close.setAttribute('aria-label','Close navigation');
   const brandRow=node('div','hub-brand-row');brandRow.append(logo,close);
