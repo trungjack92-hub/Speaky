@@ -36,7 +36,7 @@
    if(!isMember())return;
    membership=await json('/api/membership');membershipLabel();return membership;
  }
- async function showProfile(){
+ async function showProfile(editName=false){
    const dialog=node('dialog',undefined,'home-dialog member-profile');
    dialog.setAttribute('aria-label','My profile');
    const status=node('p','Loading profile…','home-status');
@@ -101,6 +101,10 @@
      dialog.insertBefore(intro,status);
      dialog.insertBefore(node('small','Your display name appears on your dashboard and profile. Leave it blank to use your community name. Your chat name stays the same.'),status);
      dialog.insertBefore(form,status);
+     if(editName===true){
+       fields.nickname.focus();
+       fields.nickname.select();
+     }
    }catch(error){status.textContent=error.message}
  }
  async function showMembership(){
@@ -145,7 +149,15 @@
    if(state.suspended){$('accessSignIn').textContent='Web access suspended';$('accessSignIn').title='Contact the site administrator to restore access.'}
    $('adminSignIn').hidden=isMember()||!state.public;
    $('accountLabel').hidden=!isMember();$('accountLabel').textContent=state.name||'';
-   if(state.role==='member')$('accountLabel').after(button('My profile',showProfile));
+   if(state.role==='member'){
+     const label=$('accountLabel');
+     const edit=button(state.name,()=>showProfile(true));
+     edit.id=label.id;
+     edit.className=label.className;
+     edit.title='Edit display name / Đổi tên hiển thị';
+     label.replaceWith(edit);
+     edit.after(button('My profile',showProfile));
+   }
    $('webLogout').hidden=!isMember();
    $('aiSettings').hidden=state.role!=='admin';
    $('adminControl').hidden=state.role!=='admin';
