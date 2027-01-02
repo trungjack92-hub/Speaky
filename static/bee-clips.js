@@ -163,6 +163,9 @@
  function show(i,auto=true){
   index=i;
   const r=current();
+  const back=$('library-return');
+  back.hidden=!r?.topics?.includes('food');
+  if(!back.hidden)back.href='/bee-library.html?'+new URLSearchParams({q:r.phrase});
   $('empty').hidden=!!r;
   document.querySelector('aside').hidden=!r;
   panel();
