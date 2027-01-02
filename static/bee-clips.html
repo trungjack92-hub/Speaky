@@ -2,9 +2,9 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bee Clips · FluenBee</title><link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/lesson-discussion.css"><link rel="stylesheet" href="/honey.css">
-<link rel="stylesheet" href="/bee-clips.css?v=seven1">
+<link rel="stylesheet" href="/bee-clips.css?v=topics1">
 <script defer src="/honey.js"></script><script defer src="/lesson-discussion.js?v=clips"></script>
-<script defer src="/bee-clips.js?v=seven1"></script></head>
+<script defer src="/bee-clips.js?v=topics1"></script></head>
 <body class="speaky-app">
 <div class="bar"><a href="/#home"><img src="/bee-night.svg" alt="FluenBee"></a>
 <input type="search" id="query" maxlength="70" aria-label="Tìm cụm từ" placeholder="Tìm cụm từ tiếng Anh">
@@ -13,6 +13,7 @@
 <nav><a href="/#home">← Tổng quan</a><button id="all" class="selected">▷　Bee Clips</button>
 <button id="saved">♡　Đã lưu</button><a href="/#vocab">Aa　Từ vựng</a>
 <button id="queue" hidden>Đề xuất chờ duyệt</button>
+<div id="topics"><label for="topic-select">Chủ đề</label><select id="topic-select"></select><div id="topic-buttons" role="group" aria-label="Chủ đề"></div></div>
 <small>Cuộn hoặc vuốt để chuyển cụm từ</small></nav>
 <section id="stage">
 <div class="viewer">
@@ -30,7 +31,7 @@
 <button id="speed" aria-label="Tốc độ">1×</button><button id="cc" title="Phụ đề">CC</button>
 <a id="source" target="_blank" rel="noopener" title="Video gốc" aria-label="Video gốc">YT</a>
 </div>
-<div id="empty" hidden><p>Chưa có cụm phù hợp với đủ bảy video.</p><button class="pill" id="reset">Xem tất cả</button></div>
+<div id="empty" hidden><p id="empty-message">Chưa có cụm phù hợp.</p><button class="pill" id="reset">Xem tất cả</button></div>
 </section>
 <aside>
 <div class="lesson-head"><h1 id="phrase">Đang tải…</h1><button id="bookmark" aria-label="Lưu cụm từ"><svg width="16" height="18" viewBox="0 0 16 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 2h12v16l-6-4-6 4Z"/></svg><span>Lưu cụm từ</span></button></div>

@@ -6,6 +6,42 @@
  try{
   [all,session]=await Promise.all([get('/api/bee-clips'),get('/api/auth/session')]);
  }catch{$('phrase').textContent='Chưa tải được bài. Hãy thử tải lại trang.';return}
+ const topics = Object.entries({
+  all:'Tất cả', food:'Ẩm thực', travel:'Du lịch', news:'Tin tức',
+  sports:'Thể thao', music:'Âm nhạc', tech:'Công nghệ', office:'Công sở',
+  australian:'Tiếng Anh Úc', life:'Đời sống', entertainment:'Giải trí',
+  business:'Kinh doanh', science:'Khoa học', podcast:'Podcast', other:'Khác'
+ });
+ const params = new URLSearchParams(location.search);
+ let topic = topics.some(([id])=>id===params.get('topic')) ? params.get('topic') : 'all';
+ const belongsTo = (row,id) => id==='all' || (row.topics || ['other']).includes(id);
+ const select = $('topic-select');
+ function chooseTopic(id){
+  topic=id;
+  savedOnly=false;
+  filter('',false);
+ }
+ for(const [id,label] of topics){
+  const count=all.filter(row=>belongsTo(row,id)).length;
+  const option=new Option(label, id);
+  select.add(option);
+  const button=document.createElement('button');
+  button.type='button';
+  button.dataset.topic=id;
+  button.textContent=label;
+  const badge=document.createElement('span');
+  badge.textContent=count;
+  button.append(badge);
+  button.onclick=()=>chooseTopic(id);
+  $('topic-buttons').append(button);
+ }
+ select.onchange=()=>chooseTopic(select.value);
+ function updateUrl(phrase){
+  const next=new URLSearchParams();
+  if(topic!=='all')next.set('topic',topic);
+  if(phrase)next.set('q',phrase);
+  history.replaceState(null,'',location.pathname+(next.size?'?'+next:''));
+ }
  const key='context:'+(session.accountKey||'guest');
  const saved=()=>{try{return new Set(JSON.parse(localStorage.getItem(key)||'[]'))}catch{return new Set()}};
  const join=()=>location.assign('/?join=clips');
@@ -137,22 +173,28 @@
    thread.dataset.id=r?.thread||'';
    if(r)window.SpeakyDiscussion.mount(thread,{publicationId:r.thread});
   }
-  if(!r){dispose();history.replaceState(null,'','?q='+encodeURIComponent($('query').value));return}
+  if(!r){dispose();updateUrl($('query').value);return}
   $('counter').textContent=(i+1)+'/'+rows.length;
   $('phrase').textContent=r.phrase;
   $('prev').disabled=$('next').disabled=rows.length<2;
-  history.replaceState(null,'','?q='+encodeURIComponent(r.phrase));
+  updateUrl(r.phrase);
   play(0,auto);
  }
  function filter(term='',auto=true){
   const q=$('query').value.trim().toLowerCase().replaceAll('’',"'").replace(/\s+/g,' ');
   const ids=saved();
-  rows=all.filter(r=>(!savedOnly||ids.has(r.phrase))&&(r.phrase.includes(q)||r.meaning.toLowerCase().includes(q)));
+  rows=all.filter(r=>belongsTo(r,topic)&&(!savedOnly||ids.has(r.phrase))&&(r.phrase.includes(q)||r.meaning.toLowerCase().includes(q)));
   $('saved').classList.toggle('selected',savedOnly);$('all').classList.toggle('selected',!savedOnly);
+  select.value=topic;
+  for(const button of $('topic-buttons').children){
+   button.setAttribute('aria-pressed',String(!savedOnly && button.dataset.topic===topic));
+  }
+  $('empty-message').textContent=q?'Không tìm thấy cụm từ phù hợp.':
+   savedOnly?'Bạn chưa lưu cụm từ nào.':'Chủ đề này chưa có cụm từ.';
   show(Math.max(0,rows.findIndex(r=>r.phrase===term)),auto);
  }
- $('all').onclick=$('reset').onclick=()=>{savedOnly=false;$('query').value='';filter()};
- $('saved').onclick=()=>{savedOnly=true;$('query').value='';filter()};
+ $('all').onclick=$('reset').onclick=()=>{topic='all';savedOnly=false;$('query').value='';filter()};
+ $('saved').onclick=()=>{topic='all';savedOnly=true;$('query').value='';filter()};
  let timer;
  $('query').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>filter(),320)};
  $('replay').onclick=()=>play(choice);
@@ -218,7 +260,7 @@
   if(Math.max(Math.abs(dx),Math.abs(dy))>42){e.preventDefault();swipe(dx,dy)}
  };
  document.onkeydown=e=>{
-  if(dialog.open||e.target.closest('input,textarea,select,aside'))return;
+  if(dialog.open||e.target.closest('input,textarea,select,aside,#topic-buttons'))return;
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();shiftClip(e.key==='ArrowRight'?1:-1)}
   if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();step(e.key==='ArrowDown'?1:-1)}
@@ -233,7 +275,7 @@
  $('submit').onclick=async()=>{
   const phrase=$('suggestion').value.trim();
   if(!phrase)return;
-  if(all.some(r=>r.phrase===phrase.toLowerCase())){dialog.close();savedOnly=false;$('query').value='';filter(phrase.toLowerCase());return}
+  if(all.some(r=>r.phrase===phrase.toLowerCase())){dialog.close();topic='all';savedOnly=false;$('query').value='';filter(phrase.toLowerCase());return}
   try{
    const result=await fetch('/api/bee-suggestions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phrase})});
    $('response').textContent=result.ok?'Đã nhận đề xuất.':'Kiểm tra lại cụm từ tiếng Anh và tài khoản.';
@@ -245,7 +287,7 @@
   try{$('response').textContent=(await get('/api/admin/bee-suggestions')).join(' · ')||'Chưa có đề xuất.'}
   catch{$('response').textContent='Không thể tải danh sách.'}
  };
- const term=(new URLSearchParams(location.search).get('q')||'').toLowerCase();
+ const term=(params.get('q')||'').toLowerCase();
  if(term&&!all.some(r=>r.phrase===term))$('query').value=term;
  filter(term,false);
  window.onYouTubeIframeAPIReady=connect;
