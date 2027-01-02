@@ -3217,7 +3217,7 @@ def answer_infographic(key: str, request: Request, index: int = 0, view: str = '
 
 
 # The discovery cache is separate from all existing learning and chat databases.
-from auto_discovery import DiscoveryStore, YouTubeDiscovery, TOPICS as DISCOVERY_TOPICS
+from auto_discovery import DiscoveryError, DiscoveryStore, YouTubeDiscovery, TOPICS as DISCOVERY_TOPICS
 discovery = DiscoveryStore(DATA_DIR / 'auto_discovery.db')
 
 
@@ -3270,18 +3270,41 @@ def transcribe_food_clip(video, start, end):
         actor_context.reset(token)
 
 
+food_clip_stop = threading.Event()
+
+
 @app.on_event('startup')
 def start_food_clip_verification():
     key = os.getenv('YOUTUBE_DATA_API_KEY', '').strip()
-    if CLOUD and key and gemini_key():
-        threading.Thread(
-            target=run_food_verification,
-            args=(DATA_DIR / 'bee_food_verification.db', YouTubeDiscovery(key),
-                  find_food_words, transcribe_food_clip),
-            daemon=True,
-            name='bee-food-verification',
-        ).start()
-from bee_suggestion_sources import candidate_list, run_due as run_bee_source_search
+    if not (CLOUD and key and gemini_key()):
+        return
+
+    def run_with_backoff():
+        provider = YouTubeDiscovery(key)
+        for delay in (30 * 60, 2 * 60 * 60, None):
+            if food_clip_stop.is_set():
+                return
+            try:
+                run_food_verification(
+                    DATA_DIR / 'bee_food_verification.db', provider,
+                    find_food_words, transcribe_food_clip,
+                )
+                return
+            except DiscoveryError as error:
+                if error.code != 'youtube_http_429' or delay is None:
+                    print(f'Bee Clips food search stopped: {error.code}', flush=True)
+                    return
+                print(f'Bee Clips food search rate limited; retry in {delay // 60} minutes', flush=True)
+                if food_clip_stop.wait(delay):
+                    return
+
+    food_clip_stop.clear()
+    threading.Thread(target=run_with_backoff, daemon=True, name='bee-food-verification').start()
+
+
+@app.on_event('shutdown')
+def stop_food_clip_verification():
+    food_clip_stop.set()
 
 bee_source_stop = threading.Event()
 
