@@ -5,28 +5,35 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Thư viện Ẩm thực · FluenBee</title>
 <link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="/bee-library.css?v=1">
-<script defer src="/bee-library.js?v=1"></script>
+<link rel="stylesheet" href="/bee-library.css?v=hub1">
+<script defer src="/bee-library.js?v=hub1"></script>
 </head>
 <body>
-<header class="top"><div class="shell">
-<a href="/#home"><img src="/bee-night.svg" alt="FluenBee" width="144"></a>
-<a href="/bee-clips.html?topic=food">Bee Clips Ẩm thực ↗</a>
-</div></header>
-<main class="shell">
-<header class="intro">
-<p class="eyebrow">THƯ VIỆN TỪ VỰNG</p>
-<h1>Tiếng Anh ẩm thực</h1>
-<p>Từ mô tả vị và độ giòn đến nêm nếm, nấu ăn và gọi món.</p>
+<header class="top">
+  <a href="/#home"><img src="/bee-night.svg" alt="FluenBee" width="144"></a>
+  <p><span>Thư viện</span><span aria-hidden="true"> / </span><strong>Ẩm thực</strong></p>
+  <a class="clips-home" href="/bee-clips.html?topic=food">Bee Clips ↗</a>
 </header>
-<div class="controls">
-<label for="search">Tìm từ tiếng Anh hoặc tiếng Việt</label>
-<input id="search" type="search" placeholder="Ví dụ: crunchy, giòn, nướng">
-<nav id="groups" aria-label="Nhóm từ vựng"></nav>
-</div>
-<p id="status" aria-live="polite"></p>
-<div id="entries"></div>
-<noscript>Bật JavaScript để xem thư viện từ vựng.</noscript>
+<main class="hub">
+  <aside class="sidebar">
+    <h2>Thư viện từ vựng</h2>
+    <label class="group-label" for="group-select">Nhóm từ vựng</label>
+    <select id="group-select"></select>
+    <nav id="groups" aria-label="Nhóm từ vựng"></nav>
+  </aside>
+  <div class="workspace">
+    <h1>Tiếng Anh ẩm thực</h1>
+    <label class="sr-only" for="search">Tìm từ tiếng Anh hoặc tiếng Việt</label>
+    <input id="search" type="search" placeholder="Tìm từ tiếng Anh hoặc tiếng Việt">
+    <div class="columns">
+      <section class="word-panel" aria-label="Danh sách từ">
+        <p id="status" aria-live="polite"></p>
+        <div id="entries"></div>
+      </section>
+      <article id="detail" class="detail" aria-label="Chi tiết từ vựng" tabindex="-1"></article>
+    </div>
+    <noscript>Bật JavaScript để xem thư viện từ vựng.</noscript>
+  </div>
 </main>
 </body>
 </html>

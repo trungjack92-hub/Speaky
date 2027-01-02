@@ -1,13 +1,27 @@
 (async () => {
   const search = document.querySelector('#search');
   const groups = document.querySelector('#groups');
+  const groupSelect = document.querySelector('#group-select');
   const entries = document.querySelector('#entries');
+  const detail = document.querySelector('#detail');
   const status = document.querySelector('#status');
   const query = new URLSearchParams(location.search);
   const clips = new Map();
+  const featured = {
+    spicy: ['/ˈspaɪ.si/', 'Món cà ri có cay lắm không?'],
+    salty: ['/ˈsɒl.ti/', 'Món súp hơi mặn quá.'],
+    sweet: ['/swiːt/', 'Quả xoài có vị ngọt tự nhiên.'],
+    sour: ['/saʊə/', 'Quả chanh này có vị chua.'],
+    crunchy: ['/ˈkrʌn.tʃi/', 'Cà rốt vẫn còn giòn.'],
+    tasty: ['/ˈteɪ.sti/', 'Đó là một bữa trưa rất ngon.'],
+  };
   let clipStatus = 'loading';
   let currentGroup = '';
+  let selected = query.get('q') || 'spicy';
   let library;
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem('bee-library-saved') || '[]'); } catch {}
+  if (!Array.isArray(saved)) saved = [];
 
   const normalize = value => value.toLowerCase().normalize('NFD')
     .replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim();
@@ -19,40 +33,84 @@
     return node;
   }
 
-  function makeCard([term, meaning, example]) {
-    const card = element('article');
-    card.append(element('h3', term), element('p', meaning, 'meaning'), element('p', example, 'example'));
+  function showDetail([term, meaning, example]) {
+    const title = element('div', '', 'detail-head');
+    const name = element('h2', term);
+    name.lang = 'en';
+    const save = element('button', '', 'bookmark');
+    function updateSave() {
+      const active = saved.includes(term);
+      save.textContent = active ? 'Đã lưu' : 'Lưu từ';
+      save.setAttribute('aria-pressed', String(active));
+    }
+    save.onclick = () => {
+      saved = saved.includes(term) ? saved.filter(item => item !== term) : [...saved, term];
+      try { localStorage.setItem('bee-library-saved', JSON.stringify(saved)); } catch {}
+      updateSave();
+    };
+    updateSave();
+    title.append(name, save);
+    detail.replaceChildren(title);
+    if (featured[term]) detail.append(element('p', featured[term][0], 'pronunciation'));
+    const sentence = element('p', example, 'example');
+    sentence.lang = 'en';
+    detail.append(element('p', meaning, 'meaning'), sentence);
+    if (featured[term]) detail.append(element('p', featured[term][1], 'translation'));
+    if (term === 'spicy') {
+      const image = element('img', '', 'dish');
+      image.src = '/bee-library-curry.webp';
+      image.alt = 'Cà ri với ớt đỏ';
+      image.width = 800;
+      image.height = 400;
+      detail.append(image);
+    }
     const count = clips.get(term);
     if (count) {
       const link = element('a', 'Xem ' + count + ' đoạn trên Bee Clips ↗', 'clip');
       link.href = '/bee-clips.html?' + new URLSearchParams({topic: library.topic, q: term});
-      card.append(link);
+      detail.append(link);
     } else {
-      const label = {loading: 'Đang kiểm tra Bee Clips…', ready: 'Chưa có Bee Clips', unavailable: 'Chưa kiểm tra được Bee Clips'};
-      card.append(element('span', label[clipStatus], 'clip waiting'));
+      const labels = {loading: 'Đang kiểm tra Bee Clips…', ready: 'Chưa có Bee Clips', unavailable: 'Chưa kiểm tra được Bee Clips'};
+      detail.append(element('p', labels[clipStatus], 'waiting'));
     }
-    return card;
   }
 
   function render() {
-    entries.replaceChildren();
     const value = normalize(search.value);
-    let count = 0;
-    for (const group of library.groups) {
-      if (currentGroup && group.name !== currentGroup) continue;
-      const matches = group.terms.filter(([term, meaning]) => normalize(term + ' ' + meaning).includes(value));
-      if (!matches.length) continue;
-      count += matches.length;
-      const section = element('section');
-      const cards = element('div', '', 'grid');
-      cards.append(...matches.map(makeCard));
-      section.append(element('h2', group.name), cards);
-      entries.append(section);
-    }
-    status.textContent = count ? count + ' từ và cụm từ' : 'Không tìm thấy từ hoặc cụm từ phù hợp.';
-    for (const button of groups.children) {
-      button.setAttribute('aria-pressed', String(button.value === currentGroup));
-    }
+    const words = library.groups.filter(group => value || !currentGroup || currentGroup === group.name)
+      .flatMap(group => group.terms)
+      .filter(([term, meaning]) => normalize(term + ' ' + meaning).includes(value));
+    const active = words.find(([term]) => term === selected) || words[0];
+    selected = active?.[0] || '';
+    entries.replaceChildren(...words.map(([term, meaning]) => {
+      const row = element('button', '', 'word');
+      const word = element('strong', term);
+      word.lang = 'en';
+      const arrow = element('i', '›');
+      arrow.setAttribute('aria-hidden', 'true');
+      row.type = 'button';
+      row.append(word, element('span', meaning), arrow);
+      row.setAttribute('aria-pressed', String(term === selected));
+      row.onclick = () => {
+        selected = term;
+        for (const button of entries.children) button.setAttribute('aria-pressed', String(button === row));
+        showDetail(words.find(([item]) => item === term));
+        if (matchMedia('(max-width: 720px)').matches) detail.focus();
+      };
+      return row;
+    }));
+    detail.hidden = !active;
+    if (active) showDetail(active);
+    status.textContent = words.length ? words.length + ' từ và cụm từ' : 'Không tìm thấy từ phù hợp.';
+    for (const button of groups.children) button.setAttribute('aria-pressed', String(button.value === currentGroup && !value));
+    groupSelect.value = currentGroup;
+  }
+
+  function selectGroup(name) {
+    currentGroup = name;
+    search.value = '';
+    entries.closest('.word-panel').scrollTop = 0;
+    render();
   }
 
   try {
@@ -61,17 +119,18 @@
     library = await response.json();
   } catch {
     status.textContent = 'Chưa tải được thư viện. Hãy thử tải lại trang.';
+    detail.hidden = true;
     return;
   }
+  currentGroup = library.groups.find(group => group.terms.some(([word]) => selected === word))?.name || '';
   for (const name of ['', ...library.groups.map(group => group.name)]) {
     const button = element('button', name || 'Tất cả');
     button.value = name;
-    button.onclick = () => {
-      currentGroup = name;
-      render();
-    };
+    button.onclick = () => selectGroup(name);
     groups.append(button);
+    groupSelect.add(new Option(name || 'Tất cả', name));
   }
+  groupSelect.onchange = () => selectGroup(groupSelect.value);
   search.value = query.get('q') || '';
   search.addEventListener('input', render);
   render();
@@ -79,9 +138,7 @@
     const response = await fetch('/api/bee-clips');
     if (!response.ok) throw new Error();
     for (const lesson of await response.json()) {
-      if (lesson.topics?.includes(library.topic) && lesson.clips?.length) {
-        clips.set(lesson.phrase, lesson.clips.length);
-      }
+      if (lesson.topics?.includes(library.topic) && lesson.clips?.length) clips.set(lesson.phrase, lesson.clips.length);
     }
     clipStatus = 'ready';
   } catch {
