@@ -1,5 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="728" height="198" viewBox="0 46 728 198">
+<svg xmlns="http://www.w3.org/2000/svg" width="748" height="214" viewBox="-8 44 748 214">
   <title>FluenBee</title>
+  <defs>
+    <filter id="soft-shadow" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.6"/>
+      <feOffset dx="2.5" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.27"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#soft-shadow)">
   <path d="M9 121Q9 99 32 99H89C109 99 109 130 89 130H43V151H80C101 151 101 183 80 183H43V213C43 234 9 235 9 213Z"/>
   <rect x="107" y="97" width="32" height="132" rx="16"/>
   <path d="M145 151C145 132 175 131 175 151V185C175 204 201 204 201 185V151C201 131 232 132 232 151V186C232 245 145 245 145 186Z"/>
@@ -16,4 +25,5 @@
   </g>
   <use href="#e" transform="translate(330 0) scale(.955 1)"/>
   <use href="#e" transform="translate(413 0) scale(.955 1)"/>
+  </g>
 </svg>
