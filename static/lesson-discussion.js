@@ -82,7 +82,7 @@
          row.append(n('p','ld-text',c.text));
          const actions=n('div','ld-actions'),help=btn('👍 '+t('Helpful','Hữu ích')+' ('+c.helpful+')',()=>canPost?mutate({action:'helpful',id:c.id}):join());
          help.disabled=!!c.own||!!c.voted;help.setAttribute('aria-pressed',String(!!c.voted));help.title=t('+10 CP to the author, once per person','+10 CP cho tác giả, mỗi người một lần');
-         actions.append(help,btn('↳ '+t('Reply','Trả lời'),()=>setReply(c)),btn(t('Explain English','Giải thích tiếng Anh'),()=>explain(c.text)));
+         actions.append(help,btn('↳ '+t('Reply','Trả lời'),()=>setReply(c))); if(document.querySelector('#ask-ai-root'))actions.append(btn(t('Explain English','Giải thích tiếng Anh'),()=>explain(c.text)));
          if(c.canDelete)actions.append(btn(t('Delete','Xóa'),()=>{if(confirm(t('Delete this comment?','Xóa bình luận này?')))mutate({action:'delete',id:c.id})}));
          row.append(actions);
        }

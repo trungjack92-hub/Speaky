@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="748" height="214" viewBox="-8 44 748 214">
+  <title>FluenBee</title>
+  <defs>
+    <filter id="soft-shadow" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4.6"/>
+      <feOffset dx="2.5" dy="7"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.27"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#soft-shadow)">
+  <path fill="white" d="M9 121Q9 99 32 99H89C109 99 109 130 89 130H43V151H80C101 151 101 183 80 183H43V213C43 234 9 235 9 213Z"/>
+  <rect fill="white" x="107" y="97" width="32" height="132" rx="16"/>
+  <path fill="white" d="M145 151C145 132 175 131 175 151V185C175 204 201 204 201 185V151C201 131 232 132 232 151V186C232 245 145 245 145 186Z"/>
+  <path fill="white" id="e" fill-rule="evenodd" d="M263 190C267 205 282 209 296 199C310 189 325 206 312 219C292 239 235 237 235 184C235 121 311 122 320 169Q324 190 308 190ZM263 172H292C290 154 266 154 263 172Z"/>
+  <path fill="white" d="M324 151C324 135 341 132 350 143C374 125 408 140 408 176V214C408 234 377 234 377 214V177C377 160 354 160 354 177V214C354 234 324 234 324 214Z"/>
+  <g id="bee" fill="white">
+    <path d="M426 112C407 96 417 72 428 75C435 77 417 91 439 106ZM451 123C475 42 551 34 562 84C568 110 549 129 532 139C572 155 554 222 499 212L502 198C549 202 552 146 511 147L491 148C530 137 559 105 549 82C535 48 476 67 458 141Z"/>
+    <path fill="#ede8e5" d="M466 137C487 69 540 62 543 95Q545 127 487 145Z"/>
+    <path d="M452 135C508 139 525 190 494 238C438 236 421 172 452 135Z"/>
+    <path fill="#ffd000" d="M454 144C495 149 514 187 489 228C451 223 435 180 454 144Z"/>
+    <path fill="black" d="M443 178Q466 176 480 154L485 158Q472 183 444 188ZM448 205Q476 203 494 181Q501 182 489 195Q475 210 453 214Z"/>
+    <ellipse cx="431" cy="133" rx="29" ry="26" transform="rotate(-42 431 133)"/>
+    <ellipse fill="#ffd000" cx="431" cy="132.5" rx="19" ry="16" transform="rotate(-42 431 132.5)"/>
+  </g>
+  <use href="#e" transform="translate(330 0) scale(.955 1)"/>
+  <use href="#e" transform="translate(413 0) scale(.955 1)"/>
+  </g>
+</svg>

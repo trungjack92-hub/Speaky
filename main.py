@@ -92,7 +92,7 @@ def valid_session(token):
         return False
 
 def login_page(error=False):
-    return HTMLResponse("""<!doctype html><html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel="icon" href="/favicon.ico?v=bee2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=bee2"><title>FluenBee Login</title><style>body{font:16px system-ui;background:#eef3f8;color:#17374a;display:grid;place-items:center;min-height:95vh;margin:0}form{background:white;padding:32px;border-radius:18px;width:min(320px,80vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid #b9cbd5;border-radius:8px;font:inherit}button{background:#197ba7;color:white;border:0}</style><form method='post' action='/login'><h1><img src="/fluenbee-logo.webp?v=bee3" alt="FluenBee" style="display:block;width:164px;max-width:100%;height:auto"></h1><p>Personal English Coach</p>""" + ('<p>Invalid credentials. Try again.</p>' if error else '') + """<label>Username<input name='username' autocomplete='username' required></label><label>Password<input name='password' type='password' autocomplete='current-password' required></label><button>Sign in</button>""" + ("<p><a href='/'>Browse FluenBee without signing in</a></p>" if PUBLIC_ACCESS else "") + """</form></html>""", status_code=401 if error else 200, headers={'Cache-Control':'no-store'})
+    return HTMLResponse("""<!doctype html><html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel="icon" href="/favicon.ico?v=bee2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=bee2"><title>FluenBee Login</title><style>body{font:16px system-ui;background:#eef3f8;color:#17374a;display:grid;place-items:center;min-height:95vh;margin:0}form{background:white;padding:32px;border-radius:18px;width:min(320px,80vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid #b9cbd5;border-radius:8px;font:inherit}button{background:#197ba7;color:white;border:0}</style><link rel="stylesheet" href="/honey.css"><script defer src="/honey.js"></script><form method='post' action='/login'><h1><img src="/bee-night.svg" alt="FluenBee" style="display:block;width:164px;max-width:100%;height:auto"></h1><p>Personal English Coach</p>""" + ('<p>Invalid credentials. Try again.</p>' if error else '') + """<label>Username<input name='username' autocomplete='username' required></label><label>Password<input name='password' type='password' autocomplete='current-password' required></label><button>Sign in</button>""" + ("<p><a href='/'>Browse FluenBee without signing in</a></p>" if PUBLIC_ACCESS else "") + """</form></html>""", status_code=401 if error else 200, headers={'Cache-Control':'no-store'})
 
 @app.middleware('http')
 async def protect(request: Request, call_next):
@@ -127,18 +127,18 @@ async def protect(request: Request, call_next):
                 else:
                     request.state.suspended = True
         except HTTPException as exc:
-            if not public_discussion_read and not public_visual_read and path not in ('/api/community/feed','/api/discovery','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
+            if not public_discussion_read and not public_visual_read and path not in ('/api/community/feed','/api/discovery','/api/bee-clips','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
                 return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
     request.state.actor = actor
     if actor.role != "admin":
         if not PUBLIC_ACCESS:
-            if path not in ('/login','/api/auth/admin-login','/fluenbee-logo.webp','/favicon.ico','/apple-touch-icon.png'):
+            if path not in ('/login','/api/auth/admin-login','/honey.js','/honey.css','/bee-night.svg','/fluenbee-logo.webp','/favicon.ico','/apple-touch-icon.png'):
                 if path.startswith('/api/'):
                     return JSONResponse({'detail':'Login required'}, status_code=401)
                 return RedirectResponse('/login', status_code=303)
         else:
             guest_get = method in ('GET','HEAD') and (
-                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages','/api/chat/social/providers'))
+                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/bee-clips','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages','/api/chat/social/providers'))
             guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login','/api/native-ads/event','/api/chat/social/start')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
@@ -3231,6 +3231,14 @@ def stop_discovery():
     discovery.stop.set()
 
 
+from bee_clips import clips
+
+
+@app.get('/api/bee-clips')
+def bee_feed():
+    return list(clips(discovery.read()))
+
+
 @app.get('/api/discovery')
 def discovery_feed(request: Request):
     result=discovery.read()
@@ -3731,7 +3739,7 @@ if PUBLIC_ACCESS:
     from public_feed import build_public_router
     app.include_router(build_public_router(lambda: db_for("admin"), db_for, youtube_vocabulary_chunks, video_version_info))
     from lesson_discussion import build_router as discussion_router
-    app.include_router(discussion_router(lambda: db_for("admin"), db_for))
+    app.include_router(discussion_router(lambda: db_for("admin"), db_for, bee_feed))
 else:
     from community_feed import build_router as build_community_router
     app.include_router(build_community_router(db, lambda request: not AUTH or (READY and valid_session(request.cookies.get(COOKIE, "")))))

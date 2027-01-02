@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bee Clips · FluenBee</title>
+<link rel="icon" href="/favicon.ico?v=bee2">
+<link rel="stylesheet" href="/lesson-discussion.css">
+<link rel="stylesheet" href="/honey.css">
+<link rel="stylesheet" href="/bee-clips.css">
+<script defer src="/honey.js"></script>
+<script defer src="/lesson-discussion.js?v=clips"></script>
+<script defer src="/bee-clips.js"></script>
+</head>
+<body class="speaky-app">
+<div class="bar"><a href="/#home"><img src="/bee-night.svg" alt="FluenBee"></a>
+<input type="search" aria-label="Tìm video" placeholder="Tìm video hoặc chủ đề" id="query">
+<a href="/#youtube" class="pill">＋ Tạo bài học</a></div>
+<main>
+<nav><a href="/#home">← Tổng quan</a><strong>▷　Bee Clips</strong>
+<button id="saved">♡　Đã lưu</button><a href="/#vocab">Aa　Từ vựng</a>
+<small>Cuộn hoặc vuốt lên để xem clip tiếp theo</small></nav>
+<section id="stage">
+<div id="screen"><p id="wait" role="status">Đang tải Bee Clips…</p></div>
+<div class="tools"><button id="prev" aria-label="Video trước">↑</button><span id="counter"></span><button id="next" aria-label="Video tiếp">↓</button>
+<button id="save" aria-label="Lưu clip">♡</button><a id="source" aria-label="Mở video trên YouTube" target="_blank" rel="noopener" title="Mở video gốc">YT</a><button id="share" aria-label="Chia sẻ">↗</button></div>
+</section>
+<aside><div class="tabs"><button id="learn">Luyện nói</button><button id="words">Từ vựng</button><button id="talk">Thảo luận</button></div>
+<div id="content"></div></aside>
+</main><output hidden></output>
+</body></html>
