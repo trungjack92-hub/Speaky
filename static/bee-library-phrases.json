@@ -1,0 +1,122 @@
+[
+  {
+    "root": "sweet",
+    "phrase": "sweet tooth",
+    "kind": "Thành ngữ",
+    "meaning": "Thích ăn đồ ngọt",
+    "example": "I have a sweet tooth, so I always save room for dessert.",
+    "vi": "Tôi thích đồ ngọt nên lúc nào cũng chừa bụng để ăn tráng miệng."
+  },
+  {
+    "root": "sweet",
+    "phrase": "sweet-talk",
+    "kind": "Thân mật",
+    "meaning": "Dùng lời ngọt ngào để thuyết phục",
+    "example": "He tried to sweet-talk me into doing the dishes.",
+    "vi": "Anh ấy tìm cách nói ngọt để tôi chịu rửa bát."
+  },
+  {
+    "root": "sweet",
+    "phrase": "the sweet spot",
+    "kind": "Thành ngữ",
+    "meaning": "Điểm lý tưởng, vừa vặn nhất",
+    "example": "For this oven, 180 degrees is the sweet spot.",
+    "vi": "Với lò này, 180 độ là mức lý tưởng."
+  },
+  {
+    "root": "sweet",
+    "phrase": "Sweet!",
+    "kind": "Thân mật",
+    "meaning": "Tuyệt quá!",
+    "example": "Sweet! We got a table by the window.",
+    "vi": "Tuyệt quá! Mình có bàn cạnh cửa sổ."
+  },
+  {
+    "root": "salty",
+    "phrase": "get salty",
+    "kind": "Tiếng lóng",
+    "meaning": "Trở nên bực bội hoặc cay cú",
+    "example": "He got salty when he lost the game.",
+    "vi": "Anh ấy cay cú khi thua trận."
+  },
+  {
+    "root": "salty",
+    "phrase": "too salty",
+    "kind": "Cụm thông dụng",
+    "meaning": "Quá mặn",
+    "example": "The soup is too salty for me.",
+    "vi": "Món súp quá mặn so với khẩu vị của tôi."
+  },
+  {
+    "root": "salty",
+    "phrase": "salty snacks",
+    "kind": "Cụm thông dụng",
+    "meaning": "Đồ ăn vặt có vị mặn",
+    "example": "We brought some salty snacks for the trip.",
+    "vi": "Chúng tôi mang theo đồ ăn vặt có vị mặn cho chuyến đi."
+  },
+  {
+    "root": "spicy",
+    "phrase": "a spicy take",
+    "kind": "Thân mật",
+    "meaning": "Quan điểm táo bạo, dễ gây tranh cãi",
+    "example": "That’s a spicy take on pineapple on pizza.",
+    "vi": "Đó là một ý kiến dễ gây tranh cãi về việc cho dứa lên pizza."
+  },
+  {
+    "root": "spicy",
+    "phrase": "not too spicy",
+    "kind": "Cụm thông dụng",
+    "meaning": "Không quá cay",
+    "example": "Could you make it spicy, but not too spicy?",
+    "vi": "Bạn có thể làm món này cay vừa phải được không?"
+  },
+  {
+    "root": "spicy",
+    "phrase": "spicy kick",
+    "kind": "Cụm thông dụng",
+    "meaning": "Vị cay nổi bật",
+    "example": "The fresh chilli gives the sauce a spicy kick.",
+    "vi": "Ớt tươi làm xốt có vị cay rõ hơn."
+  },
+  {
+    "root": "sour",
+    "phrase": "go sour",
+    "kind": "Thành ngữ",
+    "meaning": "Trở nên tồi tệ hoặc đổ vỡ",
+    "example": "The deal began to go sour after the price changed.",
+    "vi": "Thỏa thuận bắt đầu đổ vỡ sau khi giá thay đổi."
+  },
+  {
+    "root": "sour",
+    "phrase": "sour grapes",
+    "kind": "Thành ngữ",
+    "meaning": "Chê bai thứ mình không có được",
+    "example": "He says he never wanted the job, but that sounds like sour grapes.",
+    "vi": "Anh ấy nói mình chẳng muốn công việc đó, nhưng nghe như đang chê vì không có được."
+  },
+  {
+    "root": "sour",
+    "phrase": "leave a sour taste in your mouth",
+    "kind": "Thành ngữ",
+    "meaning": "Để lại cảm giác khó chịu",
+    "example": "The rude service can leave a sour taste in your mouth.",
+    "vi": "Cách phục vụ thô lỗ có thể để lại cảm giác khó chịu."
+  },
+  {
+    "root": "crunchy",
+    "phrase": "crunchy on the outside",
+    "kind": "Cụm thông dụng",
+    "meaning": "Giòn ở lớp ngoài",
+    "example": "These potatoes are crunchy on the outside and soft inside.",
+    "vi": "Khoai tây này giòn bên ngoài và mềm bên trong."
+  },
+  {
+    "root": "crunchy",
+    "phrase": "a crunchy topping",
+    "kind": "Cụm thông dụng",
+    "meaning": "Lớp phủ giòn",
+    "example": "The toasted nuts make a crunchy topping.",
+    "vi": "Hạt rang tạo thành một lớp phủ giòn."
+  }
+]

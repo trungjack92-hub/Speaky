@@ -22,7 +22,7 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes', 'priority cooking', 'priority reviews', 'priority tastings', 'tasty street food', 'tasty home cooks', 'tasty restaurant reviews')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes', 'priority cooking', 'priority reviews', 'priority tastings', 'tasty street food', 'tasty home cooks', 'tasty restaurant reviews', 'food expressions')
 PRIORITY_SEARCHES = {
     'tasty street food': {'tasty': '"tasty" street food taste test english food review'},
     'tasty home cooks': {'tasty': '"so tasty" spoken easy home cooking taste recipe'},
@@ -60,6 +60,11 @@ SPOKEN_QUERIES = {
 }
 
 
+def expression_entries():
+    path = Path(__file__).with_name('static') / 'bee-library-phrases.json'
+    return {row['phrase'].lower(): row for row in json.loads(path.read_text('utf8'))}
+
+
 def lesson_templates():
     library = json.loads(Path(__file__).with_name('static').joinpath('bee-library-food.json').read_text())
     entries = {term: (meaning, example) for group in library['groups'] for term, meaning, example in group['terms']}
@@ -78,6 +83,15 @@ def lesson_templates():
                 phrase=term, meaning=meaning, example=example,
                 topics=['food'], series='food-library',
             )
+    for phrase, entry in expression_entries().items():
+        # This interjection needs a distinct contextual check from the adjective.
+        if phrase == 'sweet!':
+            continue
+        templates.setdefault(phrase, {
+            'phrase': phrase, 'meaning': entry['meaning'], 'example': entry['example'],
+            'vi': entry['vi'], 'topics': ['food'], 'series': 'food-library',
+            'library_view': 'phrases', 'library_root': entry['root'],
+        })
     return templates
 
 
@@ -90,6 +104,8 @@ def search_round(provider, words, suffix):
             query = SPOKEN_QUERIES[term][0 if suffix == 'spoken examples' else 1]
         elif suffix in ('short tastings', 'kitchen tutorials', 'food reactions'):
             query = FRESH_QUERIES[term][('short tastings', 'kitchen tutorials', 'food reactions').index(suffix)]
+        elif suffix == 'food expressions':
+            query = f'"{term}" English conversation or cooking demonstration'
         elif suffix == 'captioned library recipes':
             query = f'"{term}" cooking recipe taste test'
         elif suffix == 'ingredient reviews':
@@ -102,6 +118,8 @@ def search_round(provider, words, suffix):
             'regionCode': 'AU', 'relevanceLanguage': 'en', 'safeSearch': 'strict',
             'maxResults': 32 if suffix in ('short tastings', 'kitchen tutorials', 'food reactions') else 22, 'fields': 'items(id/videoId)',
         }
+        if suffix == 'food expressions':
+            params.update(maxResults=10)
         if suffix == 'captioned library recipes':
             params.update(videoCaption='closedCaption', maxResults=8)
         if suffix in PRIORITY_SEARCHES:
@@ -152,6 +170,9 @@ def scan_video(candidate, words, locate, transcribe):
     video, channel, name, duration = candidate
     findings = locate(video, duration, words)
     missing = [term for term in words if type(findings.get(term)) is not int or findings[term] < 0]
+    # A fallback transcript does not establish the intended sense of an idiom.
+    known_expressions = expression_entries() if any(" " in term or "-" in term for term in missing) else {}
+    missing = [term for term in missing if term not in known_expressions]
     if missing:
         windows = [(0, min(duration, 75))]
         if duration >= 150 and set(words) <= {'tasty', 'crunchy'}:
@@ -234,12 +255,18 @@ def run_food_verification(path, provider, locate, transcribe):
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             rounds = [(-1, 'publisher recipes'), *enumerate(SEARCH_SUFFIXES)]
+            if 'food expressions' in SEARCH_SUFFIXES:
+                index = SEARCH_SUFFIXES.index('food expressions')
+                rounds = [(index, 'food expressions')] + [item for item in rounds if item[0] != index]
+            expressions = expression_entries()
             for round_index, suffix in rounds:
                 words = pending()
                 if not words:
                     return
                 is_library = suffix == 'captioned library recipes'
-                if suffix == 'publisher recipes':
+                if suffix == 'food expressions':
+                    words = [word for word in words if word in expressions]
+                elif suffix == 'publisher recipes':
                     words = [word for word in words if word in ('tasty', 'crunchy')]
                 elif suffix in PRIORITY_SEARCHES:
                     words = [word for word in words if word in PRIORITY_SEARCHES[suffix]]

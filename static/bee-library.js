@@ -1,4 +1,5 @@
 (async () => {
+  const phraseModule = import('/bee-library-phrases.js?v=1');
   const proverbModule = import('/bee-library-proverbs.js?v=1');
   if (new URLSearchParams(location.search).get('tab') === 'proverbs') {
     document.querySelector('#words-view').hidden = true;
@@ -14,6 +15,21 @@
     }
     return;
   }
+  if (new URLSearchParams(location.search).get('tab') === 'phrases') {
+    document.querySelector('#words-view').hidden = true;
+    document.querySelector('#phrases-view').hidden = false;
+    document.querySelector('#words-tab').removeAttribute('aria-current');
+    document.querySelector('#phrases-tab').setAttribute('aria-current', 'page');
+    document.title = 'Slang & cụm từ · FluenBee';
+    try {
+      const { loadPhrases } = await phraseModule;
+      await loadPhrases();
+    } catch {
+      document.querySelector('#phrase-status').textContent = 'Chưa tải được danh sách cụm từ.';
+    }
+    return;
+  }
+  const { phraseRoots = new Set() } = await phraseModule.catch(() => ({}));
   const { relatedWords = new Set() } = await proverbModule.catch(() => ({}));
   const search = document.querySelector('#search');
   const groups = document.querySelector('#groups');
@@ -151,6 +167,11 @@
       link.href = '/bee-library.html?' + new URLSearchParams({tab:'proverbs', word:term});
       detail.append(link);
     }
+    if (phraseRoots.has(term)) {
+      const link = element('a', '🔗 Slang & cụm từ', 'word-proverbs');
+      link.href = '/bee-library.html?' + new URLSearchParams({tab:'phrases', word:term});
+      detail.append(link);
+    }
     const media = showMedia(term);
     if (media) detail.append(media);
     const count = clips.get(term)?.length;
@@ -187,6 +208,13 @@
       const arrow = element('i', '›');
       arrow.setAttribute('aria-hidden', 'true');
       row.type = 'button';
+      if (phraseRoots.has(term)) {
+        const badge = element('span', '🔗', 'proverb-badge');
+        badge.title = 'Có slang hoặc cụm từ liên quan';
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', badge.title);
+        label.append(' ', badge);
+      }
       row.append(label, element('span', meaning), arrow);
       row.setAttribute('aria-pressed', String(term === selected));
       row.onclick = () => {

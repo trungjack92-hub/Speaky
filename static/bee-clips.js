@@ -165,7 +165,10 @@
   const r=current();
   const back=$('library-return');
   back.hidden=!r?.topics?.includes('food');
-  if(!back.hidden)back.href='/bee-library.html?'+new URLSearchParams({q:r.phrase});
+  if(!back.hidden){
+   const target=r.library_view==='phrases' ? {tab:'phrases',word:r.library_root,q:r.phrase} : {q:r.phrase};
+   back.href='/bee-library.html?'+new URLSearchParams(target);
+  }
   $('empty').hidden=!!r;
   document.querySelector('aside').hidden=!r;
   panel();
