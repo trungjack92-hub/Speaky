@@ -1,4 +1,20 @@
 (async () => {
+  const proverbModule = import('/bee-library-proverbs.js?v=1');
+  if (new URLSearchParams(location.search).get('tab') === 'proverbs') {
+    document.querySelector('#words-view').hidden = true;
+    document.querySelector('#proverbs-view').hidden = false;
+    document.querySelector('#words-tab').removeAttribute('aria-current');
+    document.querySelector('#proverbs-tab').setAttribute('aria-current', 'page');
+    document.title = 'Ca dao & tục ngữ ẩm thực · FluenBee';
+    try {
+      const { loadProverbs } = await proverbModule;
+      loadProverbs();
+    } catch {
+      document.querySelector('#proverb-status').textContent = 'Chưa tải được danh sách câu.';
+    }
+    return;
+  }
+  const { relatedWords = new Set() } = await proverbModule.catch(() => ({}));
   const search = document.querySelector('#search');
   const groups = document.querySelector('#groups');
   const groupSelect = document.querySelector('#group-select');
@@ -130,6 +146,11 @@
     sentence.lang = 'en';
     detail.append(element('p', meaning, 'meaning'), sentence);
     if (featured[term]) detail.append(element('p', featured[term], 'translation'));
+    if (relatedWords.has(term)) {
+      const link = element('a', '📜 Ca dao & tục ngữ', 'word-proverbs');
+      link.href = '/bee-library.html?' + new URLSearchParams({tab:'proverbs', word:term});
+      detail.append(link);
+    }
     const media = showMedia(term);
     if (media) detail.append(media);
     const count = clips.get(term)?.length;
@@ -154,10 +175,19 @@
       const row = element('button', '', 'word');
       const word = element('strong', term);
       word.lang = 'en';
+      const label = element('div', '', 'word-label');
+      label.append(word);
+      if (relatedWords.has(term)) {
+        const badge = element('span', '📜', 'proverb-badge');
+        badge.title = 'Có ca dao hoặc tục ngữ liên quan';
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', badge.title);
+        label.append(' ', badge);
+      }
       const arrow = element('i', '›');
       arrow.setAttribute('aria-hidden', 'true');
       row.type = 'button';
-      row.append(word, element('span', meaning), arrow);
+      row.append(label, element('span', meaning), arrow);
       row.setAttribute('aria-pressed', String(term === selected));
       row.onclick = () => {
         selected = term;

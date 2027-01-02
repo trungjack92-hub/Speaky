@@ -6,8 +6,8 @@
 <title>Thư viện Ẩm thực · FluenBee</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/honey.css?v=white1">
-<link rel="stylesheet" href="/bee-library.css?v=suggest1">
-<script defer src="/bee-library.js?v=suggest1"></script>
+<link rel="stylesheet" href="/bee-library.css?v=proverbs1">
+<script defer src="/bee-library.js?v=proverbs1"></script>
 </head>
 <body>
 <header class="top">
@@ -15,7 +15,11 @@
   <p><span>Thư viện</span><span aria-hidden="true"> / </span><strong>Ẩm thực</strong></p>
   <a class="clips-home" href="/bee-clips.html?topic=food">Bee Clips ↗</a>
 </header>
-<main class="hub">
+<nav class="library-tabs" aria-label="Nội dung thư viện">
+  <a id="words-tab" href="/bee-library.html" aria-current="page">Từ vựng</a>
+  <a id="proverbs-tab" href="/bee-library.html?tab=proverbs">Ca dao &amp; tục ngữ</a>
+</nav>
+<main class="hub" id="words-view">
   <aside class="sidebar">
     <h2>Thư viện từ vựng</h2>
     <label class="group-label" for="group-select">Nhóm từ vựng</label>
@@ -38,6 +42,23 @@
     </div>
     <noscript>Bật JavaScript để xem thư viện từ vựng.</noscript>
   </div>
+</main>
+<main class="proverbs-view" id="proverbs-view" hidden>
+  <h1>Ca dao &amp; tục ngữ ẩm thực</h1>
+  <p class="proverbs-intro">Từ mâm cơm, chén nước đến chuyện ứng xử và tình cảm gia đình.</p>
+  <div id="proverb-scope" class="proverb-scope" hidden></div>
+  <div class="proverb-toolbar">
+    <label class="sr-only" for="proverb-search">Tìm câu ca dao, tục ngữ</label>
+    <input id="proverb-search" type="search" placeholder="Tìm theo câu hoặc ý nghĩa">
+    <label class="sr-only" for="proverb-type">Loại câu</label>
+    <select id="proverb-type">
+      <option value="">Tất cả</option>
+      <option value="ca-dao">Ca dao</option>
+      <option value="tuc-ngu">Tục ngữ</option>
+    </select>
+  </div>
+  <p id="proverb-status" aria-live="polite"></p>
+  <div id="proverb-list" class="proverb-list"></div>
 </main>
 <dialog id="suggest-word-dialog" aria-labelledby="suggest-word-title">
   <form id="suggest-word-form">

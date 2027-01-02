@@ -71,3 +71,25 @@ h1{font-size:clamp(1.9rem,4vw,3.05rem);letter-spacing:-.042em;line-height:1.12;m
 #suggested-word{width:100%;border:1px solid var(--bee-border);border-radius:8px;padding:9px;margin-top:5px}
 #suggest-word-status{font-size:.9rem;color:var(--bee-muted);margin:9px 0}
 #suggest-word-login{display:block;margin:0 0 9px}
+
+.library-tabs{display:flex;gap:6px;padding:8px clamp(14px,3vw,40px);border-bottom:1px solid var(--bee-border)}
+.library-tabs a{padding:6px 12px;border-radius:18px;color:var(--bee-ink);font-size:.9rem;font-weight:600}
+.library-tabs a[aria-current=page]{background:var(--bee-honey-soft);color:#644818}
+.proverbs-view{width:min(100% - 28px,1120px);margin:30px auto 45px}
+.proverbs-intro{margin:0 0 16px;color:var(--bee-muted)}
+.proverb-toolbar{display:flex;flex-wrap:wrap;gap:8px}
+.proverb-toolbar :is(input,select){padding:9px 12px;border:1px solid var(--bee-border);border-radius:9px}
+.proverb-toolbar input{width:min(100%,385px)}
+#proverb-status{color:var(--bee-muted);font-size:.9rem}
+.proverb-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.proverb-list article{border:1px solid var(--bee-border);border-radius:14px;padding:16px;background:var(--bee-white)}
+.saying-type{background:var(--bee-honey-soft);color:#644818;border-radius:16px;padding:3px 9px;font-size:.8rem;font-weight:650}
+.saying-quote{font-size:1.14rem;line-height:1.45;margin:11px 0 7px;white-space:pre-line}
+.saying-meaning{margin:0 0 10px;color:var(--bee-muted)}
+.saying-english-label{font-size:.79rem;font-weight:650;color:#644818;margin:0}
+.proverb-english{margin:3px 0 0}
+
+.word .proverb-badge{font-size:.8em;white-space:nowrap}
+.word-proverbs{display:inline-block;margin:0 0 12px;padding:6px 10px;border:1px solid var(--bee-honey-border);border-radius:9px;font-size:.86rem;font-weight:650}
+.proverb-scope{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 13px}
+.proverb-scope a{font-size:.9rem;text-decoration:underline}
