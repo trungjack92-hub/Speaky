@@ -1,0 +1,260 @@
+{
+  "topic": "food",
+  "groups": [
+    {
+      "name": "Vị và độ đậm",
+      "terms": [
+        [
+          "sweet",
+          "ngọt",
+          "The mango is naturally sweet."
+        ],
+        [
+          "salty",
+          "mặn",
+          "The soup is a little too salty."
+        ],
+        [
+          "sour",
+          "chua",
+          "This lime tastes sour."
+        ],
+        [
+          "spicy",
+          "cay",
+          "Is the curry very spicy?"
+        ],
+        [
+          "bitter",
+          "đắng",
+          "The coffee tastes bitter without milk."
+        ],
+        [
+          "mild",
+          "vị nhẹ, ít cay",
+          "Could I have a mild curry?"
+        ],
+        [
+          "bland",
+          "nhạt, thiếu vị",
+          "The broth tastes bland."
+        ],
+        [
+          "savory",
+          "vị mặn hoặc đậm đà, đối lập với vị ngọt",
+          "We ordered a savory pie."
+        ],
+        [
+          "umami",
+          "vị umami, vị ngọt thịt",
+          "Dried mushrooms add umami to the broth."
+        ]
+      ]
+    },
+    {
+      "name": "Kết cấu",
+      "terms": [
+        [
+          "crunchy",
+          "giòn rộp khi nhai",
+          "The carrots are still crunchy."
+        ],
+        [
+          "crispy",
+          "giòn rụm, thường nói về lớp ngoài",
+          "The chicken skin is crispy."
+        ],
+        [
+          "tender",
+          "mềm, dễ nhai",
+          "The beef is tender."
+        ],
+        [
+          "chewy",
+          "dai, cần nhai nhiều",
+          "These noodles are pleasantly chewy."
+        ],
+        [
+          "creamy",
+          "sánh mịn, béo như kem",
+          "The sauce is rich and creamy."
+        ],
+        [
+          "juicy",
+          "mọng nước",
+          "The peaches are sweet and juicy."
+        ]
+      ]
+    },
+    {
+      "name": "Độ tươi và độ chín",
+      "terms": [
+        [
+          "fresh",
+          "tươi",
+          "We use fresh herbs in the salad."
+        ],
+        [
+          "rotten",
+          "thối, đã hỏng",
+          "Throw away the rotten tomatoes."
+        ],
+        [
+          "stale",
+          "ỉu hoặc cũ, mất độ tươi",
+          "The bread went stale overnight."
+        ],
+        [
+          "ripe",
+          "chín, dùng cho trái cây",
+          "Are these avocados ripe yet?"
+        ],
+        [
+          "undercooked",
+          "chưa chín kỹ",
+          "The rice is still undercooked."
+        ],
+        [
+          "overcooked",
+          "nấu quá chín",
+          "The pasta is a little overcooked."
+        ]
+      ]
+    },
+    {
+      "name": "Khen và góp ý",
+      "terms": [
+        [
+          "delicious",
+          "ngon tuyệt",
+          "This soup is delicious."
+        ],
+        [
+          "tasty",
+          "ngon, có vị hấp dẫn",
+          "That was a really tasty lunch."
+        ],
+        [
+          "well seasoned",
+          "nêm vừa miệng",
+          "The grilled fish is well seasoned."
+        ],
+        [
+          "full of flavor",
+          "đậm đà, nhiều hương vị",
+          "The broth is full of flavor."
+        ],
+        [
+          "a bit too oily",
+          "hơi nhiều dầu",
+          "The fried noodles are a bit too oily for me."
+        ],
+        [
+          "could use a little more salt",
+          "có thể thêm một chút muối",
+          "The soup could use a little more salt."
+        ]
+      ]
+    },
+    {
+      "name": "Gia vị và rau thơm",
+      "terms": [
+        [
+          "black pepper",
+          "tiêu đen",
+          "Add a pinch of black pepper."
+        ],
+        [
+          "fish sauce",
+          "nước mắm",
+          "I added a splash of fish sauce."
+        ],
+        [
+          "paprika",
+          "bột ớt paprika",
+          "Sprinkle a little paprika over the potatoes."
+        ],
+        [
+          "cumin",
+          "hạt hoặc bột thì là Ai Cập",
+          "Toast the cumin before grinding it."
+        ],
+        [
+          "ginger",
+          "gừng",
+          "Add some grated ginger to the sauce."
+        ],
+        [
+          "coriander",
+          "rau mùi, ngò rí trong tiếng Anh Úc",
+          "Top the soup with fresh coriander."
+        ]
+      ]
+    },
+    {
+      "name": "Chế biến và nêm nếm",
+      "terms": [
+        [
+          "stir-fry",
+          "xào nhanh, đảo liên tục",
+          "Stir-fry the vegetables over high heat."
+        ],
+        [
+          "grill",
+          "nướng bằng vỉ hoặc nhiệt trực tiếp",
+          "Grill the fish for a few minutes on each side."
+        ],
+        [
+          "roast",
+          "nướng bằng nhiệt khô, thường trong lò",
+          "Roast the pumpkin until it is tender."
+        ],
+        [
+          "steam",
+          "hấp",
+          "Steam the dumplings until cooked through."
+        ],
+        [
+          "marinate",
+          "ướp cho thấm gia vị",
+          "Marinate the chicken for an hour."
+        ],
+        [
+          "season to taste",
+          "nêm cho vừa khẩu vị",
+          "Season the soup to taste before serving."
+        ],
+        [
+          "simmer",
+          "đun liu riu",
+          "Let the broth simmer for thirty minutes."
+        ]
+      ]
+    },
+    {
+      "name": "Gọi món và khẩu vị",
+      "terms": [
+        [
+          "on the side",
+          "để riêng, thường nói về sốt hoặc đồ ăn kèm",
+          "Could I have the dressing on the side?"
+        ],
+        [
+          "not too spicy",
+          "không quá cay",
+          "I'd like it spicy, but not too spicy."
+        ],
+        [
+          "contains peanuts",
+          "có chứa đậu phộng",
+          "This dessert contains peanuts."
+        ],
+        [
+          "food",
+          "đồ ăn, thực phẩm",
+          "The food here is delicious."
+        ]
+      ]
+    }
+  ]
+}
