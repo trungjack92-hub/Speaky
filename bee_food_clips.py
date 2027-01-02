@@ -22,7 +22,22 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes', 'priority cooking', 'priority reviews', 'priority tastings')
+PRIORITY_SEARCHES = {
+    'priority cooking': {
+        'tasty': 'easy delicious and tasty recipe cooking chef',
+        'crunchy': 'how to make crunchy fried chicken crispy coating chef',
+    },
+    'priority reviews': {
+        'tasty': 'food review "really tasty" restaurant first bite',
+        'crunchy': 'snack taste test "crunchy" food review',
+    },
+    'priority tastings': {
+        'tasty': 'cooking taste test "very tasty" easy recipe',
+        'crunchy': 'crispy crunchy roast potatoes cooking taste test',
+    },
+}
+
 FRESH_QUERIES = {
     'tasty': ('"so tasty" recipe shorts', '"really tasty" cooking shorts', '"tasty" restaurant food review shorts'),
     'crunchy': ('"crunchy" chips review', '"crunchy" fried chicken recipe shorts', '"so crunchy" snack taste test shorts'),
@@ -65,7 +80,9 @@ def lesson_templates():
 def search_round(provider, words, suffix):
     result_lists = []
     for term in words:
-        if suffix in ('spoken examples', 'chef demonstrations'):
+        if suffix in PRIORITY_SEARCHES:
+            query = PRIORITY_SEARCHES[suffix][term]
+        elif suffix in ('spoken examples', 'chef demonstrations'):
             query = SPOKEN_QUERIES[term][0 if suffix == 'spoken examples' else 1]
         elif suffix in ('short tastings', 'kitchen tutorials', 'food reactions'):
             query = FRESH_QUERIES[term][('short tastings', 'kitchen tutorials', 'food reactions').index(suffix)]
@@ -83,6 +100,9 @@ def search_round(provider, words, suffix):
         }
         if suffix == 'captioned library recipes':
             params.update(videoCaption='closedCaption', maxResults=8)
+        if suffix in PRIORITY_SEARCHES:
+            params.pop('videoDuration')
+            params.update(maxResults=35)
         found = provider.get('search', params)
         result_lists.append([row['id']['videoId'] for row in found if VIDEO_ID.fullmatch(row.get('id', {}).get('videoId', ''))])
     ids = list(dict.fromkeys(vid for batch in zip_longest(*result_lists) for vid in batch if vid))
@@ -105,7 +125,8 @@ def search_round(provider, words, suffix):
         language = snippet.get('defaultAudioLanguage', 'en').lower().split('-')[0]
         if not channel or not name or totals.get(channel, 0) >= 3:
             continue
-        if status.get('embeddable') is not True or status.get('privacyStatus') != 'public' or not 12 <= duration <= 236 or language != 'en':
+        max_duration = 720 if suffix in PRIORITY_SEARCHES else 236
+        if status.get('embeddable') is not True or status.get('privacyStatus') != 'public' or not 12 <= duration <= max_duration or language != 'en':
             continue
         totals[channel] = totals.get(channel, 0) + 1
         picked.append((video, channel, name, duration))
@@ -115,16 +136,28 @@ def search_round(provider, words, suffix):
 def scan_video(candidate, words, locate, transcribe):
     video, channel, name, duration = candidate
     findings = locate(video, duration, words)
-    if not any(type(findings.get(term)) is int and findings[term] >= 0 for term in words):
-        cues, _, _ = transcribe(video, 0, min(duration, 75))
+    missing = [term for term in words if type(findings.get(term)) is not int or findings[term] < 0]
+    if missing:
+        windows = [(0, min(duration, 75))]
+        if duration >= 150 and set(words) <= {'tasty', 'crunchy'}:
+            windows.append((duration - 75, duration))
         food = re.compile(r"\b(food|taste|flavou?r|sauce|dish|recipe|bite|snack|texture|chili|pepper|crispy|cook|chicken|dessert|sugar|salt|cheese|noodles|chocolate)\b", re.I)
-        spoken = ' '.join(cue['text'] for cue in cues if not cue.get('uncertain'))
-        if food.search(spoken):
-            for term in words:
+        for start, end in windows:
+            try:
+                cues, _, _ = transcribe(video, start, end)
+            except (HTTPException, ValueError):
+                continue
+            spoken = ' '.join(cue['text'] for cue in cues if not cue.get('uncertain'))
+            if not food.search(spoken):
+                continue
+            for term in list(missing):
                 for cue in cues:
                     if confirms_phrase(term, [cue]):
                         findings[term] = round((cue['start'] + cue['end']) / 2)
+                        missing.remove(term)
                         break
+            if not missing:
+                break
     result = {}
     for term in words:
         at = findings.get(term)
@@ -187,7 +220,9 @@ def run_food_verification(path, provider, locate, transcribe):
                 if not words:
                     return
                 is_library = suffix == 'captioned library recipes'
-                if not is_library:
+                if suffix in PRIORITY_SEARCHES:
+                    words = [word for word in words if word in PRIORITY_SEARCHES[suffix]]
+                elif not is_library:
                     words = [word for word in words if word in TERMS]
                 if not words:
                     continue
