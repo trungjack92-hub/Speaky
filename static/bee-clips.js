@@ -23,7 +23,7 @@
   function add(tag,text,parent=box){
    const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
   }
-  add('small',r.phrase);
+  document.querySelector('aside').scrollTop=0;
   add('h2',r.meaning);
   add('p',r.usage);
   add('strong',r.pattern);
@@ -95,7 +95,7 @@
   document.querySelector('aside').hidden=!r;
   panel();
   if(!r){dispose();history.replaceState(null,'','?q='+encodeURIComponent($('query').value));return}
-  $('counter').textContent='BEE CLIPS   /   '+(i+1)+' · '+rows.length;
+  $('counter').textContent=(i+1)+'/'+rows.length;
   $('phrase').textContent=r.phrase;
   $('prev').disabled=$('next').disabled=rows.length<2;
   history.replaceState(null,'','?q='+encodeURIComponent(r.phrase));
@@ -120,7 +120,7 @@
   rate=rate===1?.75:1;player.setPlaybackRate(rate);$('speed').textContent=rate+'×';
  };
  $('cc').onclick=()=>{
-  cc=!cc;$('cc').textContent=cc?'CC bật':'CC tắt';
+  cc=!cc;$('cc').textContent='CC';$('cc').setAttribute('aria-pressed',String(cc));
   if(ready){if(cc)player.loadModule('captions');else player.unloadModule('captions')}
  };
  const step=d=>{if(rows.length>1)show((index+d+rows.length)%rows.length)};

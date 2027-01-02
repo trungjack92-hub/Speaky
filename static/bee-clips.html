@@ -2,9 +2,9 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bee Clips · FluenBee</title><link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/lesson-discussion.css"><link rel="stylesheet" href="/honey.css">
-<link rel="stylesheet" href="/bee-clips.css?v=trios1">
+<link rel="stylesheet" href="/bee-clips.css?v=portrait1">
 <script defer src="/honey.js"></script><script defer src="/lesson-discussion.js?v=clips"></script>
-<script defer src="/bee-clips.js?v=trios1"></script></head>
+<script defer src="/bee-clips.js?v=portrait1"></script></head>
 <body class="speaky-app">
 <div class="bar"><a href="/#home"><img src="/bee-night.svg" alt="FluenBee"></a>
 <input type="search" id="query" maxlength="70" aria-label="Tìm cụm từ" placeholder="Tìm cụm từ tiếng Anh">
@@ -15,15 +15,20 @@
 <button id="queue" hidden>Đề xuất chờ duyệt</button>
 <small>Cuộn hoặc vuốt để chuyển cụm từ</small></nav>
 <section id="stage">
-<div class="heading"><div><small id="counter">Bee Clips</small><h1 id="phrase">Đang tải…</h1></div>
-<button id="prev" aria-label="Cụm trước">↑</button><button id="next" aria-label="Cụm tiếp">↓</button></div>
 <div id="screen"><div id="player"></div></div>
-<div id="choices" aria-label="Ba đoạn video"></div>
-<div class="actions"><button id="replay">↻ Phát lại</button><button id="speed">1×</button><button id="cc">CC</button><a id="source" target="_blank" rel="noopener">Video gốc ↗</a></div>
-<div id="notice" role="status"></div>
+<div class="rail">
+<button id="prev" aria-label="Cụm trước">↑</button><small id="counter"></small>
+<button id="next" aria-label="Cụm tiếp">↓</button>
+<button id="replay" title="Phát lại" aria-label="Phát lại">↻</button>
+<button id="speed" aria-label="Tốc độ">1×</button><button id="cc" title="Phụ đề">CC</button>
+<a id="source" target="_blank" rel="noopener" title="Video gốc" aria-label="Video gốc">YT</a>
+</div>
 <div id="empty" hidden><p>Chưa có cụm phù hợp với đủ ba video.</p><button class="pill" id="reset">Xem tất cả</button></div>
 </section>
-<aside><div class="tabs"><button id="words" class="selected">Từ vựng</button><button id="talk">Thảo luận</button></div>
+<aside><div class="lesson-head"><small>BEE CLIPS</small><h1 id="phrase">Đang tải…</h1>
+<div id="choices" aria-label="Ba đoạn video"></div>
+<div id="notice" role="status"></div></div>
+<div class="tabs"><button id="words" class="selected">Từ vựng</button><button id="talk">Thảo luận</button></div>
 <div id="content"></div></aside>
 </main>
 <dialog><form method="dialog"><button aria-label="Đóng">×</button></form><h2>Đề xuất cụm từ</h2><input id="suggestion" maxlength="70" placeholder="Ví dụ: take your time"><button id="submit" class="pill">Gửi</button><p id="response"></p></dialog>
