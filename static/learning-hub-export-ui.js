@@ -24,10 +24,10 @@
   }
   async function get(path){
     const r=await fetch(path,{credentials:'same-origin',cache:'no-store',method:'GET',headers:{Accept:'application/json'}});
-    if(r.status===401||r.status===403)throw Error('Phiên đăng nhập chưa hợp lệ. Về Speaky đăng nhập rồi tải lại.');
+    if(r.status===401||r.status===403)throw Error('Phiên đăng nhập chưa hợp lệ. Về FluenBee đăng nhập rồi tải lại.');
     if(!r.ok)throw Error('HTTP '+r.status);
     const contentType=r.headers.get('content-type')||'';
-    if(!contentType.includes('application/json'))throw Error('Đăng nhập Speaky rồi tải lại History.');
+    if(!contentType.includes('application/json'))throw Error('Đăng nhập FluenBee rồi tải lại History.');
     return r.json();
   }
   async function refresh(){
@@ -38,7 +38,7 @@
   function save(data){
     const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
     const href=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=href;a.download='Speaky-Learning-Hub-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),15000);
+    a.href=href;a.download='FluenBee-Learning-Hub-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),15000);
   }
   async function exportSelected(){
     if(busy||!selected.size)return;

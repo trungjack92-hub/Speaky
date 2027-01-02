@@ -289,7 +289,7 @@ def router_for(registry):
             "success_url":config[2]+"/?membership=success&order="+key,"cancel_url":config[2]+"/?membership=cancel",
             "client_reference_id":key,"metadata[speaky_order]":key,
             "line_items[0][price_data][currency]":"aud","line_items[0][price_data][unit_amount]":str(amount),
-            "line_items[0][price_data][product_data][name]":f"Speaky {credits} AI credits" if live else f"Speaky TEST {credits} credits",
+            "line_items[0][price_data][product_data][name]":f"FluenBee {credits} AI credits" if live else f"FluenBee TEST {credits} credits",
             "line_items[0][quantity]":"1"},key)
         url=session.get("url")
         if not valid_session(session,key,amount,live) or not isinstance(url,str) or not url.startswith("https://checkout.stripe.com/"):
