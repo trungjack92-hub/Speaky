@@ -1,0 +1,361 @@
+[
+  {
+    "lesson": {
+      "phrase": "the media",
+      "meaning": "Giới truyền thông",
+      "usage": "Dùng khi nói chung về báo chí và các tổ chức đưa tin.",
+      "pattern": "report something in the media",
+      "example": "The story gained attention in the media.",
+      "vi": "Câu chuyện thu hút sự chú ý của giới truyền thông.",
+      "second": "The media covered the election.",
+      "second_vi": "Giới truyền thông đưa tin về cuộc bầu cử.",
+      "topics": [
+        "news"
+      ]
+    },
+    "candidates": [
+      {
+        "video": "PgGKhsWhUu8",
+        "speaker": "Bill Ackman",
+        "offset": 2989000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/bill-ackman-transcript/"
+      },
+      {
+        "video": "qCbfTN-caFI",
+        "speaker": "Lex Fridman",
+        "offset": 2205000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/donald-trump-transcript/"
+      },
+      {
+        "video": "_bBRVNkAfkQ",
+        "speaker": "Irving Finkel",
+        "offset": 1961000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/irving-finkel-transcript/"
+      },
+      {
+        "video": "o3gbXDjNWyI",
+        "speaker": "Dan Houser",
+        "offset": 7648000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dan-houser-transcript/"
+      },
+      {
+        "video": "69lmLakvDdE",
+        "speaker": "Daniel Kokotajlo",
+        "offset": 359000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/daniel-kokotajlo-transcript/"
+      },
+      {
+        "video": "sG8u6owzad4",
+        "speaker": "Bassem Youssef",
+        "offset": 468000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/bassem-youssef-transcript/"
+      },
+      {
+        "video": "AF8DOS4C2KM",
+        "speaker": "Ben Shapiro",
+        "offset": 8364000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ben-shapiro-transcript/"
+      },
+      {
+        "video": "_1f-o0nqpEI",
+        "speaker": "Dylan Patel",
+        "offset": 3057000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/deepseek-dylan-patel-nathan-lambert-transcript/"
+      },
+      {
+        "video": "8NLzc9kobDk",
+        "speaker": "Javier Milei",
+        "offset": 3705000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/javier-milei-transcript/"
+      },
+      {
+        "video": "JN3KPFbWCy8",
+        "speaker": "Elon Musk",
+        "offset": 6824000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-4-transcript/"
+      }
+    ]
+  },
+  {
+    "lesson": {
+      "phrase": "sports",
+      "meaning": "Thể thao",
+      "usage": "Dùng để nói chung về các môn hoặc hoạt động thể thao.",
+      "pattern": "play / watch sports",
+      "example": "Do you play sports after work?",
+      "vi": "Bạn có chơi thể thao sau giờ làm không?",
+      "second": "I like watching sports with my friends.",
+      "second_vi": "Tôi thích xem thể thao cùng bạn bè.",
+      "topics": [
+        "sports"
+      ]
+    },
+    "candidates": [
+      {
+        "video": "AzzE7GOvYz8",
+        "speaker": "Ed Barnhart",
+        "offset": 4419000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ed-barnhart-transcript/"
+      },
+      {
+        "video": "ZPUtA3W-7_I",
+        "speaker": "Narendra Modi",
+        "offset": 5146000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/narendra-modi-transcript/"
+      },
+      {
+        "video": "l6USUAIKJls",
+        "speaker": "Khabib Nurmagomedov",
+        "offset": 523000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/khabib-nurmagomedov-transcript/"
+      },
+      {
+        "video": "e-gwvmhyU7A",
+        "speaker": "Lex Fridman",
+        "offset": 657000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/aravind-srinivas-transcript/"
+      },
+      {
+        "video": "NYFGCESmikA",
+        "speaker": "DHH",
+        "offset": 13078000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dhh-2-transcript/"
+      },
+      {
+        "video": "qCbfTN-caFI",
+        "speaker": "Donald Trump",
+        "offset": 130000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/donald-trump-transcript/"
+      },
+      {
+        "video": "9V6tWC4CdFQ",
+        "speaker": "Sundar Pichai",
+        "offset": 931000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/sundar-pichai-transcript/"
+      },
+      {
+        "video": "k7aQEqDbuf8",
+        "speaker": "Dana White",
+        "offset": 4650000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dana-white-transcript/"
+      },
+      {
+        "video": "_El9riy9Zjw",
+        "speaker": "Tulsi Gabbard",
+        "offset": 5049000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/tulsi-gabbard-transcript/"
+      },
+      {
+        "video": "sG8u6owzad4",
+        "speaker": "Bassem Youssef",
+        "offset": 4010000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/bassem-youssef-transcript/"
+      },
+      {
+        "video": "Kbk9BiPhm7o",
+        "speaker": "Lex Fridman",
+        "offset": 26984000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-and-neuralink-team-transcript/"
+      },
+      {
+        "video": "DcWqzZ3I2cY",
+        "speaker": "Jeff Bezos",
+        "offset": 5361000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/jeff-bezos-transcript/"
+      },
+      {
+        "video": "2oxdDKHdcM8",
+        "speaker": "Ivanka Trump",
+        "offset": 6037000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ivanka-trump-transcript/"
+      },
+      {
+        "video": "-HzgcbRXUK8",
+        "speaker": "Demis Hassabis",
+        "offset": 4634000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/demis-hassabis-2-transcript/"
+      }
+    ]
+  },
+  {
+    "lesson": {
+      "phrase": "music",
+      "meaning": "Âm nhạc",
+      "usage": "Dùng như danh từ không đếm được khi nói chung về âm nhạc.",
+      "pattern": "listen to / play music",
+      "example": "I listen to music on my way to work.",
+      "vi": "Tôi nghe nhạc trên đường đi làm.",
+      "second": "She plays music with her friends.",
+      "second_vi": "Cô ấy chơi nhạc cùng bạn bè.",
+      "topics": [
+        "music"
+      ]
+    },
+    "candidates": [
+      {
+        "video": "PgGKhsWhUu8",
+        "speaker": "Lex Fridman",
+        "offset": 490000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/bill-ackman-transcript/"
+      },
+      {
+        "video": "SvKv7D4pBjE",
+        "speaker": "Lex Fridman",
+        "offset": 790000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/norman-ohler-transcript/"
+      },
+      {
+        "video": "oFtjKbXKqbg",
+        "speaker": "Lex Fridman",
+        "offset": 11135000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/pieter-levels-transcript/"
+      },
+      {
+        "video": "tYrdMjVXyNg",
+        "speaker": "Lex Fridman",
+        "offset": 8139000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ben-shapiro-destiny-debate-transcript/"
+      },
+      {
+        "video": "XbPHojL_61U",
+        "speaker": "Neri Oxman",
+        "offset": 7330000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/neri-oxman-transcript/"
+      },
+      {
+        "video": "AzzE7GOvYz8",
+        "speaker": "Ed Barnhart",
+        "offset": 2956000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ed-barnhart-transcript/"
+      },
+      {
+        "video": "AF8DOS4C2KM",
+        "speaker": "Ben Shapiro",
+        "offset": 5298000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ben-shapiro-transcript/"
+      },
+      {
+        "video": "4iuepdI3wCU",
+        "speaker": "Charan Ranganath",
+        "offset": 10526000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/charan-ranganath-transcript/"
+      },
+      {
+        "video": "9qfwPv7clEw",
+        "speaker": "Tal Wilkenfeld",
+        "offset": 295000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/tal-wilkenfeld-transcript/"
+      },
+      {
+        "video": "o3gbXDjNWyI",
+        "speaker": "Dan Houser",
+        "offset": 378000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dan-houser-transcript/"
+      },
+      {
+        "video": "Kbk9BiPhm7o",
+        "speaker": "Lex Fridman",
+        "offset": 24339000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-and-neuralink-team-transcript/"
+      },
+      {
+        "video": "yEou104m_P0",
+        "speaker": "Andrew Callaghan",
+        "offset": 201000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/andrew-callaghan-transcript/"
+      },
+      {
+        "video": "1X_KdkoGxSs",
+        "speaker": "Benny Morris",
+        "offset": 9753000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/israel-palestine-debate-transcript/"
+      },
+      {
+        "video": "ZAzWPE9CItg",
+        "speaker": "Alex Kontorovich",
+        "offset": 4138000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/math-ai-crisis-transcript/"
+      },
+      {
+        "video": "r4wLXNydzeY",
+        "speaker": "John Mearsheimer",
+        "offset": 9959000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/john-mearsheimer-transcript/"
+      },
+      {
+        "video": "sG8u6owzad4",
+        "speaker": "Bassem Youssef",
+        "offset": 4280000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/bassem-youssef-transcript/"
+      },
+      {
+        "video": "vagyIcmIGOQ",
+        "speaker": "DHH",
+        "offset": 518000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dhh-david-heinemeier-hansson-transcript/"
+      },
+      {
+        "video": "2oxdDKHdcM8",
+        "speaker": "Lex Fridman",
+        "offset": 9593000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ivanka-trump-transcript/"
+      },
+      {
+        "video": "NYFGCESmikA",
+        "speaker": "DHH",
+        "offset": 18823000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dhh-2-transcript/"
+      },
+      {
+        "video": "Qp0rCU49lMs",
+        "speaker": "Michael Levin",
+        "offset": 5587000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/michael-levin-2-transcript/"
+      }
+    ]
+  }
+]
