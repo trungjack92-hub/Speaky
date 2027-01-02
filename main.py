@@ -3231,21 +3231,32 @@ def stop_discovery():
     discovery.stop.set()
 
 
-from bee_clips import clips
-from bee_context import search as context_search
+from phrase_lessons import LESSONS, suggestions
 
 
 @app.get('/api/bee-context')
-def bee_context(q: str = '', video: str = ''):
-    if len(q)>100 or len(video)>32:
-        raise HTTPException(422, 'Query too long')
-    return JSONResponse(context_search(lambda: db_for('admin'), q, video),
-                        headers={'Cache-Control':'no-store'})
-
-
 @app.get('/api/bee-clips')
-def bee_feed():
-    return list(clips(discovery.read()))
+def bee_feed(q: str = ''):
+    term = ' '.join(q.lower().replace('’', "'").split())
+    return [lesson for lesson in LESSONS if term in lesson['phrase']]
+
+
+class PhraseSuggestion(BaseModel):
+    phrase: str = Field(min_length=1, max_length=70)
+
+
+@app.post('/api/bee-suggestions')
+def suggest_phrase(body: PhraseSuggestion, request: Request):
+    if request.state.actor.role not in ('member', 'admin'):
+        raise HTTPException(401, 'Sign in')
+    return suggestions(DATA_DIR / 'phrase_suggestions.db', body.phrase)
+
+
+@app.get('/api/admin/bee-suggestions')
+def list_suggestions(request: Request):
+    if request.state.actor.role != 'admin':
+        raise HTTPException(403, 'Administrator only')
+    return suggestions(DATA_DIR / 'phrase_suggestions.db')
 
 
 @app.get('/api/discovery')
