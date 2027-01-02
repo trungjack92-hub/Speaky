@@ -396,6 +396,86 @@
     "spicy": {
       "src": "/bee-library-curry.webp",
       "alt": "Cà ri với ớt đỏ"
+    },
+    "mild": {
+      "sheet": "flavor-examples",
+      "cell": 0,
+      "alt": "Cà ri Nhật vị nhẹ với khoai tây và cà rốt"
+    },
+    "bland": {
+      "sheet": "flavor-examples",
+      "cell": 1,
+      "alt": "Người nếm thử bát nước dùng trong, nhạt vị"
+    },
+    "savory": {
+      "sheet": "flavor-examples",
+      "cell": 2,
+      "alt": "Bánh pie nhân thịt bò và nước xốt mặn"
+    },
+    "umami": {
+      "sheet": "flavor-examples",
+      "cell": 3,
+      "alt": "Nấm hương khô bên cạnh nước dùng nấm"
+    },
+    "stale": {
+      "sheet": "flavor-examples",
+      "cell": 4,
+      "alt": "Những lát bánh mì cũ khô cứng và vụn bánh"
+    },
+    "undercooked": {
+      "sheet": "flavor-examples",
+      "cell": 5,
+      "alt": "Hạt cơm còn lõi trắng cứng trên thìa"
+    },
+    "overcooked": {
+      "sheet": "flavor-examples",
+      "cell": 6,
+      "alt": "Mì xoắn mềm nhũn, dễ đứt vì nấu quá chín"
+    },
+    "delicious": {
+      "sheet": "flavor-examples",
+      "cell": 7,
+      "alt": "Người ăn mỉm cười khi nếm súp bí đỏ"
+    },
+    "tasty": {
+      "sheet": "meal-examples",
+      "cell": 0,
+      "alt": "Bữa trưa hấp dẫn với bánh mì kẹp gà nướng và salad"
+    },
+    "well seasoned": {
+      "sheet": "meal-examples",
+      "cell": 1,
+      "alt": "Phi lê cá nướng được nêm tiêu và rau thơm đều"
+    },
+    "full of flavor": {
+      "sheet": "meal-examples",
+      "cell": 2,
+      "alt": "Nước dùng đậm màu với hành nướng, tỏi và rau thơm"
+    },
+    "a bit too oily": {
+      "sheet": "meal-examples",
+      "cell": 3,
+      "alt": "Mì xào với lớp dầu đọng dưới đĩa"
+    },
+    "could use a little more salt": {
+      "sheet": "meal-examples",
+      "cell": 4,
+      "alt": "Một nhúm nhỏ muối được thêm vào súp sau khi nếm"
+    },
+    "not too spicy": {
+      "sheet": "meal-examples",
+      "cell": 5,
+      "alt": "Chỉ thêm một lát ớt nhỏ vào bát mì"
+    },
+    "contains peanuts": {
+      "sheet": "meal-examples",
+      "cell": 6,
+      "alt": "Kẹo đậu phộng cắt đôi để thấy hạt bên trong"
+    },
+    "food": {
+      "sheet": "meal-examples",
+      "cell": 7,
+      "alt": "Bàn ăn có nhiều món từ ngũ cốc, cá, rau và trái cây"
     }
   }
 }

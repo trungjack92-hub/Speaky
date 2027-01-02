@@ -148,7 +148,7 @@
   }
 
   try {
-    const response = await fetch('/bee-library-food.json?v=wordphotos1');
+    const response = await fetch('/bee-library-food.json?v=wordphotos2');
     if (!response.ok) throw new Error();
     library = await response.json();
   } catch {
