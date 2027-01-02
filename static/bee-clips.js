@@ -66,6 +66,24 @@
    setTimeout(()=>{if(rec.state==='recording')rec.stop()},15000);
   }catch{stream?.getTracks().forEach(t=>t.stop());notice('Cần quyền micro và trình duyệt hỗ trợ ghi âm')}
  }
+ function contextLink(text,video,label){
+  const a=document.createElement('a');
+  a.href='/bee-context.html?'+new URLSearchParams({q:text,from:video});
+  a.textContent=label||text;a.style.color='#f1d496';return a;
+ }
+ function captionLinks(host,c){
+  get('/api/bee-context?video='+encodeURIComponent(c.video)).then(rows=>{
+   if(!host.isConnected||!rows.length)return;
+   const heading=document.createElement('strong');heading.textContent='Phụ đề · Chọn từ để xem trong video khác';
+   host.append(heading);
+   for(const row of rows[0].segments){
+    const line=document.createElement('p');
+    for(const token of row.text.split(/([a-zA-Z]+(?:['’][a-zA-Z]+)?)/))
+     line.append(/^[a-zA-Z]/.test(token)?contextLink(token,c.video):token);
+    host.append(line);
+   }
+  }).catch(()=>{});
+ }
  function panel(){
   stop();
   const c=list[index],box=$('content');box.replaceChildren();
@@ -81,9 +99,8 @@
   const title=add('h2','');
   for(const token of c.title.split(/([a-zA-Z]+(?:['’][a-zA-Z]+)?)/)){
    if(!/^[a-zA-Z]/.test(token)){title.append(token);continue}
-   const word=add('a',token,title);
-   word.href='https://dictionary.cambridge.org/dictionary/english-vietnamese/'+encodeURIComponent(token.toLowerCase());
-   word.target='_blank';word.rel='noopener';word.title='Tra từ '+token;
+   const word=contextLink(token,c.video);title.append(word);
+   word.title='Bee Context · '+token;
   }
   const link=add('a',c.channel+' ↗');link.href='https://www.youtube.com/watch?v='+c.video;link.target='_blank';link.rel='noopener';
   const card=add('article','');
@@ -104,7 +121,13 @@
    add('strong','Đã lưu trên thiết bị');
    for(const [, ,word,def] of Object.values(examples))if(saved().includes('word:'+word))add('p',word+' · '+def);
   }
-  add('p','Chọn từ tiếng Anh trong tiêu đề để tra nghĩa trên Cambridge.');
+  const more=contextLink(phrase,c.video,'Xem “'+phrase+'” trong video khác ↗');
+  more.className='pill';box.append(more);
+  captionLinks(add('div',''),c);
+  add('p','Chọn từ trong tiêu đề để tìm trên Bee Context.');
+  const dict=add('a','Tra “'+phrase+'” trên Cambridge ↗');
+  dict.href='https://dictionary.cambridge.org/dictionary/english-vietnamese/'+encodeURIComponent(phrase);dict.target='_blank';dict.rel='noopener';
+  add('br','');
   add('button',onlySaved?'Tất cả clip':'♡ Clip đã lưu',box,filterSaved);
  }
  function show(i){
