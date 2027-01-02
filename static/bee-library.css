@@ -48,7 +48,8 @@ h1{font-size:clamp(1.9rem,4vw,3.05rem);letter-spacing:-.042em;line-height:1.12;m
 
 .media-cover{position:relative;margin:3px 0 15px;border-radius:10px;overflow:hidden}
 .media-cover .dish{margin:0}
-.group-photo{aspect-ratio:2/1;background-image:url('/bee-library-photos.webp');background-size:300% 300%;background-repeat:no-repeat}
+.term-photo{aspect-ratio:3/2;background-size:300% 300%;background-repeat:no-repeat}
 .preview-clip{position:absolute;left:12px;bottom:12px;padding:7px 12px;border:1px solid #aa956f;border-radius:8px;background:#191713ed;color:#fff2d3;cursor:pointer}
+.preview-clip.standalone{position:static}
 .preview-clip:hover{background:#382f20}
 .preview-player{display:block;width:100%;aspect-ratio:16/9;border:0;background:#080808}
