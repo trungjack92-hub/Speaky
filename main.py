@@ -127,7 +127,7 @@ async def protect(request: Request, call_next):
                 else:
                     request.state.suspended = True
         except HTTPException as exc:
-            if not public_discussion_read and not public_visual_read and path not in ('/api/community/feed','/api/discovery','/api/bee-clips','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
+            if not public_discussion_read and not public_visual_read and path not in ('/api/community/feed','/api/discovery','/api/bee-clips','/api/bee-context','/api/native-ads','/api/native-ads/event','/api/chat/login','/api/chat/register','/api/chat/logout'):
                 return JSONResponse({"detail":exc.detail}, status_code=exc.status_code)
     request.state.actor = actor
     if actor.role != "admin":
@@ -138,7 +138,7 @@ async def protect(request: Request, call_next):
                 return RedirectResponse('/login', status_code=303)
         else:
             guest_get = method in ('GET','HEAD') and (
-                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/bee-clips','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages','/api/chat/social/providers'))
+                not path.startswith('/api/') or public_discussion_read or public_visual_read or path in ('/api/community/feed','/api/discovery','/api/bee-clips','/api/bee-context','/api/native-ads','/api/auth/session','/api/chat/session','/api/chat/public-messages','/api/chat/social/providers'))
             guest_post = method == 'POST' and path in ('/login','/logout','/api/chat/login','/api/chat/register','/api/chat/logout','/api/auth/admin-login','/api/native-ads/event','/api/chat/social/start')
             if actor.role == 'guest' and path == '/api/chat/session':
                 return JSONResponse({"authenticated":False,"name":None},headers={"Cache-Control":"no-store"})
@@ -3232,6 +3232,15 @@ def stop_discovery():
 
 
 from bee_clips import clips
+from bee_context import search as context_search
+
+
+@app.get('/api/bee-context')
+def bee_context(q: str = '', video: str = ''):
+    if len(q)>100 or len(video)>32:
+        raise HTTPException(422, 'Query too long')
+    return JSONResponse(context_search(lambda: db_for('admin'), q, video),
+                        headers={'Cache-Control':'no-store'})
 
 
 @app.get('/api/bee-clips')

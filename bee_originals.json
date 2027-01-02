@@ -1,0 +1,420 @@
+[
+  {
+    "title": "Missed connection",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.47,
+        "text": "We missed the last train. What do we do now?",
+        "vi": "Mình lỡ chuyến tàu cuối rồi. Giờ làm sao đây?"
+      },
+      {
+        "start": 4.82,
+        "end": 9.54,
+        "text": "Let's figure out how to get home by bus.",
+        "vi": "Cùng tìm cách về nhà bằng xe buýt nhé."
+      }
+    ],
+    "duration": 9.89,
+    "video": "lesson-01"
+  },
+  {
+    "title": "A tricky recipe",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.98,
+        "text": "Can you help me figure out why this cake is so dry?",
+        "vi": "Bạn giúp mình tìm hiểu sao bánh khô thế được không?"
+      },
+      {
+        "start": 5.33,
+        "end": 9.05,
+        "text": "I think we left it in the oven too long.",
+        "vi": "Mình nghĩ ta để bánh trong lò lâu quá."
+      }
+    ],
+    "duration": 9.4,
+    "video": "lesson-02"
+  },
+  {
+    "title": "The morning meeting",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 5.62,
+        "text": "Did you figure out what went wrong with the order?",
+        "vi": "Bạn đã tìm ra đơn hàng gặp vấn đề gì chưa?"
+      },
+      {
+        "start": 5.97,
+        "end": 9.05,
+        "text": "Yes, we sent it to the wrong address.",
+        "vi": "Rồi, mình gửi nhầm địa chỉ."
+      }
+    ],
+    "duration": 9.4,
+    "video": "lesson-03"
+  },
+  {
+    "title": "Late at the studio",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 5.9,
+        "text": "It's almost midnight. Let's call it a day.",
+        "vi": "Sắp nửa đêm rồi. Hôm nay nghỉ thôi."
+      },
+      {
+        "start": 6.25,
+        "end": 11.39,
+        "text": "Good idea. We can finish the recording tomorrow.",
+        "vi": "Ý hay đấy. Mai mình thu âm nốt."
+      }
+    ],
+    "duration": 11.74,
+    "video": "lesson-04"
+  },
+  {
+    "title": "On the trail",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.92,
+        "text": "Should we keep going or call it a day?",
+        "vi": "Mình nên đi tiếp hay hôm nay nghỉ ở đây?"
+      },
+      {
+        "start": 4.27,
+        "end": 7.2,
+        "text": "Let's head back before it gets dark.",
+        "vi": "Quay về trước khi trời tối nhé."
+      }
+    ],
+    "duration": 7.55,
+    "video": "lesson-05"
+  },
+  {
+    "title": "A change of plans",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.29,
+        "text": "Can you pick me up at the station?",
+        "vi": "Bạn đến ga đón mình được không?"
+      },
+      {
+        "start": 3.64,
+        "end": 6.71,
+        "text": "Of course. I'm on my way now.",
+        "vi": "Được chứ. Mình đang trên đường đến đây."
+      }
+    ],
+    "duration": 7.06,
+    "video": "lesson-06"
+  },
+  {
+    "title": "Dinner for two",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 5.2,
+        "text": "I'm on my way home. Do we need anything?",
+        "vi": "Mình đang trên đường về. Có cần mua gì không?"
+      },
+      {
+        "start": 5.54,
+        "end": 8.78,
+        "text": "Could you pick up some bread for dinner?",
+        "vi": "Bạn mua ít bánh mì cho bữa tối được không?"
+      }
+    ],
+    "duration": 9.13,
+    "video": "lesson-07"
+  },
+  {
+    "title": "The spare key",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.29,
+        "text": "Where can I pick up the spare key?",
+        "vi": "Mình có thể lấy chìa khóa dự phòng ở đâu?"
+      },
+      {
+        "start": 3.64,
+        "end": 8.29,
+        "text": "I'll leave it at the front desk for you.",
+        "vi": "Mình sẽ để ở quầy lễ tân cho bạn."
+      }
+    ],
+    "duration": 8.64,
+    "video": "lesson-08"
+  },
+  {
+    "title": "First day at work",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.25,
+        "text": "Take your time. There's a lot to learn here.",
+        "vi": "Cứ từ từ nhé. Ở đây có nhiều thứ phải học."
+      },
+      {
+        "start": 4.59,
+        "end": 9.23,
+        "text": "Thanks. Can you show me how to log in?",
+        "vi": "Cảm ơn. Bạn chỉ mình cách đăng nhập được không?"
+      }
+    ],
+    "duration": 9.58,
+    "video": "lesson-09"
+  },
+  {
+    "title": "At the café",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.01,
+        "text": "Are you ready to order or do you need a minute?",
+        "vi": "Bạn gọi món luôn hay cần thêm chút thời gian?"
+      },
+      {
+        "start": 4.36,
+        "end": 8.32,
+        "text": "I need a minute. Can you come back later?",
+        "vi": "Mình cần thêm chút thời gian. Bạn quay lại sau được không?"
+      }
+    ],
+    "duration": 8.67,
+    "video": "lesson-10"
+  },
+  {
+    "title": "Choosing a gift",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 5.13,
+        "text": "I can't decide which one to buy.",
+        "vi": "Mình chưa quyết định được mua cái nào."
+      },
+      {
+        "start": 5.48,
+        "end": 8.78,
+        "text": "Take your time. We still have an hour.",
+        "vi": "Cứ từ từ. Mình vẫn còn một tiếng."
+      }
+    ],
+    "duration": 9.13,
+    "video": "lesson-11"
+  },
+  {
+    "title": "A quick question",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 5.0,
+        "text": "Do you have a minute to look at my report?",
+        "vi": "Bạn có chút thời gian xem báo cáo giúp mình không?"
+      },
+      {
+        "start": 5.34,
+        "end": 9.5,
+        "text": "Of course. Let's look at it together.",
+        "vi": "Tất nhiên rồi. Cùng xem nhé."
+      }
+    ],
+    "duration": 9.85,
+    "video": "lesson-12"
+  },
+  {
+    "title": "Final whistle",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.46,
+        "text": "What a close game! Did you see that last goal?",
+        "vi": "Trận đấu sát nút quá! Bạn thấy bàn cuối chứ?"
+      },
+      {
+        "start": 4.81,
+        "end": 7.73,
+        "text": "Yes, that really did make my day.",
+        "vi": "Có, bàn thắng đó làm mình vui cả ngày."
+      }
+    ],
+    "duration": 8.08,
+    "video": "lesson-13"
+  },
+  {
+    "title": "The home team",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.87,
+        "text": "It was a close game. We nearly lost.",
+        "vi": "Đó là trận đấu sát nút. Suýt nữa ta thua."
+      },
+      {
+        "start": 4.22,
+        "end": 7.2,
+        "text": "How did you work together so well?",
+        "vi": "Làm sao các bạn phối hợp ăn ý vậy?"
+      }
+    ],
+    "duration": 7.55,
+    "video": "lesson-14"
+  },
+  {
+    "title": "A new camera",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.5,
+        "text": "Can I try out your new camera at work?",
+        "vi": "Mình dùng thử máy ảnh mới của bạn ở chỗ làm được không?"
+      },
+      {
+        "start": 4.84,
+        "end": 9.31,
+        "text": "No worries. Just bring it back tomorrow.",
+        "vi": "Không sao. Mai mang trả là được."
+      }
+    ],
+    "duration": 9.66,
+    "video": "lesson-15"
+  },
+  {
+    "title": "The bike shop",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.89,
+        "text": "Can I try out this bike before I buy it?",
+        "vi": "Mình chạy thử xe này trước khi mua được không?"
+      },
+      {
+        "start": 4.24,
+        "end": 10.08,
+        "text": "Sure. Just don't go too far away.",
+        "vi": "Được chứ. Đừng đi xa quá nhé."
+      }
+    ],
+    "duration": 10.43,
+    "video": "lesson-16"
+  },
+  {
+    "title": "Local cooking",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.02,
+        "text": "What does this soup taste like?",
+        "vi": "Món súp này có vị thế nào?"
+      },
+      {
+        "start": 3.37,
+        "end": 8.97,
+        "text": "It reminds me of home, even though I'm far away.",
+        "vi": "Nó làm mình nhớ nhà dù mình đang ở rất xa."
+      }
+    ],
+    "duration": 9.32,
+    "video": "lesson-17"
+  },
+  {
+    "title": "At the market",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 4.29,
+        "text": "Can I taste one before I buy a box?",
+        "vi": "Mình nếm thử một quả trước khi mua cả hộp được không?"
+      },
+      {
+        "start": 4.64,
+        "end": 8.27,
+        "text": "No worries. That would make my day!",
+        "vi": "Được chứ. Thế thì mình vui lắm!"
+      }
+    ],
+    "duration": 8.62,
+    "video": "lesson-18"
+  },
+  {
+    "title": "Project launch",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 6.19,
+        "text": "Let's get down to work. Where do we start?",
+        "vi": "Bắt tay vào làm thôi. Bắt đầu từ đâu đây?"
+      },
+      {
+        "start": 6.54,
+        "end": 9.58,
+        "text": "Does it make sense to start with the budget?",
+        "vi": "Bắt đầu với ngân sách có hợp lý không?"
+      }
+    ],
+    "duration": 9.93,
+    "video": "lesson-19"
+  },
+  {
+    "title": "The new plan",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 6.32,
+        "text": "Before we get down to business, does the plan make sense?",
+        "vi": "Trước khi bàn việc chính, kế hoạch có hợp lý không?"
+      },
+      {
+        "start": 6.67,
+        "end": 11.01,
+        "text": "Yes. I'm on my way to the meeting now.",
+        "vi": "Có. Mình đang trên đường đi họp."
+      }
+    ],
+    "duration": 11.36,
+    "video": "lesson-20"
+  },
+  {
+    "title": "Window shopping",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.74,
+        "text": "Did anything catch your eye in the shop?",
+        "vi": "Trong cửa hàng có gì khiến bạn chú ý không?"
+      },
+      {
+        "start": 4.09,
+        "end": 7.25,
+        "text": "Yes, the little yellow bag by the window.",
+        "vi": "Có, chiếc túi nhỏ màu vàng bên cửa sổ."
+      }
+    ],
+    "duration": 7.6,
+    "video": "lesson-21"
+  },
+  {
+    "title": "The gallery",
+    "segments": [
+      {
+        "start": 0.52,
+        "end": 3.89,
+        "text": "Which painting was the first to catch your eye?",
+        "vi": "Bức tranh nào khiến bạn chú ý đầu tiên?"
+      },
+      {
+        "start": 4.24,
+        "end": 6.89,
+        "text": "The one with the boat in the rain.",
+        "vi": "Bức có con thuyền trong mưa."
+      }
+    ],
+    "duration": 7.24,
+    "video": "lesson-22"
+  }
+]
