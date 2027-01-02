@@ -127,8 +127,7 @@
       const focused=nav.contains(d.activeElement)?d.activeElement?.dataset?.hubKey:'';
       nav.replaceChildren(...keys.map(k=>makeItem(k,names[k]?.[2]||'•',label(k),active(sourceFor(k)),blocked(sourceFor(k)),()=>{if(dispatch(k))setOpen(false);})));
       const clips=makeItem('Bee Clips','▷','Bee Clips',false,false,()=>location.assign('/bee-clips.html'));
-      const context=makeItem('Bee Context','Aa','Bee Context',false,false,()=>location.assign('/bee-context.html'));
-      nav.firstElementChild?.after(clips,context);
+      nav.firstElementChild?.after(clips);
       if(virtualChat)nav.append(makeItem('Community Chat','▱',vi()?'Chat Room':'Chat Room',false,false,requestChat));
       if(focused)Array.from(nav.children).find(x=>x.dataset.hubKey===focused)?.focus();
       lastNav=navSignature;

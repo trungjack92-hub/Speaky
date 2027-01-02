@@ -1,0 +1,422 @@
+[
+  {
+    "phrase": "figure out",
+    "clips": [
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 211760,
+        "duration": 4296
+      },
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 65257,
+        "duration": 2966
+      },
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 280775,
+        "duration": 2976
+      }
+    ],
+    "meaning": "Tìm ra, hiểu ra",
+    "usage": "Dùng khi cần suy nghĩ hoặc điều tra để hiểu một vấn đề.",
+    "pattern": "figure out + what / how / why",
+    "example": "Can you figure out why the door won't open?",
+    "vi": "Bạn có tìm ra vì sao cửa không mở được không?"
+  },
+  {
+    "phrase": "it turns out",
+    "clips": [
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 97257,
+        "duration": 2966
+      },
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 882710,
+        "duration": 3589
+      },
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 655538,
+        "duration": 3298
+      }
+    ],
+    "meaning": "Hóa ra",
+    "usage": "Giới thiệu một kết quả vừa phát hiện, thường khác với dự đoán.",
+    "pattern": "It turns out (that) + mệnh đề",
+    "example": "It turns out we live on the same street.",
+    "vi": "Hóa ra chúng ta sống cùng phố."
+  },
+  {
+    "phrase": "a couple of",
+    "clips": [
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 92357,
+        "duration": 4361
+      },
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 180542,
+        "duration": 3736
+      },
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 865257,
+        "duration": 1966
+      }
+    ],
+    "meaning": "Hai hoặc vài",
+    "usage": "Diễn tả số lượng nhỏ, thường là hai, khi không cần nói con số chính xác.",
+    "pattern": "a couple of + danh từ số nhiều",
+    "example": "Give me a couple of minutes.",
+    "vi": "Cho mình vài phút nhé."
+  },
+  {
+    "phrase": "a little bit",
+    "clips": [
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 756713,
+        "duration": 4183
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 99120,
+        "duration": 4096
+      },
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 305101,
+        "duration": 4341
+      }
+    ],
+    "meaning": "Một chút",
+    "usage": "Chỉ lượng hoặc mức độ nhỏ, cũng có thể làm lời đề nghị nhẹ hơn.",
+    "pattern": "a little bit + tính từ / trạng từ",
+    "example": "Could you speak a little bit slower?",
+    "vi": "Bạn nói chậm hơn một chút được không?"
+  },
+  {
+    "phrase": "all the time",
+    "clips": [
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 846257,
+        "duration": 3266
+      },
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 889552,
+        "duration": 2870
+      },
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 558879,
+        "duration": 2880
+      }
+    ],
+    "meaning": "Suốt, thường xuyên",
+    "usage": "Nhấn mạnh việc lặp lại rất nhiều lần hoặc diễn ra liên tục.",
+    "pattern": "động từ + all the time",
+    "example": "We used to play here all the time.",
+    "vi": "Hồi đó chúng tôi thường xuyên chơi ở đây."
+  },
+  {
+    "phrase": "a lot of time",
+    "clips": [
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 393346,
+        "duration": 2871
+      },
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 391889,
+        "duration": 3720
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 159880,
+        "duration": 3456
+      }
+    ],
+    "meaning": "Nhiều thời gian",
+    "usage": "Nói về khoảng thời gian dài dành cho một việc.",
+    "pattern": "spend a lot of time + V-ing",
+    "example": "I spend a lot of time reading.",
+    "vi": "Mình dành nhiều thời gian để đọc sách."
+  },
+  {
+    "phrase": "access to",
+    "clips": [
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 566320,
+        "duration": 3216
+      },
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 40257,
+        "duration": 2200
+      },
+      {
+        "video": "RcGyVTAoXEU",
+        "speaker": "Kelly McGonigal",
+        "offset": 761237,
+        "duration": 3112
+      }
+    ],
+    "meaning": "Quyền hoặc khả năng tiếp cận",
+    "usage": "Nói về việc có thể sử dụng, lấy được hoặc tiếp cận một nguồn lực.",
+    "pattern": "have / get access to + danh từ",
+    "example": "Do guests have access to the pool?",
+    "vi": "Khách có được sử dụng hồ bơi không?"
+  },
+  {
+    "phrase": "in fact",
+    "clips": [
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 35753,
+        "duration": 1492
+      },
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 303723,
+        "duration": 1500
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 40200,
+        "duration": 2096
+      }
+    ],
+    "meaning": "Thực ra, trên thực tế",
+    "usage": "Bổ sung một sự thật để làm rõ hoặc sửa lại điều người nghe có thể đang nghĩ.",
+    "pattern": "In fact, + mệnh đề",
+    "example": "In fact, the museum is free on Sundays.",
+    "vi": "Thực ra bảo tàng miễn phí vào Chủ nhật."
+  },
+  {
+    "phrase": "heard of",
+    "clips": [
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 556257,
+        "duration": 3000
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 417080,
+        "duration": 1896
+      },
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 921355,
+        "duration": 2677
+      }
+    ],
+    "meaning": "Đã từng nghe nói đến",
+    "usage": "Dùng khi biết một người hay sự vật tồn tại, dù chưa chắc đã hiểu rõ.",
+    "pattern": "have you heard of + danh từ",
+    "example": "Have you heard of this author?",
+    "vi": "Bạn từng nghe nói đến tác giả này chưa?"
+  },
+  {
+    "phrase": "think about",
+    "clips": [
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 804977,
+        "duration": 3013
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 536560,
+        "duration": 3165
+      },
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 793469,
+        "duration": 2981
+      }
+    ],
+    "meaning": "Suy nghĩ về",
+    "usage": "Dành sự chú ý để cân nhắc một ý tưởng hoặc lựa chọn.",
+    "pattern": "think about + danh từ / V-ing",
+    "example": "Think about taking a later train.",
+    "vi": "Hãy cân nhắc đi chuyến tàu muộn hơn."
+  },
+  {
+    "phrase": "able to",
+    "clips": [
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 616520,
+        "duration": 2536
+      },
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 23257,
+        "duration": 3966
+      },
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 753600,
+        "duration": 3089
+      }
+    ],
+    "meaning": "Có thể, có khả năng",
+    "usage": "Nói về khả năng làm được một việc trong một hoàn cảnh cụ thể.",
+    "pattern": "be able to + động từ nguyên mẫu",
+    "example": "Will you be able to join us?",
+    "vi": "Bạn sẽ tham gia cùng chúng mình được chứ?"
+  },
+  {
+    "phrase": "one of the",
+    "clips": [
+      {
+        "video": "5MgBikgcWnY",
+        "speaker": "Josh Kaufman",
+        "offset": 132075,
+        "duration": 3409
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 606240,
+        "duration": 3496
+      },
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 286678,
+        "duration": 2906
+      }
+    ],
+    "meaning": "Một trong những",
+    "usage": "Chọn một thành viên từ một nhóm. Danh từ chỉ nhóm thường ở số nhiều.",
+    "pattern": "one of the + danh từ số nhiều",
+    "example": "This is one of the oldest shops in town.",
+    "vi": "Đây là một trong những cửa hàng lâu đời nhất thị trấn."
+  },
+  {
+    "phrase": "the way we",
+    "clips": [
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 193453,
+        "duration": 1440
+      },
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 550926,
+        "duration": 1650
+      },
+      {
+        "video": "qp0HIF3SfI4",
+        "speaker": "Simon Sinek",
+        "offset": 178257,
+        "duration": 1900
+      }
+    ],
+    "meaning": "Cách chúng ta…",
+    "usage": "Giới thiệu cách một nhóm người làm hoặc nhìn nhận điều gì.",
+    "pattern": "the way we + động từ",
+    "example": "Travel changes the way we see home.",
+    "vi": "Du lịch thay đổi cách chúng ta nhìn về quê nhà."
+  },
+  {
+    "phrase": "years ago",
+    "clips": [
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 13240,
+        "duration": 2560
+      },
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 397124,
+        "duration": 2783
+      },
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 180542,
+        "duration": 3736
+      }
+    ],
+    "meaning": "Nhiều năm trước",
+    "usage": "Đếm ngược từ hiện tại đến một thời điểm trong quá khứ, thường dùng với thì quá khứ đơn.",
+    "pattern": "số năm + years ago",
+    "example": "I moved here three years ago.",
+    "vi": "Tôi chuyển đến đây ba năm trước."
+  },
+  {
+    "phrase": "we need to",
+    "clips": [
+      {
+        "video": "iG9CE55wbtY",
+        "speaker": "Sir Ken Robinson",
+        "offset": 787780,
+        "duration": 2542
+      },
+      {
+        "video": "arj7oStGLkU",
+        "speaker": "Tim Urban",
+        "offset": 140912,
+        "duration": 2340
+      },
+      {
+        "video": "8jPQjjsBbIc",
+        "speaker": "Daniel Levitin",
+        "offset": 682000,
+        "duration": 3176
+      }
+    ],
+    "meaning": "Chúng ta cần…",
+    "usage": "Nêu một việc cả nhóm cần làm, thường để giải quyết vấn đề.",
+    "pattern": "we need to + động từ nguyên mẫu",
+    "example": "We need to check the address first.",
+    "vi": "Chúng ta cần kiểm tra địa chỉ trước."
+  }
+]
