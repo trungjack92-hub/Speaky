@@ -3231,7 +3231,7 @@ def stop_discovery():
     discovery.stop.set()
 
 
-from phrase_lessons import LESSONS, suggestions
+from phrase_lessons import LESSONS, suggestions, phrase_hearts
 
 
 @app.get('/api/bee-context')
@@ -3239,6 +3239,31 @@ from phrase_lessons import LESSONS, suggestions
 def bee_feed(q: str = ''):
     term = ' '.join(q.lower().replace('’', "'").split())
     return [lesson for lesson in LESSONS if term in lesson['phrase']]
+
+
+class ClipHeart(BaseModel):
+    clip: str = Field(max_length=48)
+    liked: bool
+
+
+@app.get('/api/bee-hearts')
+def bee_hearts(request: Request):
+    actor = request.state.actor
+    if actor.role not in ('admin', 'member'):
+        raise HTTPException(401, 'Sign in')
+    with closing(db_for(actor.owner)) as conn, conn:
+        result = phrase_hearts(conn)
+    return JSONResponse(result, headers={'Cache-Control':'private, no-store'})
+
+
+@app.post('/api/bee-hearts')
+def set_bee_heart(request: Request, body: ClipHeart):
+    actor = request.state.actor
+    if actor.role not in ('admin', 'member'):
+        raise HTTPException(401, 'Sign in')
+    with closing(db_for(actor.owner)) as conn, conn:
+        phrase_hearts(conn, body.clip, body.liked)
+    return {'ok': True}
 
 
 class PhraseSuggestion(BaseModel):

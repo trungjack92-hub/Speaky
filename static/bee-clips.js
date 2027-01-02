@@ -26,19 +26,63 @@
   add('small','Ví dụ của FluenBee',a);
   add('div',r.example,a);
   add('p',r.vi,a);
+  add('div',r.second,a);
+  add('p',r.second_vi,a);
   add('strong',r.pattern);
   add('p',r.usage);
-  const btn=add('button',saved().has(r.phrase)?'♥ Đã lưu':'♡ Lưu cụm từ');
-  btn.className='pill';
+  const btn=$('bookmark');
+  function updateBookmark(active){
+   btn.setAttribute('aria-pressed',String(active));
+   btn.querySelector('span').textContent=active?'Đã lưu':'Lưu cụm từ';
+  }
+  updateBookmark(saved().has(r.phrase));
   btn.onclick=()=>{
    const words=saved();
    words.has(r.phrase)?words.delete(r.phrase):words.add(r.phrase);
    try{localStorage.setItem(key,JSON.stringify([...words]))}catch{$('notice').textContent='Không thể lưu trên thiết bị này.';return}
-   if(savedOnly)filter();else btn.textContent=words.has(r.phrase)?'♥ Đã lưu':'♡ Lưu cụm từ';
+   if(savedOnly)filter();else updateBookmark(words.has(r.phrase));
   };
-  add('p','Bật CC để đọc phụ đề của video gốc.');
+
  }
+ const member=['admin','member'].includes(session.role);
+ const guestKey='bee-clip-hearts';
+ const clipID=c=>c.video+':'+c.offset;
+ let hearts=new Set(),loaded=false;
+ const pending=new Set();
+ function renderHeart(){
+  if(!cue())return;
+  const id=clipID(cue()),btn=$('heart'),active=hearts.has(id);
+  btn.setAttribute('aria-pressed',String(active));
+  btn.disabled=pending.has(id);
+  btn.title=active?'Bỏ tim video':'Thả tim video';
+ }
+ async function loadHearts(){
+  hearts=new Set(member?await get('/api/bee-hearts'):JSON.parse(localStorage.getItem(guestKey)||'[]'));
+  loaded=true;renderHeart();
+ }
+ loadHearts().catch(()=>{});
+ $('heart').onclick=async()=>{
+  if(!cue())return;
+  const clip=clipID(cue());
+  if(pending.has(clip))return;
+  pending.add(clip);renderHeart();
+  let liked;
+  try{
+   if(!loaded)await loadHearts();
+   liked=!hearts.has(clip);
+   liked?hearts.add(clip):hearts.delete(clip);
+   renderHeart();
+   if(member){
+    const r=await fetch('/api/bee-hearts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({clip,liked})});
+    if(!r.ok)throw Error();
+   }else localStorage.setItem(guestKey,JSON.stringify([...hearts]));
+  }catch{
+   if(liked!==undefined)liked?hearts.delete(clip):hearts.add(clip);
+   $('notice').textContent='Chưa lưu được lượt tim. Vui lòng thử lại.';
+  }finally{pending.delete(clip);renderHeart()}
+ };
  function controls(){
+  renderHeart();
   const clip=cue();
   dots.forEach((dot,i)=>{
    dot.setAttribute('aria-current',String(i===choice));
@@ -65,7 +109,7 @@
    onStateChange:e=>{
     if(e.target!==player||!cue()||(player.getVideoData?.()?.video_id && player.getVideoData().video_id!==cue().video))return;
     if(e.data===1)player.setPlaybackRate(rate);
-    if(e.data===0){if(choice<2)play(choice+1);else $('notice').textContent='Đã xem cả 3 đoạn. Cuộn xuống để học cụm tiếp theo.'}
+    if(e.data===0&&choice+1<current().clips.length)play(choice+1);
    },
    onError:()=>{$('notice').textContent='Video chưa phát được. Chọn đoạn khác hoặc mở video gốc.'},
    onAutoplayBlocked:()=>{$('notice').textContent='Nhấn phát trên video để bắt đầu.'}
@@ -131,7 +175,12 @@
    e.clientY>=r.top-24 && e.clientY<=r.bottom+24);
  });
  document.addEventListener('mouseleave',()=>viewer.classList.remove('over'));
- const dots=Array.from($('dots').children);
+ const dots=(all[0]?.clips||[]).map((_,i)=>{
+  const dot=document.createElement('button');
+  dot.setAttribute('aria-label','Đoạn '+(i+1));
+  $('dots').append(dot);
+  return dot;
+ });
  function shiftClip(d){
   if(current())play((choice+d+dots.length)%dots.length);
  }
@@ -178,7 +227,7 @@
   if(!['member','admin'].includes(session.role)){join();return}
   if(ready)player.pauseVideo();
   $('suggestion').value=$('query').value;
-  $('response').textContent='Cụm từ sẽ được xét duyệt khi có đủ ba đoạn video.';
+  $('response').textContent='Cụm từ sẽ được xét duyệt khi có đủ bảy đoạn video.';
   dialog.showModal();$('suggestion').focus();
  };
  $('submit').onclick=async()=>{
