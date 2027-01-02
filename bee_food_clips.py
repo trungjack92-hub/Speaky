@@ -21,7 +21,15 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions')
+FRESH_QUERIES = {
+    'tasty': ('"so tasty" recipe shorts', '"really tasty" cooking shorts', '"tasty" restaurant food review shorts'),
+    'crunchy': ('"crunchy" chips review', '"crunchy" fried chicken recipe shorts', '"so crunchy" snack taste test shorts'),
+    'salty': ('"too salty" review shorts', '"salty" snack tasting shorts', '"salty" tasting chips review'),
+    'sweet': ('"too sweet" taste test shorts', '"sweet" fruit taste test shorts', '"sweet" dessert tasting shorts'),
+    'sour': ('"sour" taste test shorts', '"sour" food recipe shorts', '"sour" snack review shorts'),
+    'spicy': ('"too spicy" noodles shorts', '"spicy" curry tasting shorts', '"spicy" food review shorts'),
+}
 SPOKEN_QUERIES = {
     'tasty': ('"so tasty" food shorts', '"really tasty" easy recipe'),
     'crunchy': ('"so crunchy" snack review', '"nice and crunchy" cooking'),
@@ -52,13 +60,15 @@ def search_round(provider, words, suffix):
     for term in words:
         if suffix in ('spoken examples', 'chef demonstrations'):
             query = SPOKEN_QUERIES[term][0 if suffix == 'spoken examples' else 1]
+        elif suffix in ('short tastings', 'kitchen tutorials', 'food reactions'):
+            query = FRESH_QUERIES[term][('short tastings', 'kitchen tutorials', 'food reactions').index(suffix)]
         else:
             query = f'"{term}" {suffix}'
         found = provider.get('search', {
             'part': 'id', 'type': 'video', 'q': query,
             'videoDuration': 'short', 'videoEmbeddable': 'true',
             'regionCode': 'AU', 'relevanceLanguage': 'en', 'safeSearch': 'strict',
-            'maxResults': 22, 'fields': 'items(id/videoId)',
+            'maxResults': 32 if suffix in ('short tastings', 'kitchen tutorials', 'food reactions') else 22, 'fields': 'items(id/videoId)',
         })
         result_lists.append([row['id']['videoId'] for row in found if VIDEO_ID.fullmatch(row.get('id', {}).get('videoId', ''))])
     ids = list(dict.fromkeys(vid for batch in zip_longest(*result_lists) for vid in batch if vid))
@@ -169,7 +179,7 @@ def run_food_verification(path, provider, locate, transcribe):
                         return
                     with db:
                         db.execute('INSERT INTO discovery VALUES (?,?)', (round_index, json.dumps(candidates)))
-                remaining = [candidate for candidate in candidates if candidate[0] not in scanned][:44]
+                remaining = [candidate for candidate in candidates if candidate[0] not in scanned][:60]
                 for index in range(0, len(remaining), 4):
                     definitions = pending()
                     if not definitions:
