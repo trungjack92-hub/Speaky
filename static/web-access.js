@@ -36,7 +36,7 @@
    if(!isMember())return;
    membership=await json('/api/membership');membershipLabel();return membership;
  }
- async function showProfile(){
+ async function showProfile(editName=false){
    const dialog=node('dialog',undefined,'home-dialog member-profile');
    dialog.setAttribute('aria-label','My profile');
    const status=node('p','Loading profile…','home-status');
@@ -57,8 +57,8 @@
        name.textContent=nickname.trim()||profile.name;
        initial.textContent=Array.from(name.textContent)[0]?.toUpperCase()||'•';
      }
-     preview(profile.nickname);
-     identity.append(name,node('small','Community name · '+profile.name));
+     preview(profile.name);
+     identity.append(name);
      intro.append(initial,identity);
      const form=node('form'),fields={};
      function field(key,title,limit,tag='input'){
@@ -72,12 +72,22 @@
        label.append(input);
        form.append(label);
      }
-     field('nickname','Preferred name',60);
+     field('name','Public display name / Tên công khai',30);
+     fields.name.required=true;
+     fields.name.minLength=2;
+     form.append(node('small','Shown on your dashboard, chat history and comments. Other profile details stay private.'));
+     if(profile.nickname && profile.nickname!==profile.name){
+       form.append(button('Use my preferred name / Dùng tên riêng',()=>{
+         fields.name.value=profile.nickname;
+         fields.name.dispatchEvent(new Event('input',{bubbles:true}));
+       }));
+     }
+     field('nickname','Private preferred name / Tên riêng',60);
      field('language','Native language',60);
      field('level','English level (CEFR)',0,'select');
      field('goal','Learning goal',160,'textarea');
      field('bio','About me',280,'textarea');
-     fields.nickname.oninput=()=>preview(fields.nickname.value);
+     fields.name.oninput=()=>preview(fields.name.value);
      const save=node('button','Save profile','profile-save');
      save.type='submit';
      form.append(save);
@@ -88,17 +98,35 @@
        for(const input of form.elements)input.disabled=true;
        status.textContent='Saving…';
        try{
-         const saved=await json('/api/me/profile',data,{'X-Speaky-Account':state.accountKey});
+         const headers={'X-Speaky-Account':state.accountKey};
+         const publicName=data.name.trim();
+         delete data.name;
+         const changed=publicName!==profile.name;
+         if(changed){
+           const result=await json('/api/chat/display-name',{name:publicName},headers);
+           profile.name=result.name;
+           fields.name.value=result.name;
+           $('accountLabel').textContent=state.name=result.name;
+         }
+         const saved=await json('/api/me/profile',data,headers);
+         saved.name=profile.name;
          for(const key in fields)fields[key].value=saved[key];
-         preview(saved.nickname);
+         preview(profile.name);
+         state.name=profile.name;
+         $('accountLabel').textContent=state.name;
          status.textContent='Profile saved.';
+         if(changed)location.reload();
        }catch(error){status.textContent=error.message}
        finally{for(const input of form.elements)input.disabled=false}
      };
      status.textContent='';
      dialog.insertBefore(intro,status);
-     dialog.insertBefore(node('small','Only you can see these details. Your chat name stays the same.'),status);
+
      dialog.insertBefore(form,status);
+     if(editName===true){
+       fields.name.focus();
+       fields.name.select();
+     }
    }catch(error){status.textContent=error.message}
  }
  async function showMembership(){
@@ -143,7 +171,15 @@
    if(state.suspended){$('accessSignIn').textContent='Web access suspended';$('accessSignIn').title='Contact the site administrator to restore access.'}
    $('adminSignIn').hidden=isMember()||!state.public;
    $('accountLabel').hidden=!isMember();$('accountLabel').textContent=state.name||'';
-   if(state.role==='member')$('accountLabel').after(button('My profile',showProfile));
+   if(state.role==='member'){
+     const label=$('accountLabel');
+     const edit=button(state.name,()=>showProfile(true));
+     edit.id=label.id;
+     edit.className=label.className;
+     edit.title='Edit display name / Đổi tên hiển thị';
+     label.replaceWith(edit);
+     edit.after(button('My profile',showProfile));
+   }
    $('webLogout').hidden=!isMember();
    $('aiSettings').hidden=state.role!=='admin';
    $('adminControl').hidden=state.role!=='admin';

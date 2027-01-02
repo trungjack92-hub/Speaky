@@ -30,6 +30,7 @@ UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 REACTIONS = ("heart", "thanks", "laugh", "wow", "sad", "clap")
 # Only the documented iOS endpoints are reachable through the proxy.
 ROUTES = {
+    ("POST", "display-name"),
     ("POST", "web-social-session"), ("POST", "register"), ("POST", "login"), ("POST", "logout"), ("POST", "web-admin-session"), ("POST", "web-lesson-discussion"),
     ("GET", "session"), ("GET", "public-messages"), ("GET", "messages?reactions=2"), ("POST", "messages"), ("POST", "helpful"),
     ("POST", "reactions"), ("POST", "reports"), ("POST", "blocks"),
@@ -272,7 +273,37 @@ class Reaction(MessageID):
 @router.get("/session")
 def chat_session(request: Request):
     s = _session(request)
-    return _reply({"authenticated": bool(s), "name": s["name"] if s else None})
+    actor = getattr(request.state, "actor", None)
+    name = actor.name if actor and actor.role == "member" else s["name"] if s else None
+    return _reply({"authenticated": bool(s), "name": name})
+
+
+class DisplayName(BaseModel):
+    name: str = Field(min_length=2, max_length=30)
+
+
+@router.post("/display-name")
+def change_display_name(request: Request, body: DisplayName):
+    actor = request.state.actor
+    session = _session(request)
+    if actor.role != "member" or not session:
+        raise HTTPException(403, "Member sign-in required")
+    if request.headers.get("X-Speaky-Account") != actor.owner:
+        raise HTTPException(409, "Account changed. Reload before editing.")
+    token = session["token"]
+    try:
+        result = upstream("POST", "display-name", body={"name":body.name}, token=token)
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            raise HTTPException(409, "Tên đã được dùng. Choose a different name.") from None
+        if exc.status_code == 400:
+            raise HTTPException(400, "Use 2–30 letters, numbers, spaces or - _ . '") from None
+        raise
+    if not isinstance(result, dict) or not _valid_name(result.get("name")):
+        raise HTTPException(502, "Unexpected display name response")
+    with _identity_lock:
+        _identity_cache.pop(hashlib.sha256(token.encode()).hexdigest(), None)
+    return _reply({"name":result["name"]})
 
 
 @router.post("/register")
