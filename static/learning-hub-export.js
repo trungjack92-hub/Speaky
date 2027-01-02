@@ -1,4 +1,4 @@
-/* Speaky Learning Hub bridge V1 — authenticated, read-only export. */
+/* FluenBee Learning Hub bridge V1 — authenticated, read-only export. */
 (function(root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -90,7 +90,7 @@
     const overview=obj(a.overview);
     const infographic=typeof data.infographic==='string'?safeUrl(data.infographic):safeUrl(a.infographic);
     const what=source==='omny'||/^(audio|podcast|omny)$/i.test(kind)?'Audio':'Video';
-    const item={id:'speaky-'+id.toLowerCase(),title,category:category(data,a,row),kind:what,url,duration:duration(data,row),description:lines(first(overview.summary, data.summary, a.summary, data.description),overview.takeaway),transcript:transcript(data,a),words:vocabulary(data,a),qa:questions(data,a),exercises:exercises(data,a),mindmap:mapText(data,a),infographic,status:'Chưa học',notes:!url&&what==='Audio'?'Audio riêng tư vẫn được lưu tại Speaky. Mở lại trong History nếu cần nghe bản gốc.':'',sample:false};
+    const item={id:'speaky-'+id.toLowerCase(),title,category:category(data,a,row),kind:what,url,duration:duration(data,row),description:lines(first(overview.summary, data.summary, a.summary, data.description),overview.takeaway),transcript:transcript(data,a),words:vocabulary(data,a),qa:questions(data,a),exercises:exercises(data,a),mindmap:mapText(data,a),infographic,status:'Chưa học',notes:!url&&what==='Audio'?'Audio riêng tư vẫn được lưu tại FluenBee. Mở lại trong History nếu cần nghe bản gốc.':'',sample:false};
     return item;
   }
   function historyRows(payload) {

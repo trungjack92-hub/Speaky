@@ -7,12 +7,12 @@ from openai import OpenAI
 load_dotenv()
 
 st.set_page_config(
-    page_title="Speaky - Audio English Coach",
+    page_title="FluenBee - Audio English Coach",
     page_icon="🎧",
     layout="wide"
 )
 
-st.title("🎧 Speaky")
+st.title("🎧 FluenBee")
 st.subheader("Your Personal Audio English Coach")
 
 st.write(
@@ -95,7 +95,7 @@ if audio_file:
                 )
 
                 instructions = f"""
-You are Speaky, an expert English conversation coach.
+You are FluenBee, an expert English conversation coach.
 
 Analyse the following spoken English conversation.
 

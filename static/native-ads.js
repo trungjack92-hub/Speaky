@@ -1,4 +1,4 @@
-/* Speaky Native Ads V2.1 — Home, vocabulary and Listening Lab. */
+/* FluenBee Native Ads V2.1 — Home, vocabulary and Listening Lab. */
 (() => {
  'use strict';
  const topics=['General','Food & Drink','Travel','News','Sports','Music','Technology','Workplace','Australian English','Daily Life','Entertainment','Business','Science','Podcasts'];
@@ -51,7 +51,7 @@
   const cover=el('div','native-ad-cover');
   const img=el('img','native-ad-image');img.src=c.image;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>{img.hidden=true;cover.classList.add('native-ad-fallback')};cover.append(img);
   const body=el('div','native-ad-body'),brand=el('div','native-ad-brand');
-  brand.append(el('strong','',c.sponsor),el('span','native-ad-tag',c.house?tr('Speaky promotion','Giới thiệu từ Speaky'):tr('Sponsored','Được tài trợ')));
+  brand.append(el('strong','',c.sponsor),el('span','native-ad-tag',c.house?tr('FluenBee promotion','Giới thiệu từ FluenBee'):tr('Sponsored','Được tài trợ')));
   const title=el('h3','native-ad-title',vi()?(c.title_vi||c.title):c.title);title.title=title.textContent;
   const desc=el('p','native-ad-description',vi()?(c.description_vi||c.description):c.description);
   const action=el('a','native-ad-cta',c.url==='#homeSearch'?tr('Explore lessons','Khám phá bài học'):tr('Learn more','Tìm hiểu thêm'));
@@ -187,7 +187,7 @@
    const c=current||fresh(),form=el('form','native-ad-form'),fields={},cats=el('fieldset','native-ad-categories');
    editor.replaceChildren(form);form.append(el('h3','',current?current.sponsor:tr('New campaign','Chiến dịch mới')));
    const label=(name,input)=>{const l=el('label','',name);l.append(input);form.append(l);};
-   for(const [key,name] of [['enabled','Enabled'],['house','Speaky house promotion (not paid)']]){
+   for(const [key,name] of [['enabled','Enabled'],['house','FluenBee house promotion (not paid)']]){
     const input=el('input');input.type='checkbox';input.checked=c[key];fields[key]=input;label(name,input);
    }
    for(const [key,name] of [['sponsor','Advertiser'],['title','Headline (EN)'],['title_vi','Headline (VI)'],['description','Description (EN)'],['description_vi','Description (VI)'],['image','Image URL'],['url','Destination URL'],['start_date','Start date (Melbourne)'],['end_date','End date (inclusive)']]){

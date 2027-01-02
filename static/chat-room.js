@@ -1,4 +1,4 @@
-/* Speaky Web Chat Room — the Swift iOS API contract, through the same-origin Web proxy. */
+/* FluenBee Web Chat Room — the Swift iOS API contract, through the same-origin Web proxy. */
 (() => {
   'use strict';
   const ranks = [
@@ -162,7 +162,7 @@
         this.rankButton.hidden=true;this.layout.replaceChildren();
         const retry=node('div','cr-auth cr-session-retry');
         retry.append(node('h2','',this.t('Could not check your session','Chưa kiểm tra được phiên đăng nhập')),
-          node('p','',e.status===401?this.t('Your Web session may have expired. Reload the page to sign in to Speaky.','Phiên Web có thể đã hết hạn. Tải lại trang để đăng nhập Speaky.'):this.t('Check your connection and retry. You do not need to re-enter your community credentials yet.','Kiểm tra kết nối và thử lại. Chưa cần nhập lại tài khoản cộng đồng.')),
+          node('p','',e.status===401?this.t('Your Web session may have expired. Reload the page to sign in to FluenBee.','Phiên Web có thể đã hết hạn. Tải lại trang để đăng nhập FluenBee.'):this.t('Check your connection and retry. You do not need to re-enter your community credentials yet.','Kiểm tra kết nối và thử lại. Chưa cần nhập lại tài khoản cộng đồng.')),
           makeButton(this.t('Retry connection','Thử kết nối lại'),'cr-primary',()=>this.checkSession()));
         this.layout.append(retry);
       } finally {this.sessionChecking=false}

@@ -12,7 +12,7 @@ from contextlib import closing
 from urllib.parse import urlsplit
 
 DEMO_IMAGE = '/native-ads-demo.webp'
-DEFAULT = dict(enabled=True, sponsor='Speaky', title='Learn English from real conversations',
+DEFAULT = dict(enabled=True, sponsor='FluenBee', title='Learn English from real conversations',
                title_vi='Học tiếng Anh từ những cuộc trò chuyện thực tế',
                description='Discover fresh videos and practise with the community.',
                description_vi='Khám phá video mới và luyện tập cùng cộng đồng.',

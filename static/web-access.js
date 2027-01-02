@@ -12,7 +12,7 @@
      const d=await json('/api/chat/social/providers');
      if(!Array.isArray(d.providers)||!d.providers.length||!container.isConnected)return;
      const group=node('div');group.style.display='grid';group.style.gap='8px';group.style.marginTop='12px';
-     group.append(node('p',link?'Link another sign-in method to this account.':'Already a Speaky member? Sign in using your password first, then link Google or Facebook in Membership.'));
+     group.append(node('p',link?'Link another sign-in method to this account.':'Already a FluenBee member? Sign in using your password first, then link Google or Facebook in Membership.'));
      const status=node('small','');status.setAttribute('role','status');
      for(const provider of d.providers){
        if(!['google','facebook'].includes(provider))continue;
@@ -133,7 +133,7 @@
    if(state.role!=='member'||membershipDialog?.open)return;
    const dialog=node('dialog',undefined,'home-dialog admin-dialog'),body=node('div'),status=node('p','Loading membership…','home-status');
    membershipDialog=dialog;
-   dialog.append(node('h2','Speaky Membership'),status,body,button('Close',()=>dialog.close()));
+   dialog.append(node('h2','FluenBee Membership'),status,body,button('Close',()=>dialog.close()));
    dialog.addEventListener('close',()=>{dialog.remove();membershipDialog=null});
    document.body.append(dialog);dialog.showModal();
    try{

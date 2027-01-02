@@ -166,7 +166,7 @@ def start(request:Request,body:Start):
 
 def page(message, status=200):
     # No third-party assets; authorization code and state never rendered.
-    body='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Speaky sign-in</title><style>body{font:16px system-ui;background:#f4f6f9;color:#183242;max-width:440px;margin:12vh auto;padding:24px}a{display:inline-block;background:#176e89;color:white;border-radius:8px;padding:12px 20px;text-decoration:none}</style><h1>Speaky</h1><p>'+html.escape(message)+'</p><a href="/">Continue to Speaky</a></html>'
+    body='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>FluenBee sign-in</title><style>body{font:16px system-ui;background:#f4f6f9;color:#183242;max-width:440px;margin:12vh auto;padding:24px}a{display:inline-block;background:#176e89;color:white;border-radius:8px;padding:12px 20px;text-decoration:none}</style><h1>FluenBee</h1><p>'+html.escape(message)+'</p><a href="/">Continue to FluenBee</a></html>'
     response=HTMLResponse(body,status_code=status,headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"})
     response.delete_cookie(COOKIE,path=CALLBACK,httponly=True,secure=True,samesite="lax")
     return response
@@ -190,7 +190,7 @@ def callback(request:Request):
         if link:
             if not isinstance(result,dict) or result.get("linked") is not True:
                 raise HTTPException(502,"Could not link social login")
-            return page("Social login linked. Your original Speaky account and learning history are unchanged.")
+            return page("Social login linked. Your original FluenBee account and learning history are unchanged.")
         issued=chat._issue_chat_cookie(request,result)
         response=page("Signed in successfully.")
         # Transfer only the newly issued first-party chat session cookie.
@@ -199,4 +199,4 @@ def callback(request:Request):
                 response.raw_headers.append((k,v))
         return chat.clear_admin_cookie(response,request)
     except HTTPException as exc:
-        return page("This social account conflicts with an existing account. Sign in to your original Speaky account and choose Link Google/Facebook." if exc.status_code==409 else "Social sign-in could not be completed. Please return to Speaky and retry.",exc.status_code)
+        return page("This social account conflicts with an existing account. Sign in to your original FluenBee account and choose Link Google/Facebook." if exc.status_code==409 else "Social sign-in could not be completed. Please return to FluenBee and retry.",exc.status_code)

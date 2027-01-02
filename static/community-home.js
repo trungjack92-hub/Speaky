@@ -1,4 +1,4 @@
-/* Speaky's private Community Home pilot. No sample cards, no automatic publication. */
+/* FluenBee's private Community Home pilot. No sample cards, no automatic publication. */
 (() => {
  'use strict';
  const idPattern=/^[a-f0-9]{32}$/;
@@ -163,7 +163,7 @@
    const dialog=n('dialog','home-dialog'),form=n('form','home-publish-form');v.dialog=dialog;
    const title=n('h2','','Publish a saved lesson'),close=btn('×','home-icon-btn',()=>dialog.close());close.setAttribute('aria-label','Close');
    const heading=n('div','home-dialog-heading');heading.append(title,close);
-   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson metadata will be public after approval. YouTube lesson materials are shared only after an administrator records permission; otherwise viewers get a restricted video preview. Do not publish private information.':'Select a saved lesson to share within this private Speaky website. Review its contents first.');
+   const notice=n('p','',window.SpeakyAuth?.public()?'Your lesson metadata will be public after approval. YouTube lesson materials are shared only after an administrator records permission; otherwise viewers get a restricted video preview. Do not publish private information.':'Select a saved lesson to share within this private FluenBee website. Review its contents first.');
    const search=n('input');search.type='search';search.placeholder='Search saved lessons';search.setAttribute('aria-label','Search saved lessons');
    const lessonLabel=n('label','','Lesson'),select=n('select');select.required=true;lessonLabel.append(select);
    const picker=topicPicker(preset?.topics||[]);const topicLabel=picker.field;
