@@ -49,4 +49,4 @@ client update is needed for social buttons, checkout UX and balance display. Use
 with social-only accounts cannot sign in on the current native email/password UI.
 Disable the flag on Render to return to legacy quotas if staging fails.
 A network interruption or hard crash after debit may require reconciliation;
-no automatic cash refunds or live Stripe mode. Test credits stay isolated.
+cash refunds are manual. Test credits stay isolated. See STRIPE.md for live web checkout.
