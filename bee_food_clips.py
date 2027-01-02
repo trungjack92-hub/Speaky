@@ -21,7 +21,15 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations')
+SPOKEN_QUERIES = {
+    'tasty': ('"so tasty" food shorts', '"really tasty" easy recipe'),
+    'crunchy': ('"so crunchy" snack review', '"nice and crunchy" cooking'),
+    'salty': ('"too salty" taste test', '"a little salty" food review'),
+    'sweet': ('"too sweet" dessert review', '"so sweet" fruit taste test'),
+    'sour': ('"too sour" taste test', '"so sour" food challenge'),
+    'spicy': ('"so spicy" food review', '"too spicy" taste test'),
+}
 
 
 def lesson_templates():
@@ -42,8 +50,12 @@ def lesson_templates():
 def search_round(provider, words, suffix):
     result_lists = []
     for term in words:
+        if suffix in ('spoken examples', 'chef demonstrations'):
+            query = SPOKEN_QUERIES[term][0 if suffix == 'spoken examples' else 1]
+        else:
+            query = f'"{term}" {suffix}'
         found = provider.get('search', {
-            'part': 'id', 'type': 'video', 'q': f'"{term}" {suffix}',
+            'part': 'id', 'type': 'video', 'q': query,
             'videoDuration': 'short', 'videoEmbeddable': 'true',
             'regionCode': 'AU', 'relevanceLanguage': 'en', 'safeSearch': 'strict',
             'maxResults': 22, 'fields': 'items(id/videoId)',
@@ -79,6 +91,13 @@ def search_round(provider, words, suffix):
 def scan_video(candidate, words, locate, transcribe):
     video, channel, name, duration = candidate
     findings = locate(video, duration, words)
+    if duration <= 75 and not any(type(findings.get(term)) is int and findings[term] >= 0 for term in words):
+        cues, _, _ = transcribe(video, 0, duration)
+        for term in words:
+            for cue in cues:
+                if confirms_phrase(term, [cue]):
+                    findings[term] = round((cue['start'] + cue['end']) / 2)
+                    break
     result = {}
     for term in words:
         at = findings.get(term)
