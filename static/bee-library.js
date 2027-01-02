@@ -8,12 +8,12 @@
   const query = new URLSearchParams(location.search);
   const clips = new Map();
   const featured = {
-    spicy: ['/ˈspaɪ.si/', 'Món cà ri có cay lắm không?'],
-    salty: ['/ˈsɒl.ti/', 'Món súp hơi mặn quá.'],
-    sweet: ['/swiːt/', 'Quả xoài có vị ngọt tự nhiên.'],
-    sour: ['/saʊə/', 'Quả chanh này có vị chua.'],
-    crunchy: ['/ˈkrʌn.tʃi/', 'Cà rốt vẫn còn giòn.'],
-    tasty: ['/ˈteɪ.sti/', 'Đó là một bữa trưa rất ngon.'],
+    spicy: 'Món cà ri có cay lắm không?',
+    salty: 'Món súp hơi mặn quá.',
+    sweet: 'Quả xoài có vị ngọt tự nhiên.',
+    sour: 'Quả chanh này có vị chua.',
+    crunchy: 'Cà rốt vẫn còn giòn.',
+    tasty: 'Đó là một bữa trưa rất ngon.',
   };
   let clipStatus = 'loading';
   let currentGroup = '';
@@ -73,6 +73,40 @@
     return cover.childElementCount ? cover : null;
   }
 
+  function showPronunciation(term) {
+    const ipa = library.pronunciations?.[term];
+    if (!ipa) return;
+    const row = element('div', '', 'pronunciation');
+    const text = element('span', '/' + ipa + '/', 'ipa');
+    text.lang = 'en-fonipa';
+    row.append(text);
+    if ('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+      const button = element('button', 'Nghe cách đọc', 'speak-word');
+      button.type = 'button';
+      button.setAttribute('aria-label', 'Nghe cách đọc ' + term);
+      button.onclick = () => {
+        speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(term);
+        const preferred = speechSynthesis.getVoices();
+        const voice = preferred.find(item => item.lang.toLowerCase() === 'en-gb')
+          || preferred.find(item => item.lang.toLowerCase() === 'en-au')
+          || preferred.find(item => item.lang.toLowerCase().startsWith('en'));
+        if (voice) utterance.voice = voice;
+        utterance.lang = voice?.lang || 'en-GB';
+        utterance.rate = 0.88;
+        utterance.onerror = e => {
+          if (e.error !== 'interrupted' && e.error !== 'canceled') {
+            button.textContent = 'Không phát được. Thử lại';
+          }
+        };
+        button.textContent = 'Nghe cách đọc';
+        speechSynthesis.speak(utterance);
+      };
+      row.append(button);
+    }
+    detail.append(row);
+  }
+
   function showDetail([term, meaning, example]) {
     const title = element('div', '', 'detail-head');
     const name = element('h2', term);
@@ -91,11 +125,11 @@
     updateSave();
     title.append(name, save);
     detail.replaceChildren(title);
-    if (featured[term]) detail.append(element('p', featured[term][0], 'pronunciation'));
+    showPronunciation(term);
     const sentence = element('p', example, 'example');
     sentence.lang = 'en';
     detail.append(element('p', meaning, 'meaning'), sentence);
-    if (featured[term]) detail.append(element('p', featured[term][1], 'translation'));
+    if (featured[term]) detail.append(element('p', featured[term], 'translation'));
     const media = showMedia(term);
     if (media) detail.append(media);
     const count = clips.get(term)?.length;
@@ -148,7 +182,7 @@
   }
 
   try {
-    const response = await fetch('/bee-library-food.json?v=wordphotos2');
+    const response = await fetch('/bee-library-food.json?v=ipa1');
     if (!response.ok) throw new Error();
     library = await response.json();
   } catch {

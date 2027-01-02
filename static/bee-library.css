@@ -53,3 +53,8 @@ h1{font-size:clamp(1.9rem,4vw,3.05rem);letter-spacing:-.042em;line-height:1.12;m
 .preview-clip.standalone{position:static}
 .preview-clip:hover{background:#382f20}
 .preview-player{display:block;width:100%;aspect-ratio:16/9;border:0;background:#080808}
+
+.pronunciation{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.ipa{font-weight:500}
+.speak-word{border:1px solid var(--bee-honey-border);border-radius:20px;background:var(--bee-honey-soft);color:var(--bee-ink);padding:5px 10px;font-size:.85rem;cursor:pointer}
+.speak-word:hover{background:var(--bee-honey)}

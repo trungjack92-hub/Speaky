@@ -106,6 +106,11 @@ def search_round(provider, words, suffix):
         found = provider.get('search', params)
         result_lists.append([row['id']['videoId'] for row in found if VIDEO_ID.fullmatch(row.get('id', {}).get('videoId', ''))])
     ids = list(dict.fromkeys(vid for batch in zip_longest(*result_lists) for vid in batch if vid))
+    max_duration = 720 if suffix in PRIORITY_SEARCHES else 236
+    return video_candidates(provider, ids, max_duration)
+
+
+def video_candidates(provider, ids, max_duration, max_per_channel=3):
     details = {}
     for index in range(0, len(ids), 50):
         rows = provider.get('videos', {
@@ -123,14 +128,20 @@ def search_round(provider, words, suffix):
         duration = seconds(row.get('contentDetails', {}).get('duration'))
         status = row.get('status', {})
         language = snippet.get('defaultAudioLanguage', 'en').lower().split('-')[0]
-        if not channel or not name or totals.get(channel, 0) >= 3:
+        if not channel or not name or totals.get(channel, 0) >= max_per_channel:
             continue
-        max_duration = 720 if suffix in PRIORITY_SEARCHES else 236
         if status.get('embeddable') is not True or status.get('privacyStatus') != 'public' or not 12 <= duration <= max_duration or language != 'en':
             continue
         totals[channel] = totals.get(channel, 0) + 1
         picked.append((video, channel, name, duration))
     return picked
+
+
+def publisher_candidates(provider):
+    file = Path(__file__).with_name('bee_food_editorial_candidates.json')
+    sources = json.loads(file.read_text())
+    ids = list(dict.fromkeys(video for source in sources for video in source['videos']))
+    return video_candidates(provider, ids, max_duration=720, max_per_channel=9)
 
 
 def scan_video(candidate, words, locate, transcribe):
@@ -215,12 +226,15 @@ def run_food_verification(path, provider, locate, transcribe):
             return [term for term in templates if not any(row['phrase'] == term for row in LESSONS)]
 
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for round_index, suffix in enumerate(SEARCH_SUFFIXES):
+            rounds = [(-1, 'publisher recipes'), *enumerate(SEARCH_SUFFIXES)]
+            for round_index, suffix in rounds:
                 words = pending()
                 if not words:
                     return
                 is_library = suffix == 'captioned library recipes'
-                if suffix in PRIORITY_SEARCHES:
+                if suffix == 'publisher recipes':
+                    words = [word for word in words if word in ('tasty', 'crunchy')]
+                elif suffix in PRIORITY_SEARCHES:
                     words = [word for word in words if word in PRIORITY_SEARCHES[suffix]]
                 elif not is_library:
                     words = [word for word in words if word in TERMS]
@@ -231,7 +245,7 @@ def run_food_verification(path, provider, locate, transcribe):
                     candidates = json.loads(stored[0])
                 else:
                     try:
-                        candidates = search_round(provider, words, suffix)
+                        candidates = publisher_candidates(provider) if suffix == 'publisher recipes' else search_round(provider, words, suffix)
                     except DiscoveryError as error:
                         if error.code == 'youtube_http_429':
                             raise
@@ -256,4 +270,4 @@ def run_food_verification(path, provider, locate, transcribe):
                         with db:
                             db.execute('INSERT OR REPLACE INTO scanned VALUES (?,?)', (candidate[0], json.dumps(result)))
                         collect(result)
-                print(f'Bee Clips food round {round_index+1}: {[(word,len(clips[word])) for word in pending()]}', flush=True)
+                print(f'Bee Clips food round {suffix}: {[(word,len(clips[word])) for word in pending()]}', flush=True)
