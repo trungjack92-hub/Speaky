@@ -22,8 +22,12 @@ TERMS = {
     'sour': ('a slightly sour taste', 'This yogurt has a slightly sour taste.', 'Sữa chua này hơi chua.'),
     'spicy': ('mild, medium or spicy', 'Could I have it less spicy?', 'Cho mình món này ít cay hơn được không?'),
 }
-SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes', 'priority cooking', 'priority reviews', 'priority tastings')
+SEARCH_SUFFIXES = ('recipe taste test', 'cooking food review', 'chef recipe tasting', 'spoken examples', 'chef demonstrations', 'short tastings', 'kitchen tutorials', 'food reactions', 'ingredient reviews', 'captioned library recipes', 'priority cooking', 'priority reviews', 'priority tastings', 'tasty street food', 'tasty home cooks', 'tasty restaurant reviews')
 PRIORITY_SEARCHES = {
+    'tasty street food': {'tasty': '"tasty" street food taste test english food review'},
+    'tasty home cooks': {'tasty': '"so tasty" spoken easy home cooking taste recipe'},
+    'tasty restaurant reviews': {'tasty': '"pretty tasty" food tasting restaurant review'},
+
     'priority cooking': {
         'tasty': 'easy delicious and tasty recipe cooking chef',
         'crunchy': 'how to make crunchy fried chicken crispy coating chef',
@@ -152,6 +156,9 @@ def scan_video(candidate, words, locate, transcribe):
         windows = [(0, min(duration, 75))]
         if duration >= 150 and set(words) <= {'tasty', 'crunchy'}:
             windows.append((duration - 75, duration))
+            if words == ['tasty']:
+                center = duration // 2
+                windows.append((center - 37, center + 38))
         food = re.compile(r"\b(food|taste|flavou?r|sauce|dish|recipe|bite|snack|texture|chili|pepper|crispy|cook|chicken|dessert|sugar|salt|cheese|noodles|chocolate)\b", re.I)
         for start, end in windows:
             try:
