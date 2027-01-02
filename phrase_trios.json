@@ -55,7 +55,11 @@
     "example": "Can you figure out why the door won't open?",
     "vi": "Bạn có tìm ra vì sao cửa không mở được không?",
     "second": "We need to figure out a cheaper way to travel.",
-    "second_vi": "Chúng ta cần tìm ra cách đi lại tiết kiệm hơn."
+    "second_vi": "Chúng ta cần tìm ra cách đi lại tiết kiệm hơn.",
+    "topics": [
+      "office",
+      "life"
+    ]
   },
   {
     "phrase": "it turns out",
@@ -113,7 +117,10 @@
     "example": "It turns out we live on the same street.",
     "vi": "Hóa ra chúng ta sống cùng phố.",
     "second": "It turns out the tickets were free.",
-    "second_vi": "Hóa ra vé được phát miễn phí."
+    "second_vi": "Hóa ra vé được phát miễn phí.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "a couple of",
@@ -171,7 +178,10 @@
     "example": "Give me a couple of minutes.",
     "vi": "Cho mình vài phút nhé.",
     "second": "I'll be back in a couple of days.",
-    "second_vi": "Vài ngày nữa mình sẽ về."
+    "second_vi": "Vài ngày nữa mình sẽ về.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "a little bit",
@@ -229,7 +239,10 @@
     "example": "Could you speak a little bit slower?",
     "vi": "Bạn nói chậm hơn một chút được không?",
     "second": "I'm a little bit nervous about tomorrow.",
-    "second_vi": "Mình hơi lo về ngày mai."
+    "second_vi": "Mình hơi lo về ngày mai.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "all the time",
@@ -287,7 +300,10 @@
     "example": "We used to play here all the time.",
     "vi": "Hồi đó chúng tôi thường xuyên chơi ở đây.",
     "second": "My keys go missing all the time.",
-    "second_vi": "Mình để thất lạc chìa khóa suốt."
+    "second_vi": "Mình để thất lạc chìa khóa suốt.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "a lot of time",
@@ -345,7 +361,10 @@
     "example": "I spend a lot of time reading.",
     "vi": "Mình dành nhiều thời gian để đọc sách.",
     "second": "It takes a lot of time to build trust.",
-    "second_vi": "Cần nhiều thời gian để xây dựng lòng tin."
+    "second_vi": "Cần nhiều thời gian để xây dựng lòng tin.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "access to",
@@ -403,7 +422,11 @@
     "example": "Do guests have access to the pool?",
     "vi": "Khách có được sử dụng hồ bơi không?",
     "second": "Students get free access to the library.",
-    "second_vi": "Sinh viên được sử dụng thư viện miễn phí."
+    "second_vi": "Sinh viên được sử dụng thư viện miễn phí.",
+    "topics": [
+      "tech",
+      "business"
+    ]
   },
   {
     "phrase": "in fact",
@@ -461,7 +484,10 @@
     "example": "In fact, the museum is free on Sundays.",
     "vi": "Thực ra bảo tàng miễn phí vào Chủ nhật.",
     "second": "I thought he was new. In fact, he trained our whole team.",
-    "second_vi": "Mình tưởng anh ấy là người mới. Thực ra anh ấy đã đào tạo cả đội."
+    "second_vi": "Mình tưởng anh ấy là người mới. Thực ra anh ấy đã đào tạo cả đội.",
+    "topics": [
+      "science"
+    ]
   },
   {
     "phrase": "heard of",
@@ -519,7 +545,10 @@
     "example": "Have you heard of this author?",
     "vi": "Bạn từng nghe nói đến tác giả này chưa?",
     "second": "I've never heard of that restaurant.",
-    "second_vi": "Mình chưa từng nghe nói đến nhà hàng đó."
+    "second_vi": "Mình chưa từng nghe nói đến nhà hàng đó.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "think about",
@@ -577,7 +606,10 @@
     "example": "Think about taking a later train.",
     "vi": "Hãy cân nhắc đi chuyến tàu muộn hơn.",
     "second": "Let me think about your offer.",
-    "second_vi": "Cho mình suy nghĩ về lời đề nghị của bạn nhé."
+    "second_vi": "Cho mình suy nghĩ về lời đề nghị của bạn nhé.",
+    "topics": [
+      "office"
+    ]
   },
   {
     "phrase": "able to",
@@ -635,7 +667,10 @@
     "example": "Will you be able to join us?",
     "vi": "Bạn sẽ tham gia cùng chúng mình được chứ?",
     "second": "I wasn't able to reach her yesterday.",
-    "second_vi": "Hôm qua mình không liên lạc được với cô ấy."
+    "second_vi": "Hôm qua mình không liên lạc được với cô ấy.",
+    "topics": [
+      "life"
+    ]
   },
   {
     "phrase": "one of the",
@@ -693,7 +728,10 @@
     "example": "This is one of the oldest shops in town.",
     "vi": "Đây là một trong những cửa hàng lâu đời nhất thị trấn.",
     "second": "One of the windows is still open.",
-    "second_vi": "Vẫn còn một cửa sổ đang mở."
+    "second_vi": "Vẫn còn một cửa sổ đang mở.",
+    "topics": [
+      "other"
+    ]
   },
   {
     "phrase": "the way we",
@@ -751,7 +789,10 @@
     "example": "Travel changes the way we see home.",
     "vi": "Du lịch thay đổi cách chúng ta nhìn về quê nhà.",
     "second": "This app changed the way we learn English.",
-    "second_vi": "Ứng dụng này đã thay đổi cách chúng mình học tiếng Anh."
+    "second_vi": "Ứng dụng này đã thay đổi cách chúng mình học tiếng Anh.",
+    "topics": [
+      "tech"
+    ]
   },
   {
     "phrase": "years ago",
@@ -809,7 +850,10 @@
     "example": "I moved here three years ago.",
     "vi": "Tôi chuyển đến đây ba năm trước.",
     "second": "We first met ten years ago.",
-    "second_vi": "Chúng mình gặp nhau lần đầu cách đây mười năm."
+    "second_vi": "Chúng mình gặp nhau lần đầu cách đây mười năm.",
+    "topics": [
+      "other"
+    ]
   },
   {
     "phrase": "we need to",
@@ -867,6 +911,521 @@
     "example": "We need to check the address first.",
     "vi": "Chúng ta cần kiểm tra địa chỉ trước.",
     "second": "We need to leave before rush hour.",
-    "second_vi": "Chúng ta cần đi trước giờ cao điểm."
+    "second_vi": "Chúng ta cần đi trước giờ cao điểm.",
+    "topics": [
+      "office"
+    ]
+  },
+  {
+    "phrase": "food",
+    "clips": [
+      {
+        "video": "v1X9Fqs5a14",
+        "speaker": "Lex Fridman",
+        "offset": 10310000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/larry-lawton-transcript/"
+      },
+      {
+        "video": "NYFGCESmikA",
+        "speaker": "DHH",
+        "offset": 18545000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dhh-2-transcript/"
+      },
+      {
+        "video": "9qfwPv7clEw",
+        "speaker": "Tal Wilkenfeld",
+        "offset": 2548000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/tal-wilkenfeld-transcript/"
+      },
+      {
+        "video": "tYrdMjVXyNg",
+        "speaker": "Ben Shapiro",
+        "offset": 738000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ben-shapiro-destiny-debate-transcript/"
+      },
+      {
+        "video": "XyXBwO5jYpw",
+        "speaker": "Gary Gallagher",
+        "offset": 7218000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/gary-gallagher-transcript/"
+      },
+      {
+        "video": "-Qm1_On71Oo",
+        "speaker": "Dave Hone",
+        "offset": 9943000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dave-hone-transcript/"
+      },
+      {
+        "video": "Z-FRe5AKmCU",
+        "speaker": "Paul Rosolie",
+        "offset": 3780000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/paul-rosolie-3-transcript/"
+      }
+    ],
+    "meaning": "Đồ ăn, thực phẩm",
+    "usage": "Dùng khi nói chung về những thứ người hoặc động vật ăn.",
+    "pattern": "food + for + người hoặc nhóm",
+    "example": "We brought food for everyone.",
+    "vi": "Chúng tôi mang đồ ăn cho mọi người.",
+    "second": "The food here is delicious.",
+    "second_vi": "Đồ ăn ở đây ngon lắm.",
+    "topics": [
+      "food"
+    ]
+  },
+  {
+    "phrase": "around the world",
+    "clips": [
+      {
+        "video": "f_lRdkH_QoY",
+        "speaker": "Tucker Carlson",
+        "offset": 5677000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/tucker-carlson-transcript/"
+      },
+      {
+        "video": "_bBRVNkAfkQ",
+        "speaker": "Irving Finkel",
+        "offset": 251000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/irving-finkel-transcript/"
+      },
+      {
+        "video": "cp1lprZUQcE",
+        "speaker": "James Holland",
+        "offset": 5271000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/james-holland-transcript/"
+      },
+      {
+        "video": "7OLVwZeMCfY",
+        "speaker": "Julia Shaw",
+        "offset": 9363000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/julia-shaw-transcript/"
+      },
+      {
+        "video": "tYrdMjVXyNg",
+        "speaker": "Destiny",
+        "offset": 3797000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ben-shapiro-destiny-debate-transcript/"
+      },
+      {
+        "video": "v1X9Fqs5a14",
+        "speaker": "Larry Lawton",
+        "offset": 3581000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/larry-lawton-transcript/"
+      },
+      {
+        "video": "XbPHojL_61U",
+        "speaker": "Neri Oxman",
+        "offset": 6463000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/neri-oxman-transcript/"
+      }
+    ],
+    "meaning": "Khắp thế giới",
+    "usage": "Dùng để nói về nhiều nơi trên thế giới hoặc một hành trình đi qua nhiều quốc gia.",
+    "pattern": "travel + around the world",
+    "example": "She wants to travel around the world.",
+    "vi": "Cô ấy muốn đi du lịch vòng quanh thế giới.",
+    "second": "People around the world watched the match.",
+    "second_vi": "Mọi người khắp thế giới đã xem trận đấu.",
+    "topics": [
+      "travel"
+    ]
+  },
+  {
+    "phrase": "my job",
+    "clips": [
+      {
+        "video": "o3gbXDjNWyI",
+        "speaker": "Dan Houser",
+        "offset": 7648000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dan-houser-transcript/"
+      },
+      {
+        "video": "H9rF1CSSh-w",
+        "speaker": "Jeff Kaplan",
+        "offset": 16113000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/jeff-kaplan-transcript/"
+      },
+      {
+        "video": "Kbk9BiPhm7o",
+        "speaker": "Matthew MacDougall",
+        "offset": 15067000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-and-neuralink-team-transcript/"
+      },
+      {
+        "video": "AF8DOS4C2KM",
+        "speaker": "Ben Shapiro",
+        "offset": 5620000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ben-shapiro-transcript/"
+      },
+      {
+        "video": "co_MeKSnyAo",
+        "speaker": "Jared Kushner",
+        "offset": 4151000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/jared-kushner-transcript/"
+      },
+      {
+        "video": "vif8NQcjVf0",
+        "speaker": "Jensen Huang",
+        "offset": 6057000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/jensen-huang-transcript/"
+      },
+      {
+        "video": "XbPHojL_61U",
+        "speaker": "Lex Fridman",
+        "offset": 8267000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/neri-oxman-transcript/"
+      }
+    ],
+    "meaning": "Công việc của tôi",
+    "usage": "Dùng khi nói về công việc hoặc phần việc mình phụ trách.",
+    "pattern": "My job is to + động từ",
+    "example": "My job is to train new staff.",
+    "vi": "Công việc của tôi là đào tạo nhân viên mới.",
+    "second": "I enjoy my job.",
+    "second_vi": "Tôi thích công việc của mình.",
+    "topics": [
+      "office"
+    ]
+  },
+  {
+    "phrase": "technology",
+    "clips": [
+      {
+        "video": "yhZAXXI83-4",
+        "speaker": "Adam Frank",
+        "offset": 7356000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/adam-frank-transcript/"
+      },
+      {
+        "video": "dNrTrx42DGQ",
+        "speaker": "Lex Fridman",
+        "offset": 1094000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/george-hotz-3-transcript/"
+      },
+      {
+        "video": "AzzE7GOvYz8",
+        "speaker": "Ed Barnhart",
+        "offset": 11194000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/ed-barnhart-transcript/"
+      },
+      {
+        "video": "XyXBwO5jYpw",
+        "speaker": "Gary Gallagher",
+        "offset": 8478000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/gary-gallagher-transcript/"
+      },
+      {
+        "video": "XbPHojL_61U",
+        "speaker": "Neri Oxman",
+        "offset": 6385000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/neri-oxman-transcript/"
+      },
+      {
+        "video": "vagyIcmIGOQ",
+        "speaker": "DHH",
+        "offset": 10839000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dhh-david-heinemeier-hansson-transcript/"
+      },
+      {
+        "video": "Kbk9BiPhm7o",
+        "speaker": "Matthew MacDougall",
+        "offset": 17003000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-and-neuralink-team-transcript/"
+      }
+    ],
+    "meaning": "Công nghệ",
+    "usage": "Dùng khi nói về công cụ, kỹ thuật và hệ thống được ứng dụng trong thực tế.",
+    "pattern": "use + technology",
+    "example": "We use technology to save time.",
+    "vi": "Chúng tôi dùng công nghệ để tiết kiệm thời gian.",
+    "second": "This technology helps farmers use less water.",
+    "second_vi": "Công nghệ này giúp nông dân dùng ít nước hơn.",
+    "topics": [
+      "tech"
+    ]
+  },
+  {
+    "phrase": "research",
+    "clips": [
+      {
+        "video": "_1f-o0nqpEI",
+        "speaker": "Nathan Lambert",
+        "offset": 3414000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/deepseek-dylan-patel-nathan-lambert-transcript/"
+      },
+      {
+        "video": "v1X9Fqs5a14",
+        "speaker": "Larry Lawton",
+        "offset": 509000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/larry-lawton-transcript/"
+      },
+      {
+        "video": "7OLVwZeMCfY",
+        "speaker": "Julia Shaw",
+        "offset": 4841000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/julia-shaw-transcript/"
+      },
+      {
+        "video": "Qp0rCU49lMs",
+        "speaker": "Michael Levin",
+        "offset": 5295000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/michael-levin-2-transcript/"
+      },
+      {
+        "video": "-HzgcbRXUK8",
+        "speaker": "Demis Hassabis",
+        "offset": 3828000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/demis-hassabis-2-transcript/"
+      },
+      {
+        "video": "y3yAVZk3tyA",
+        "speaker": "Keyu Jin",
+        "offset": 3584000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/keyu-jin-transcript/"
+      },
+      {
+        "video": "SvKv7D4pBjE",
+        "speaker": "Lex Fridman",
+        "offset": 14742000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/norman-ohler-transcript/"
+      }
+    ],
+    "meaning": "Nghiên cứu",
+    "usage": "Là danh từ không đếm được khi nói chung về hoạt động nghiên cứu.",
+    "pattern": "do research on + chủ đề",
+    "example": "They do research on sleep.",
+    "vi": "Họ nghiên cứu về giấc ngủ.",
+    "second": "We need more research before we decide.",
+    "second_vi": "Chúng ta cần nghiên cứu thêm trước khi quyết định.",
+    "topics": [
+      "science"
+    ]
+  },
+  {
+    "phrase": "a company",
+    "clips": [
+      {
+        "video": "69lmLakvDdE",
+        "speaker": "Lex Fridman",
+        "offset": 3734000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/daniel-kokotajlo-transcript/"
+      },
+      {
+        "video": "Qp0rCU49lMs",
+        "speaker": "Michael Levin",
+        "offset": 10275000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/michael-levin-2-transcript/"
+      },
+      {
+        "video": "PgGKhsWhUu8",
+        "speaker": "Bill Ackman",
+        "offset": 3721000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/bill-ackman-transcript/"
+      },
+      {
+        "video": "_1f-o0nqpEI",
+        "speaker": "Dylan Patel",
+        "offset": 15948000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/deepseek-dylan-patel-nathan-lambert-transcript/"
+      },
+      {
+        "video": "dNrTrx42DGQ",
+        "speaker": "George Hotz",
+        "offset": 2396000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/george-hotz-3-transcript/"
+      },
+      {
+        "video": "Kbk9BiPhm7o",
+        "speaker": "DJ Seo",
+        "offset": 9875000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-and-neuralink-team-transcript/"
+      },
+      {
+        "video": "477qF6QNSvc",
+        "speaker": "Tim Sweeney",
+        "offset": 9129000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/tim-sweeney-transcript/"
+      }
+    ],
+    "meaning": "Một công ty",
+    "usage": "Dùng khi nói về một doanh nghiệp chưa được xác định cụ thể.",
+    "pattern": "start / run / work for + a company",
+    "example": "She started a company last year.",
+    "vi": "Cô ấy thành lập một công ty năm ngoái.",
+    "second": "He works for a company in Sydney.",
+    "second_vi": "Anh ấy làm việc cho một công ty ở Sydney.",
+    "topics": [
+      "business"
+    ]
+  },
+  {
+    "phrase": "movie",
+    "clips": [
+      {
+        "video": "vagyIcmIGOQ",
+        "speaker": "Lex Fridman",
+        "offset": 6297000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dhh-david-heinemeier-hansson-transcript/"
+      },
+      {
+        "video": "fUEjCXpOjPY",
+        "speaker": "James Sexton",
+        "offset": 830000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/james-sexton-transcript/"
+      },
+      {
+        "video": "Z-FRe5AKmCU",
+        "speaker": "Paul Rosolie",
+        "offset": 10922000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/paul-rosolie-3-transcript/"
+      },
+      {
+        "video": "yEou104m_P0",
+        "speaker": "Andrew Callaghan",
+        "offset": 8064000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/andrew-callaghan-transcript/"
+      },
+      {
+        "video": "JN3KPFbWCy8",
+        "speaker": "Elon Musk",
+        "offset": 5741000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/elon-musk-4-transcript/"
+      },
+      {
+        "video": "yhZAXXI83-4",
+        "speaker": "Adam Frank",
+        "offset": 7723000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/adam-frank-transcript/"
+      },
+      {
+        "video": "k7aQEqDbuf8",
+        "speaker": "Dana White",
+        "offset": 4919000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/dana-white-transcript/"
+      }
+    ],
+    "meaning": "Phim",
+    "usage": "Cách gọi phổ biến cho một bộ phim trong tiếng Anh Mỹ.",
+    "pattern": "watch + a movie",
+    "example": "Shall we watch a movie tonight?",
+    "vi": "Tối nay mình xem phim nhé?",
+    "second": "I saw a great movie last weekend.",
+    "second_vi": "Cuối tuần trước tôi xem một bộ phim rất hay.",
+    "topics": [
+      "entertainment"
+    ]
+  },
+  {
+    "phrase": "podcast",
+    "clips": [
+      {
+        "video": "DcWqzZ3I2cY",
+        "speaker": "Jeff Bezos",
+        "offset": 6233000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/jeff-bezos-transcript/"
+      },
+      {
+        "video": "tdv7r2JSokI",
+        "speaker": "Lex Fridman",
+        "offset": 2109000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/sean-carroll-3-transcript/"
+      },
+      {
+        "video": "e-gwvmhyU7A",
+        "speaker": "Aravind Srinivas",
+        "offset": 8811000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/aravind-srinivas-transcript/"
+      },
+      {
+        "video": "dNrTrx42DGQ",
+        "speaker": "George Hotz",
+        "offset": 2503000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/george-hotz-3-transcript/"
+      },
+      {
+        "video": "MVYrJJNdrEg",
+        "speaker": "Mark Zuckerberg",
+        "offset": 2633000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/mark-zuckerberg-3-transcript/"
+      },
+      {
+        "video": "SvKv7D4pBjE",
+        "speaker": "Norman Ohler",
+        "offset": 15533000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/norman-ohler-transcript/"
+      },
+      {
+        "video": "oFtjKbXKqbg",
+        "speaker": "Pieter Levels",
+        "offset": 11377000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/pieter-levels-transcript/"
+      }
+    ],
+    "meaning": "Chương trình podcast",
+    "usage": "Dùng để chỉ chương trình phát theo tập, thường ở dạng âm thanh.",
+    "pattern": "listen to + a podcast",
+    "example": "I listen to a podcast on the train.",
+    "vi": "Tôi nghe podcast trên tàu.",
+    "second": "They started a podcast about travel.",
+    "second_vi": "Họ bắt đầu một podcast về du lịch.",
+    "topics": [
+      "podcast"
+    ]
   }
 ]

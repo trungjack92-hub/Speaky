@@ -109,3 +109,16 @@ aside>*{flex:none}
 #dots button::before{width:8px;height:8px}
 @media(max-width:480px){#dots button{width:25px}}
 @media(max-width:340px){#bookmark span{display:none}}
+
+#topics{padding:8px 0;border-radius:0;min-width:0}
+#topics label{display:block;margin:0 12px 6px;font-size:12px;font-weight:650;color:var(--text-muted,#9c9891)}
+#topic-buttons{display:grid;gap:2px}
+#topic-buttons button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;border-radius:10px;padding:5px 12px}
+#topic-buttons span{opacity:.75;font-size:.8em;font-variant-numeric:tabular-nums}
+#topic-buttons button[aria-pressed="true"]{background:#393329;color:#f0d295}
+#topic-select{display:none}
+@media(max-width:1070px){
+ #topics{display:flex;align-items:center;gap:6px;padding:0 4px}
+ #topics label,#topic-buttons{display:none}
+ #topic-select{display:block;font:inherit;color:inherit;background:inherit;border:1px solid #78736c;border-radius:8px;padding:4px;max-width:120px}
+}
