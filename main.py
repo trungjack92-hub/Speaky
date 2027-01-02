@@ -3238,9 +3238,15 @@ from bee_topic_verification import verify_topics
 @app.on_event('startup')
 def start_bee_topic_verification():
     if CLOUD and gemini_key():
+        def verify_in_service_context():
+            token = actor_context.set(Actor('admin', 'admin'))
+            try:
+                verify_topics(DATA_DIR / 'bee_topic_verification.db', load_gemini_youtube_captions)
+            finally:
+                actor_context.reset(token)
+
         threading.Thread(
-            target=verify_topics,
-            args=(DATA_DIR / 'bee_topic_verification.db', load_gemini_youtube_captions),
+            target=verify_in_service_context,
             daemon=True,
             name='bee-topic-verification',
         ).start()
