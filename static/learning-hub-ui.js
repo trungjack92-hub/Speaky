@@ -36,7 +36,7 @@
   sidebar.inert=true;
   const logo=node('a','hub-brand');logo.href='/';
   const wordmark=node('img','hub-wordmark');
-  wordmark.src='/fluenbee-logo.webp';
+  wordmark.src='/fluenbee-logo.webp?v=bee2';
   wordmark.alt='FluenBee';
   wordmark.style.cssText='display:block;width:174px;max-width:100%;height:auto';
   logo.style.minWidth='0';
