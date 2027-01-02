@@ -98,3 +98,14 @@ aside>*{flex:none}
  .turn:hover,.turn:focus-visible{color:#ffda82;border-color:currentColor}
 }
 @media(prefers-reduced-motion:no-preference){.turn{transition:opacity .16s}}
+.lesson-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#bookmark{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 10px;color:#efd49c;border:1px solid #806b48;border-radius:22px;font-size:13px}
+#bookmark[aria-pressed=true] svg,#heart[aria-pressed=true] svg{fill:currentColor}
+#heart[aria-pressed=true]{color:#ff8491;background:#482e36}
+#content article p{margin:3px 0 0}
+#content article p+div{border-top:1px solid #ffffff20;margin-top:11px;padding-top:11px}
+#content article small{display:block;margin-bottom:6px}
+#dots button{width:27px}
+#dots button::before{width:8px;height:8px}
+@media(max-width:480px){#dots button{width:25px}}
+@media(max-width:340px){#bookmark span{display:none}}

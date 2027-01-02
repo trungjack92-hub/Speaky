@@ -2,9 +2,9 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bee Clips · FluenBee</title><link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/lesson-discussion.css"><link rel="stylesheet" href="/honey.css">
-<link rel="stylesheet" href="/bee-clips.css?v=dots1">
+<link rel="stylesheet" href="/bee-clips.css?v=seven1">
 <script defer src="/honey.js"></script><script defer src="/lesson-discussion.js?v=clips"></script>
-<script defer src="/bee-clips.js?v=dots1"></script></head>
+<script defer src="/bee-clips.js?v=seven1"></script></head>
 <body class="speaky-app">
 <div class="bar"><a href="/#home"><img src="/bee-night.svg" alt="FluenBee"></a>
 <input type="search" id="query" maxlength="70" aria-label="Tìm cụm từ" placeholder="Tìm cụm từ tiếng Anh">
@@ -20,20 +20,20 @@
 <button class="turn left" id="previousClip" aria-label="Đoạn trước"></button>
 <button class="turn right" id="nextClip" aria-label="Đoạn tiếp theo"></button>
 <div id="dots" role="group" aria-label="Chọn đoạn trong cụm từ">
-<button aria-label="Đoạn 1"></button><button aria-label="Đoạn 2"></button><button aria-label="Đoạn 3"></button>
 </div>
 </div>
 <div class="rail">
 <button id="prev" aria-label="Cụm trước">↑</button><small id="counter"></small>
 <button id="next" aria-label="Cụm tiếp">↓</button>
+<button id="heart" aria-label="Thả tim video" aria-pressed="false" title="Thả tim video"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z"/></svg></button>
 <button id="replay" title="Phát lại" aria-label="Phát lại">↻</button>
 <button id="speed" aria-label="Tốc độ">1×</button><button id="cc" title="Phụ đề">CC</button>
 <a id="source" target="_blank" rel="noopener" title="Video gốc" aria-label="Video gốc">YT</a>
 </div>
-<div id="empty" hidden><p>Chưa có cụm phù hợp với đủ ba video.</p><button class="pill" id="reset">Xem tất cả</button></div>
+<div id="empty" hidden><p>Chưa có cụm phù hợp với đủ bảy video.</p><button class="pill" id="reset">Xem tất cả</button></div>
 </section>
 <aside>
-<div class="lesson-head"><h1 id="phrase">Đang tải…</h1></div>
+<div class="lesson-head"><h1 id="phrase">Đang tải…</h1><button id="bookmark" aria-label="Lưu cụm từ"><svg width="16" height="18" viewBox="0 0 16 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 2h12v16l-6-4-6 4Z"/></svg><span>Lưu cụm từ</span></button></div>
 <div id="content"></div>
 <div id="notice" role="status"></div>
 <section class="discussion"><h2>Thảo luận</h2><div id="thread"></div></section>

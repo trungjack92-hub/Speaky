@@ -3,10 +3,24 @@
     "phrase": "figure out",
     "clips": [
       {
+        "video": "HAnw168huqA",
+        "speaker": "Matt Abrahams",
+        "offset": 877730,
+        "duration": 3490,
+        "source": "Think Fast, Talk Smart: Communication Techniques"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 211760,
         "duration": 4296
+      },
+      {
+        "video": "DcWqzZ3I2cY",
+        "speaker": "Lex Fridman × Jeff Bezos",
+        "offset": 924253,
+        "duration": 2984,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "qp0HIF3SfI4",
@@ -15,26 +29,56 @@
         "duration": 2966
       },
       {
+        "video": "8aGhZQkoFbQ",
+        "speaker": "Philip Roberts",
+        "offset": 427460,
+        "duration": 3250,
+        "source": "What the heck is the event loop anyway? | Philip Roberts | JSConf EU"
+      },
+      {
         "video": "5MgBikgcWnY",
         "speaker": "Josh Kaufman",
         "offset": 280775,
         "duration": 2976
+      },
+      {
+        "video": "8qgIFD0PaWo",
+        "speaker": "Lex Fridman × Matthew McConaughey",
+        "offset": 7446119,
+        "duration": 5060,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Tìm ra, hiểu ra",
     "usage": "Dùng khi cần suy nghĩ hoặc điều tra để hiểu một vấn đề.",
     "pattern": "figure out + what / how / why",
     "example": "Can you figure out why the door won't open?",
-    "vi": "Bạn có tìm ra vì sao cửa không mở được không?"
+    "vi": "Bạn có tìm ra vì sao cửa không mở được không?",
+    "second": "We need to figure out a cheaper way to travel.",
+    "second_vi": "Chúng ta cần tìm ra cách đi lại tiết kiệm hơn."
   },
   {
     "phrase": "it turns out",
     "clips": [
       {
+        "video": "zjkBMFhNj_g",
+        "speaker": "Andrej Karpathy",
+        "offset": 1547679,
+        "duration": 3401,
+        "source": "[1hr Talk] Intro to Large Language Models"
+      },
+      {
         "video": "qp0HIF3SfI4",
         "speaker": "Simon Sinek",
         "offset": 97257,
         "duration": 2966
+      },
+      {
+        "video": "7OLVwZeMCfY",
+        "speaker": "Lex Fridman × Julia Shaw",
+        "offset": 8172866,
+        "duration": 3770,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "5MgBikgcWnY",
@@ -43,26 +87,56 @@
         "duration": 3589
       },
       {
+        "video": "0lJKucu6HJc",
+        "speaker": "Sam Altman",
+        "offset": 492400,
+        "duration": 5760,
+        "source": "Sam Altman - How to Succeed with a Startup"
+      },
+      {
         "video": "arj7oStGLkU",
         "speaker": "Tim Urban",
         "offset": 655538,
         "duration": 3298
+      },
+      {
+        "video": "HUkBz-cdB-k",
+        "speaker": "Lex Fridman × Terence Tao",
+        "offset": 245020,
+        "duration": 2160,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Hóa ra",
     "usage": "Giới thiệu một kết quả vừa phát hiện, thường khác với dự đoán.",
     "pattern": "It turns out (that) + mệnh đề",
     "example": "It turns out we live on the same street.",
-    "vi": "Hóa ra chúng ta sống cùng phố."
+    "vi": "Hóa ra chúng ta sống cùng phố.",
+    "second": "It turns out the tickets were free.",
+    "second_vi": "Hóa ra vé được phát miễn phí."
   },
   {
     "phrase": "a couple of",
     "clips": [
       {
+        "video": "QX3M8Ka9vUA",
+        "speaker": "Jeremy Rifkin",
+        "offset": 5383560,
+        "duration": 2320,
+        "source": "The Third Industrial Revolution: A Radical New Sharing Economy"
+      },
+      {
         "video": "5MgBikgcWnY",
         "speaker": "Josh Kaufman",
         "offset": 92357,
         "duration": 4361
+      },
+      {
+        "video": "Z-FRe5AKmCU",
+        "speaker": "Lex Fridman × Paul Rosolie",
+        "offset": 937864,
+        "duration": 3340,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "arj7oStGLkU",
@@ -71,26 +145,56 @@
         "duration": 3736
       },
       {
+        "video": "HAnw168huqA",
+        "speaker": "Matt Abrahams",
+        "offset": 352870,
+        "duration": 2915,
+        "source": "Think Fast, Talk Smart: Communication Techniques"
+      },
+      {
         "video": "qp0HIF3SfI4",
         "speaker": "Simon Sinek",
         "offset": 865257,
         "duration": 1966
+      },
+      {
+        "video": "-Qm1_On71Oo",
+        "speaker": "Lex Fridman × Dave Hone",
+        "offset": 54719,
+        "duration": 5201,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Hai hoặc vài",
     "usage": "Diễn tả số lượng nhỏ, thường là hai, khi không cần nói con số chính xác.",
     "pattern": "a couple of + danh từ số nhiều",
     "example": "Give me a couple of minutes.",
-    "vi": "Cho mình vài phút nhé."
+    "vi": "Cho mình vài phút nhé.",
+    "second": "I'll be back in a couple of days.",
+    "second_vi": "Vài ngày nữa mình sẽ về."
   },
   {
     "phrase": "a little bit",
     "clips": [
       {
+        "video": "NNnIGh9g6fA",
+        "speaker": "Robert Sapolsky",
+        "offset": 1088670,
+        "duration": 2041,
+        "source": "1. Introduction to Human Behavioral Biology"
+      },
+      {
         "video": "arj7oStGLkU",
         "speaker": "Tim Urban",
         "offset": 756713,
         "duration": 4183
+      },
+      {
+        "video": "8qgIFD0PaWo",
+        "speaker": "Lex Fridman × Matthew McConaughey",
+        "offset": 2093940,
+        "duration": 5880,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "8jPQjjsBbIc",
@@ -99,26 +203,56 @@
         "duration": 4096
       },
       {
+        "video": "0lJKucu6HJc",
+        "speaker": "Sam Altman",
+        "offset": 624399,
+        "duration": 3271,
+        "source": "Sam Altman - How to Succeed with a Startup"
+      },
+      {
         "video": "5MgBikgcWnY",
         "speaker": "Josh Kaufman",
         "offset": 305101,
         "duration": 4341
+      },
+      {
+        "video": "o3gbXDjNWyI",
+        "speaker": "Lex Fridman × Dan Houser",
+        "offset": 539915,
+        "duration": 2581,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Một chút",
     "usage": "Chỉ lượng hoặc mức độ nhỏ, cũng có thể làm lời đề nghị nhẹ hơn.",
     "pattern": "a little bit + tính từ / trạng từ",
     "example": "Could you speak a little bit slower?",
-    "vi": "Bạn nói chậm hơn một chút được không?"
+    "vi": "Bạn nói chậm hơn một chút được không?",
+    "second": "I'm a little bit nervous about tomorrow.",
+    "second_vi": "Mình hơi lo về ngày mai."
   },
   {
     "phrase": "all the time",
     "clips": [
       {
+        "video": "4iuepdI3wCU",
+        "speaker": "Lex Fridman × Charan Ranganath",
+        "offset": 3344799,
+        "duration": 3161,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "qp0HIF3SfI4",
         "speaker": "Simon Sinek",
         "offset": 846257,
         "duration": 3266
+      },
+      {
+        "video": "NNnIGh9g6fA",
+        "speaker": "Robert Sapolsky",
+        "offset": 2726110,
+        "duration": 2060,
+        "source": "1. Introduction to Human Behavioral Biology"
       },
       {
         "video": "5MgBikgcWnY",
@@ -127,26 +261,56 @@
         "duration": 2870
       },
       {
+        "video": "Z-FRe5AKmCU",
+        "speaker": "Lex Fridman × Paul Rosolie",
+        "offset": 5446828,
+        "duration": 3700,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "iG9CE55wbtY",
         "speaker": "Sir Ken Robinson",
         "offset": 558879,
         "duration": 2880
+      },
+      {
+        "video": "HUkBz-cdB-k",
+        "speaker": "Lex Fridman × Terence Tao",
+        "offset": 9380085,
+        "duration": 3141,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Suốt, thường xuyên",
     "usage": "Nhấn mạnh việc lặp lại rất nhiều lần hoặc diễn ra liên tục.",
     "pattern": "động từ + all the time",
     "example": "We used to play here all the time.",
-    "vi": "Hồi đó chúng tôi thường xuyên chơi ở đây."
+    "vi": "Hồi đó chúng tôi thường xuyên chơi ở đây.",
+    "second": "My keys go missing all the time.",
+    "second_vi": "Mình để thất lạc chìa khóa suốt."
   },
   {
     "phrase": "a lot of time",
     "clips": [
       {
+        "video": "Rz-4ulRKnz4",
+        "speaker": "Lex Fridman × Jennifer Burns",
+        "offset": 3804279,
+        "duration": 3721,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "5MgBikgcWnY",
         "speaker": "Josh Kaufman",
         "offset": 393346,
         "duration": 2871
+      },
+      {
+        "video": "kCc8FmEb1nY",
+        "speaker": "Andrej Karpathy",
+        "offset": 5132547,
+        "duration": 3700,
+        "source": "Let's build GPT: from scratch, in code, spelled out."
       },
       {
         "video": "arj7oStGLkU",
@@ -155,26 +319,56 @@
         "duration": 3720
       },
       {
+        "video": "o3gbXDjNWyI",
+        "speaker": "Lex Fridman × Dan Houser",
+        "offset": 2650684,
+        "duration": 3880,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 159880,
         "duration": 3456
+      },
+      {
+        "video": "DcWqzZ3I2cY",
+        "speaker": "Lex Fridman × Jeff Bezos",
+        "offset": 7493291,
+        "duration": 2354,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Nhiều thời gian",
     "usage": "Nói về khoảng thời gian dài dành cho một việc.",
     "pattern": "spend a lot of time + V-ing",
     "example": "I spend a lot of time reading.",
-    "vi": "Mình dành nhiều thời gian để đọc sách."
+    "vi": "Mình dành nhiều thời gian để đọc sách.",
+    "second": "It takes a lot of time to build trust.",
+    "second_vi": "Cần nhiều thời gian để xây dựng lòng tin."
   },
   {
     "phrase": "access to",
     "clips": [
       {
+        "video": "9V6tWC4CdFQ",
+        "speaker": "Lex Fridman × Sundar Pichai",
+        "offset": 149160,
+        "duration": 3030,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 566320,
         "duration": 3216
+      },
+      {
+        "video": "QX3M8Ka9vUA",
+        "speaker": "Jeremy Rifkin",
+        "offset": 2955880,
+        "duration": 3400,
+        "source": "The Third Industrial Revolution: A Radical New Sharing Economy"
       },
       {
         "video": "qp0HIF3SfI4",
@@ -183,26 +377,56 @@
         "duration": 2200
       },
       {
+        "video": "NNnIGh9g6fA",
+        "speaker": "Robert Sapolsky",
+        "offset": 3030330,
+        "duration": 1930,
+        "source": "1. Introduction to Human Behavioral Biology"
+      },
+      {
         "video": "RcGyVTAoXEU",
         "speaker": "Kelly McGonigal",
         "offset": 761237,
         "duration": 3112
+      },
+      {
+        "video": "4iuepdI3wCU",
+        "speaker": "Lex Fridman × Charan Ranganath",
+        "offset": 8853359,
+        "duration": 4681,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Quyền hoặc khả năng tiếp cận",
     "usage": "Nói về việc có thể sử dụng, lấy được hoặc tiếp cận một nguồn lực.",
     "pattern": "have / get access to + danh từ",
     "example": "Do guests have access to the pool?",
-    "vi": "Khách có được sử dụng hồ bơi không?"
+    "vi": "Khách có được sử dụng hồ bơi không?",
+    "second": "Students get free access to the library.",
+    "second_vi": "Sinh viên được sử dụng thư viện miễn phí."
   },
   {
     "phrase": "in fact",
     "clips": [
       {
+        "video": "xguam0TKMw8",
+        "speaker": "Ray Dalio",
+        "offset": 1782670,
+        "duration": 2783,
+        "source": "Principles for Dealing with the Changing World Order by Ray Dalio"
+      },
+      {
         "video": "iG9CE55wbtY",
         "speaker": "Sir Ken Robinson",
         "offset": 35753,
         "duration": 1492
+      },
+      {
+        "video": "0lJKucu6HJc",
+        "speaker": "Sam Altman",
+        "offset": 260510,
+        "duration": 5610,
+        "source": "Sam Altman - How to Succeed with a Startup"
       },
       {
         "video": "qp0HIF3SfI4",
@@ -211,26 +435,56 @@
         "duration": 1500
       },
       {
+        "video": "-Qm1_On71Oo",
+        "speaker": "Lex Fridman × Dave Hone",
+        "offset": 10995600,
+        "duration": 4080,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 40200,
         "duration": 2096
+      },
+      {
+        "video": "HAnw168huqA",
+        "speaker": "Matt Abrahams",
+        "offset": 291040,
+        "duration": 5740,
+        "source": "Think Fast, Talk Smart: Communication Techniques"
       }
     ],
     "meaning": "Thực ra, trên thực tế",
     "usage": "Bổ sung một sự thật để làm rõ hoặc sửa lại điều người nghe có thể đang nghĩ.",
     "pattern": "In fact, + mệnh đề",
     "example": "In fact, the museum is free on Sundays.",
-    "vi": "Thực ra bảo tàng miễn phí vào Chủ nhật."
+    "vi": "Thực ra bảo tàng miễn phí vào Chủ nhật.",
+    "second": "I thought he was new. In fact, he trained our whole team.",
+    "second_vi": "Mình tưởng anh ấy là người mới. Thực ra anh ấy đã đào tạo cả đội."
   },
   {
     "phrase": "heard of",
     "clips": [
       {
+        "video": "L_Guz73e6fw",
+        "speaker": "Lex Fridman × Sam Altman",
+        "offset": 4006980,
+        "duration": 2700,
+        "source": "Sam Altman: OpenAI CEO on GPT-4, ChatGPT, and the Future of AI | Lex Fridman Podcast #367"
+      },
+      {
         "video": "qp0HIF3SfI4",
         "speaker": "Simon Sinek",
         "offset": 556257,
         "duration": 3000
+      },
+      {
+        "video": "7OLVwZeMCfY",
+        "speaker": "Lex Fridman × Julia Shaw",
+        "offset": 6569090,
+        "duration": 3640,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "8jPQjjsBbIc",
@@ -239,26 +493,56 @@
         "duration": 1896
       },
       {
+        "video": "Z-FRe5AKmCU",
+        "speaker": "Lex Fridman × Paul Rosolie",
+        "offset": 2467144,
+        "duration": 3920,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "iG9CE55wbtY",
         "speaker": "Sir Ken Robinson",
         "offset": 921355,
         "duration": 2677
+      },
+      {
+        "video": "-Qm1_On71Oo",
+        "speaker": "Lex Fridman × Dave Hone",
+        "offset": 873040,
+        "duration": 5200,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Đã từng nghe nói đến",
     "usage": "Dùng khi biết một người hay sự vật tồn tại, dù chưa chắc đã hiểu rõ.",
     "pattern": "have you heard of + danh từ",
     "example": "Have you heard of this author?",
-    "vi": "Bạn từng nghe nói đến tác giả này chưa?"
+    "vi": "Bạn từng nghe nói đến tác giả này chưa?",
+    "second": "I've never heard of that restaurant.",
+    "second_vi": "Mình chưa từng nghe nói đến nhà hàng đó."
   },
   {
     "phrase": "think about",
     "clips": [
       {
+        "video": "RfWGJS7rckk",
+        "speaker": "John Carmack × Lex Fridman",
+        "offset": 151040,
+        "duration": 4000,
+        "source": "Best Programming Language | John Carmack and Lex Fridman"
+      },
+      {
         "video": "arj7oStGLkU",
         "speaker": "Tim Urban",
         "offset": 804977,
         "duration": 3013
+      },
+      {
+        "video": "HAnw168huqA",
+        "speaker": "Matt Abrahams",
+        "offset": 2044220,
+        "duration": 3030,
+        "source": "Think Fast, Talk Smart: Communication Techniques"
       },
       {
         "video": "8jPQjjsBbIc",
@@ -267,26 +551,56 @@
         "duration": 3165
       },
       {
+        "video": "xguam0TKMw8",
+        "speaker": "Ray Dalio",
+        "offset": 1522810,
+        "duration": 1040,
+        "source": "Principles for Dealing with the Changing World Order by Ray Dalio"
+      },
+      {
         "video": "iG9CE55wbtY",
         "speaker": "Sir Ken Robinson",
         "offset": 793469,
         "duration": 2981
+      },
+      {
+        "video": "Rz-4ulRKnz4",
+        "speaker": "Lex Fridman × Jennifer Burns",
+        "offset": 2521079,
+        "duration": 4441,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Suy nghĩ về",
     "usage": "Dành sự chú ý để cân nhắc một ý tưởng hoặc lựa chọn.",
     "pattern": "think about + danh từ / V-ing",
     "example": "Think about taking a later train.",
-    "vi": "Hãy cân nhắc đi chuyến tàu muộn hơn."
+    "vi": "Hãy cân nhắc đi chuyến tàu muộn hơn.",
+    "second": "Let me think about your offer.",
+    "second_vi": "Cho mình suy nghĩ về lời đề nghị của bạn nhé."
   },
   {
     "phrase": "able to",
     "clips": [
       {
+        "video": "zjkBMFhNj_g",
+        "speaker": "Andrej Karpathy",
+        "offset": 1037079,
+        "duration": 4480,
+        "source": "[1hr Talk] Intro to Large Language Models"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 616520,
         "duration": 2536
+      },
+      {
+        "video": "NNnIGh9g6fA",
+        "speaker": "Robert Sapolsky",
+        "offset": 1628930,
+        "duration": 2090,
+        "source": "1. Introduction to Human Behavioral Biology"
       },
       {
         "video": "qp0HIF3SfI4",
@@ -295,26 +609,56 @@
         "duration": 3966
       },
       {
+        "video": "8qgIFD0PaWo",
+        "speaker": "Lex Fridman × Matthew McConaughey",
+        "offset": 823019,
+        "duration": 3601,
+        "source": "Lex Fridman Podcast"
+      },
+      {
         "video": "arj7oStGLkU",
         "speaker": "Tim Urban",
         "offset": 753600,
         "duration": 3089
+      },
+      {
+        "video": "9V6tWC4CdFQ",
+        "speaker": "Lex Fridman × Sundar Pichai",
+        "offset": 436500,
+        "duration": 1743,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Có thể, có khả năng",
     "usage": "Nói về khả năng làm được một việc trong một hoàn cảnh cụ thể.",
     "pattern": "be able to + động từ nguyên mẫu",
     "example": "Will you be able to join us?",
-    "vi": "Bạn sẽ tham gia cùng chúng mình được chứ?"
+    "vi": "Bạn sẽ tham gia cùng chúng mình được chứ?",
+    "second": "I wasn't able to reach her yesterday.",
+    "second_vi": "Hôm qua mình không liên lạc được với cô ấy."
   },
   {
     "phrase": "one of the",
     "clips": [
       {
+        "video": "UF8uR6Z6KLc",
+        "speaker": "Steve Jobs",
+        "offset": 30020,
+        "duration": 2718,
+        "source": "Steve Jobs' 2005 Stanford Commencement Address"
+      },
+      {
         "video": "5MgBikgcWnY",
         "speaker": "Josh Kaufman",
         "offset": 132075,
         "duration": 3409
+      },
+      {
+        "video": "8aGhZQkoFbQ",
+        "speaker": "Philip Roberts",
+        "offset": 895930,
+        "duration": 4512,
+        "source": "What the heck is the event loop anyway? | Philip Roberts | JSConf EU"
       },
       {
         "video": "8jPQjjsBbIc",
@@ -323,26 +667,56 @@
         "duration": 3496
       },
       {
+        "video": "xguam0TKMw8",
+        "speaker": "Ray Dalio",
+        "offset": 1870300,
+        "duration": 3580,
+        "source": "Principles for Dealing with the Changing World Order by Ray Dalio"
+      },
+      {
         "video": "iG9CE55wbtY",
         "speaker": "Sir Ken Robinson",
         "offset": 286678,
         "duration": 2906
+      },
+      {
+        "video": "7OLVwZeMCfY",
+        "speaker": "Lex Fridman × Julia Shaw",
+        "offset": 903502,
+        "duration": 3769,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Một trong những",
     "usage": "Chọn một thành viên từ một nhóm. Danh từ chỉ nhóm thường ở số nhiều.",
     "pattern": "one of the + danh từ số nhiều",
     "example": "This is one of the oldest shops in town.",
-    "vi": "Đây là một trong những cửa hàng lâu đời nhất thị trấn."
+    "vi": "Đây là một trong những cửa hàng lâu đời nhất thị trấn.",
+    "second": "One of the windows is still open.",
+    "second_vi": "Vẫn còn một cửa sổ đang mở."
   },
   {
     "phrase": "the way we",
     "clips": [
       {
+        "video": "kCc8FmEb1nY",
+        "speaker": "Andrej Karpathy",
+        "offset": 3862833,
+        "duration": 5700,
+        "source": "Let's build GPT: from scratch, in code, spelled out."
+      },
+      {
         "video": "arj7oStGLkU",
         "speaker": "Tim Urban",
         "offset": 193453,
         "duration": 1440
+      },
+      {
+        "video": "QX3M8Ka9vUA",
+        "speaker": "Jeremy Rifkin",
+        "offset": 755080,
+        "duration": 3280,
+        "source": "The Third Industrial Revolution: A Radical New Sharing Economy"
       },
       {
         "video": "iG9CE55wbtY",
@@ -351,26 +725,56 @@
         "duration": 1650
       },
       {
+        "video": "HAnw168huqA",
+        "speaker": "Matt Abrahams",
+        "offset": 39570,
+        "duration": 4270,
+        "source": "Think Fast, Talk Smart: Communication Techniques"
+      },
+      {
         "video": "qp0HIF3SfI4",
         "speaker": "Simon Sinek",
         "offset": 178257,
         "duration": 1900
+      },
+      {
+        "video": "o3gbXDjNWyI",
+        "speaker": "Lex Fridman × Dan Houser",
+        "offset": 6217500,
+        "duration": 3520,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Cách chúng ta…",
     "usage": "Giới thiệu cách một nhóm người làm hoặc nhìn nhận điều gì.",
     "pattern": "the way we + động từ",
     "example": "Travel changes the way we see home.",
-    "vi": "Du lịch thay đổi cách chúng ta nhìn về quê nhà."
+    "vi": "Du lịch thay đổi cách chúng ta nhìn về quê nhà.",
+    "second": "This app changed the way we learn English.",
+    "second_vi": "Ứng dụng này đã thay đổi cách chúng mình học tiếng Anh."
   },
   {
     "phrase": "years ago",
     "clips": [
       {
+        "video": "0lJKucu6HJc",
+        "speaker": "Sam Altman",
+        "offset": 103649,
+        "duration": 4260,
+        "source": "Sam Altman - How to Succeed with a Startup"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 13240,
         "duration": 2560
+      },
+      {
+        "video": "8qgIFD0PaWo",
+        "speaker": "Lex Fridman × Matthew McConaughey",
+        "offset": 4893679,
+        "duration": 4441,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "iG9CE55wbtY",
@@ -379,26 +783,56 @@
         "duration": 2783
       },
       {
+        "video": "NNnIGh9g6fA",
+        "speaker": "Robert Sapolsky",
+        "offset": 334780,
+        "duration": 2912,
+        "source": "1. Introduction to Human Behavioral Biology"
+      },
+      {
         "video": "arj7oStGLkU",
         "speaker": "Tim Urban",
         "offset": 180542,
         "duration": 3736
+      },
+      {
+        "video": "Rz-4ulRKnz4",
+        "speaker": "Lex Fridman × Jennifer Burns",
+        "offset": 563160,
+        "duration": 4760,
+        "source": "Lex Fridman Podcast"
       }
     ],
     "meaning": "Nhiều năm trước",
     "usage": "Đếm ngược từ hiện tại đến một thời điểm trong quá khứ, thường dùng với thì quá khứ đơn.",
     "pattern": "số năm + years ago",
     "example": "I moved here three years ago.",
-    "vi": "Tôi chuyển đến đây ba năm trước."
+    "vi": "Tôi chuyển đến đây ba năm trước.",
+    "second": "We first met ten years ago.",
+    "second_vi": "Chúng mình gặp nhau lần đầu cách đây mười năm."
   },
   {
     "phrase": "we need to",
     "clips": [
       {
+        "video": "xguam0TKMw8",
+        "speaker": "Ray Dalio",
+        "offset": 2470310,
+        "duration": 1890,
+        "source": "Principles for Dealing with the Changing World Order by Ray Dalio"
+      },
+      {
         "video": "iG9CE55wbtY",
         "speaker": "Sir Ken Robinson",
         "offset": 787780,
         "duration": 2542
+      },
+      {
+        "video": "9V6tWC4CdFQ",
+        "speaker": "Lex Fridman × Sundar Pichai",
+        "offset": 5987280,
+        "duration": 3750,
+        "source": "Lex Fridman Podcast"
       },
       {
         "video": "arj7oStGLkU",
@@ -407,16 +841,32 @@
         "duration": 2340
       },
       {
+        "video": "HAnw168huqA",
+        "speaker": "Matt Abrahams",
+        "offset": 370820,
+        "duration": 1430,
+        "source": "Think Fast, Talk Smart: Communication Techniques"
+      },
+      {
         "video": "8jPQjjsBbIc",
         "speaker": "Daniel Levitin",
         "offset": 682000,
         "duration": 3176
+      },
+      {
+        "video": "kCc8FmEb1nY",
+        "speaker": "Andrej Karpathy",
+        "offset": 2349617,
+        "duration": 4500,
+        "source": "Let's build GPT: from scratch, in code, spelled out."
       }
     ],
     "meaning": "Chúng ta cần…",
     "usage": "Nêu một việc cả nhóm cần làm, thường để giải quyết vấn đề.",
     "pattern": "we need to + động từ nguyên mẫu",
     "example": "We need to check the address first.",
-    "vi": "Chúng ta cần kiểm tra địa chỉ trước."
+    "vi": "Chúng ta cần kiểm tra địa chỉ trước.",
+    "second": "We need to leave before rush hour.",
+    "second_vi": "Chúng ta cần đi trước giờ cao điểm."
   }
 ]

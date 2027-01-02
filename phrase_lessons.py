@@ -11,9 +11,9 @@ def catalogue():
     lessons = json.loads(Path(__file__).with_name('phrase_trios.json').read_text('utf8'))
     for row in lessons:
         clips = row['clips']
-        if (len(clips) != 3 or len({c['speaker'] for c in clips}) != 3
-                or len({c['video'] for c in clips}) != 3):
-            raise ValueError('Expected three different speakers and videos')
+        if (len(clips) != 7 or len({c['speaker'] for c in clips}) != 7
+                or len({c['video'] for c in clips}) != 7):
+            raise ValueError('Expected seven different sources and videos')
         for c in clips:
             if not re.fullmatch(r'[\w-]{11}', c['video'], re.ASCII) or not (0 < c['duration'] <= 6000 and c['offset'] >= 0):
                 raise ValueError('Invalid player cue')
@@ -36,3 +36,19 @@ def suggestions(path, phrase=None):
             return {'ok':True}
         live={r['phrase'] for r in LESSONS}
         return [x[0] for x in db.execute('SELECT phrase FROM suggestions ORDER BY rowid DESC LIMIT 200') if x[0] not in live]
+
+
+CLIP_IDS = {f"{c['video']}:{c['offset']}" for row in LESSONS for c in row['clips']}
+
+
+def phrase_hearts(conn, clip=None, liked=False):
+    """The caller passes the signed-in user's own database."""
+    conn.execute("CREATE TABLE IF NOT EXISTS bee_hearts (clip TEXT PRIMARY KEY)")
+    if clip is None:
+        return [key for key, in conn.execute("SELECT clip FROM bee_hearts") if key in CLIP_IDS]
+    if clip not in CLIP_IDS:
+        raise HTTPException(404, 'Unknown clip')
+    if liked:
+        conn.execute("INSERT OR IGNORE INTO bee_hearts VALUES (?)", (clip,))
+    else:
+        conn.execute("DELETE FROM bee_hearts WHERE clip=?", (clip,))
