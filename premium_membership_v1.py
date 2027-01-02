@@ -1,4 +1,4 @@
-"""Web credit ledger and isolated Stripe sandbox checkout. Existing community identity is authoritative."""
+"""Web credit ledger and mode-isolated Stripe Checkout. Existing community identity is authoritative."""
 import hashlib
 import hmac
 import json
@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from web_access import quota_kind
 
-TEST_PACKAGES = {"starter": (490, 10), "standard": (950, 20), "plus": (1900, 45)}
+PACKAGES = {"starter": (490, 10), "standard": (950, 20), "plus": (1900, 45)}
 WEBHOOK = "/api/membership/stripe-webhook"
 
 
@@ -116,10 +116,12 @@ class Membership:
                 self.entry(conn,key,owner,"live",delta,label)
         return self.summary(owner)
 
-    def create_order(self, owner, request_id, package):
-        if package not in TEST_PACKAGES:
-            raise HTTPException(422,"Unknown test package")
-        amount, credits = TEST_PACKAGES[package]
+    def create_order(self, owner, request_id, package, live=False):
+        if package not in PACKAGES:
+            raise HTTPException(422,"Unknown package")
+        amount, credits = PACKAGES[package]
+        if live:
+            request_id = "live:" + request_id
         with closing(self.db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             self.member(conn,owner)
@@ -128,7 +130,7 @@ class Membership:
                 if row[1]!=package:
                     raise HTTPException(409,"Checkout request already used")
                 return row
-            key=uuid.uuid4().hex
+            key=("live_" if live else "") + uuid.uuid4().hex
             conn.execute("INSERT INTO premium_orders(id,owner,request_id,package,amount,credits) VALUES(?,?,?,?,?,?)",(key,owner,request_id,package,amount,credits))
             return (key,package,amount,credits,None,None,0)
 
@@ -140,25 +142,39 @@ class Membership:
                 raise HTTPException(409,"Checkout mismatch")
             conn.execute("UPDATE premium_orders SET session=?,url=? WHERE id=?",(session,url,key))
 
-    def fulfill(self, session):
+    def fulfill(self, session, live=False):
         key=session.get("client_reference_id")
+        if not isinstance(key,str) or key.startswith("live_") != live:
+            return False
         with closing(self.db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             row=conn.execute("SELECT owner,amount,credits,session,paid FROM premium_orders WHERE id=?",(key,)).fetchone()
             if not row:
                 return False
             owner,amount,credits,bound,paid=row
-            if not bound or not valid_session(session,key,amount) or session.get("id")!=bound:
+            if not bound or not valid_session(session,key,amount,live) or session.get("id")!=bound:
                 raise HTTPException(409,"Checkout does not match an order")
             if session.get("payment_status")!="paid":
                 return False
             if not paid:
-                self.entry(conn,"stripe-test:"+key,owner,"test",credits,"Stripe TEST checkout")
+                bucket="live" if live else "test"
+                self.entry(conn,"stripe-"+bucket+":"+key,owner,bucket,credits,
+                           f"Stripe · A${amount/100:.2f}" if live else "Stripe TEST checkout")
                 conn.execute("UPDATE premium_orders SET paid=1 WHERE id=?",(key,))
             return True
 
 
 def stripe_config():
+    if os.getenv("SPEAKY_STRIPE_LIVE_ENABLED")=="1":
+        key=os.getenv("SPEAKY_STRIPE_LIVE_SECRET_KEY","")
+        secret=os.getenv("SPEAKY_STRIPE_LIVE_WEBHOOK_SECRET","")
+        origin=os.getenv("SPEAKY_PAYMENT_RETURN_ORIGIN","").rstrip("/")
+        parsed=urlsplit(origin)
+        if (key.startswith(("sk_live_","rk_live_")) and secret.startswith("whsec_")
+                and parsed.scheme=="https" and parsed.hostname and not
+                (parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment)):
+            return key,secret,origin
+        return None
     key=os.getenv("SPEAKY_STRIPE_TEST_SECRET_KEY","")
     secret=os.getenv("SPEAKY_STRIPE_TEST_WEBHOOK_SECRET","")
     origin=os.getenv("SPEAKY_PAYMENT_RETURN_ORIGIN","").rstrip("/")
@@ -173,7 +189,7 @@ def stripe_request(config, method, path, data=None, idem=None):
     import requests
     headers={"Authorization":"Bearer "+config[0]}
     if idem:
-        headers["Idempotency-Key"]="speaky-test-"+idem
+        headers["Idempotency-Key"]="speaky-"+idem
     try:
         r=requests.request(method,"https://api.stripe.com/v1/"+path,headers=headers,data=data,timeout=15,allow_redirects=False)
         if r.status_code!=200:
@@ -183,18 +199,18 @@ def stripe_request(config, method, path, data=None, idem=None):
             raise ValueError("Stripe response")
         return result
     except Exception:
-        raise HTTPException(502,"Stripe test checkout unavailable") from None
+        raise HTTPException(502,"Stripe checkout unavailable") from None
 
 
-def valid_session(session,key,amount):
-    return (isinstance(session.get("id"),str) and re.fullmatch(r"cs_test_[A-Za-z0-9_]+",session["id"])
-        and session.get("livemode") is False and session.get("mode")=="payment"
+def valid_session(session,key,amount,live=False):
+    return (isinstance(session.get("id"),str) and re.fullmatch(r"cs_live_[A-Za-z0-9_]+" if live else r"cs_test_[A-Za-z0-9_]+",session["id"])
+        and session.get("livemode") is live and session.get("mode")=="payment"
         and session.get("client_reference_id")==key and isinstance(session.get("metadata"),dict)
         and session["metadata"].get("speaky_order")==key and session.get("amount_total")==amount
         and session.get("currency")=="aud")
 
 
-def verify_event(raw, signature, secret, now=None):
+def verify_event(raw, signature, secret, now=None, live=False):
     try:
         pieces=[x.split("=",1) for x in signature.split(",")]
         timestamps=[v for k,v in pieces if k=="t"]
@@ -207,11 +223,11 @@ def verify_event(raw, signature, secret, now=None):
         if not any(hmac.compare_digest(v,expected) for k,v in pieces if k=="v1"):
             raise ValueError()
         event=json.loads(raw)
-        if not isinstance(event,dict) or event.get("livemode") is not False:
+        if not isinstance(event,dict) or event.get("livemode") is not live:
             raise ValueError()
         return event
     except (ValueError,TypeError,UnicodeError):
-        raise HTTPException(400,"Invalid Stripe test webhook") from None
+        raise HTTPException(400,"Invalid Stripe webhook") from None
 
 
 class Adjustment(BaseModel):
@@ -236,7 +252,11 @@ def router_for(registry):
             return {"premium":True,"unlimited":True}
         if actor.role!="member":
             raise HTTPException(401,"Sign in required")
-        return {**registry.summary(actor.owner),"testCheckout":bool(stripe_config()),"testPackages":[dict(id=k,amount=v[0],credits=v[1]) for k,v in TEST_PACKAGES.items()]}
+        config=stripe_config()
+        live=bool(config and not config[0].startswith("sk_test_"))
+        packages=[dict(id=k,amount=v[0],credits=v[1]) for k,v in PACKAGES.items()]
+        return {**registry.summary(actor.owner), "liveCheckout":live and os.getenv("SPEAKY_CHECKOUT_PAUSED")!="1", "packages":packages,
+                "testCheckout":bool(config and not live and os.getenv("SPEAKY_CHECKOUT_PAUSED")!="1"),"testPackages":packages if not live else []}
 
     @router.post("/api/admin/member-credits")
     def adjust(request: Request, body: Adjustment):
@@ -246,51 +266,80 @@ def router_for(registry):
 
     @router.post("/api/membership/checkout")
     def checkout(request: Request, body: Checkout):
+        if os.getenv("SPEAKY_CHECKOUT_PAUSED")=="1":
+            raise HTTPException(503,"New purchases are paused")
         actor=request.state.actor
         if actor.role!="member":
             raise HTTPException(403,"Member required")
         config=stripe_config()
         if not config:
-            raise HTTPException(503,"Stripe test checkout is not configured")
-        key,package,amount,credits,bound,url,paid=registry.create_order(actor.owner,body.request_id,body.package)
+            raise HTTPException(503,"Stripe checkout is not configured")
+        live=not config[0].startswith("sk_test_")
+        if request.headers.get("X-Speaky-Account") != actor.owner:
+            raise HTTPException(409,"Account changed. Reload before purchasing.")
+        if request.headers.get("X-Speaky-Mode") != ("live" if live else "test"):
+            raise HTTPException(409,"Payment mode changed. Reload before purchasing.")
+        key,package,amount,credits,bound,url,paid=registry.create_order(actor.owner,body.request_id,body.package,live)
         if paid:
             raise HTTPException(409,"Checkout already paid")
         if bound and url:
             return {"url":url}
         session=stripe_request(config,"POST","checkout/sessions",{
             "mode":"payment","payment_method_types[0]":"card",
-            "success_url":config[2]+"/?membership=test-success","cancel_url":config[2]+"/?membership=test-cancel",
+            "success_url":config[2]+"/?membership=success&order="+key,"cancel_url":config[2]+"/?membership=cancel",
             "client_reference_id":key,"metadata[speaky_order]":key,
             "line_items[0][price_data][currency]":"aud","line_items[0][price_data][unit_amount]":str(amount),
-            "line_items[0][price_data][product_data][name]":f"Speaky TEST {credits} credits",
+            "line_items[0][price_data][product_data][name]":f"Speaky {credits} AI credits" if live else f"Speaky TEST {credits} credits",
             "line_items[0][quantity]":"1"},key)
         url=session.get("url")
-        if not valid_session(session,key,amount) or not isinstance(url,str) or not url.startswith("https://checkout.stripe.com/"):
-            raise HTTPException(502,"Invalid Stripe test checkout")
+        if not valid_session(session,key,amount,live) or not isinstance(url,str) or not url.startswith("https://checkout.stripe.com/"):
+            raise HTTPException(502,"Invalid Stripe checkout")
         registry.bind(key,session["id"],url)
         return {"url":url}
+
+    @router.post("/api/membership/orders/{key}")
+    def reconcile(request: Request, key: str):
+        actor=request.state.actor
+        if actor.role!="member":
+            raise HTTPException(403,"Member required")
+        with closing(registry.db()) as db:
+            row=db.execute("SELECT session,paid FROM premium_orders WHERE owner=? AND id=?",
+                           (actor.owner,key)).fetchone()
+        if not row or not row[0]:
+            raise HTTPException(404,"Order unavailable")
+        live=key.startswith("live_")
+        if row[1]:
+            return {"paid":True,"live":live}
+        config=stripe_config()
+        if not config or live != (not config[0].startswith("sk_test_")):
+            raise HTTPException(503,"Payment verification unavailable")
+        session=stripe_request(config,"GET","checkout/sessions/"+row[0])
+        if session.get("id")!=row[0] or session.get("client_reference_id")!=key:
+            raise HTTPException(409,"Order mismatch")
+        return {"paid":registry.fulfill(session,live),"live":live}
 
     @router.post(WEBHOOK)
     async def webhook(request: Request):
         config=stripe_config()
         if not config:
-            raise HTTPException(503,"Stripe test checkout is not configured")
+            raise HTTPException(503,"Stripe checkout is not configured")
         raw=bytearray()
         async for part in request.stream():
             raw.extend(part)
             if len(raw)>524288:
                 raise HTTPException(413,"Webhook too large")
-        event=verify_event(bytes(raw),request.headers.get("stripe-signature",""),config[1])
+        live=not config[0].startswith("sk_test_")
+        event=verify_event(bytes(raw),request.headers.get("stripe-signature",""),config[1],live=live)
         if event.get("type") in ("checkout.session.completed","checkout.session.async_payment_succeeded"):
             data=event.get("data")
             obj=data.get("object") if isinstance(data,dict) else None
             session_id=obj.get("id") if isinstance(obj,dict) else None
-            if not isinstance(session_id,str) or not re.fullmatch(r"cs_test_[A-Za-z0-9_]+",session_id):
-                raise HTTPException(400,"Invalid test session")
+            if not isinstance(session_id,str) or not re.fullmatch(r"cs_live_[A-Za-z0-9_]+" if live else r"cs_test_[A-Za-z0-9_]+",session_id):
+                raise HTTPException(400,"Invalid Stripe session")
             session=await run_in_threadpool(stripe_request,config,"GET","checkout/sessions/"+session_id)
             if session.get("id")!=session_id:
                 raise HTTPException(409,"Stripe session mismatch")
-            await run_in_threadpool(registry.fulfill,session)
+            await run_in_threadpool(registry.fulfill,session,live)
         return {"received":True}
 
     return router
