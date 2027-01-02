@@ -122,3 +122,6 @@ aside>*{flex:none}
  #topics label,#topic-buttons{display:none}
  #topic-select{display:block;font:inherit;color:inherit;background:inherit;border:1px solid #78736c;border-radius:8px;padding:4px;max-width:120px}
 }
+
+nav .library-link{color:#f0d295}
+@media(max-width:1070px){nav .library-link{display:block}}

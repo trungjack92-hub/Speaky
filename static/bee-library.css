@@ -1,0 +1,32 @@
+:root{color-scheme:dark;--bg:#181818;--surface:#222121;--border:#3b3833;--text:#f5f0e8;--muted:#c7bfb3;--yellow:#f1d28f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+a,button,input{font:inherit}
+a{color:var(--yellow);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--yellow);outline-offset:4px}
+.shell{width:min(1120px,calc(100% - 40px));margin-inline:auto}
+.top{border-bottom:1px solid var(--border)}
+.top .shell{display:flex;align-items:center;justify-content:space-between;min-height:70px;gap:12px}
+.top img{display:block;max-width:100%}
+.intro{padding:43px 0 28px}
+.intro h1{font-size:clamp(2.15rem,6vw,4rem);line-height:1.06;letter-spacing:-.045em;margin:8px 0}
+.intro p{margin:0;color:var(--muted)}
+.intro .eyebrow{color:var(--yellow);font-size:.78rem;letter-spacing:.13em;font-weight:700}
+.controls label{display:block;font-size:.88rem;margin-bottom:6px}
+.controls input{width:min(100%,460px);border:1px solid var(--border);border-radius:12px;color:var(--text);background:var(--surface);padding:10px 14px}
+#groups{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 0}
+#groups button{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:24px;padding:6px 13px;cursor:pointer}
+#groups button[aria-pressed=true]{color:var(--yellow);background:#393125;border-color:#8f7446}
+#status{color:var(--muted);font-size:.88rem;margin:20px 0 4px}
+section{margin:0 0 32px}
+h2{margin:10px 0;font-size:1.3rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+article{display:flex;flex-direction:column;min-width:0;padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+article h3{margin:0;font-size:1.15rem;line-height:1.32}
+article p{margin:5px 0 9px}
+article .meaning{color:var(--yellow)}
+article .example{color:var(--muted);font-size:.92rem}
+article .clip{margin-top:auto;padding-top:9px;font-size:.85rem}
+article .waiting{color:var(--muted)}
+@media(max-width:530px){.shell{width:calc(100% - 28px)}.intro{padding-top:30px}.top a{font-size:.85rem}}
