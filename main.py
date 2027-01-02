@@ -73,6 +73,8 @@ web_rate = RateLimit()
 from premium_membership_v1 import Membership, router_for, charge_for, WEBHOOK
 membership_registry = Membership(web_registry)
 app.include_router(router_for(membership_registry))
+from member_profile import router_for as profile_router
+app.include_router(profile_router(web_registry))
 from social_login_v2 import router as social_router, CALLBACK as SOCIAL_CALLBACK
 from ios_credit_bridge_v2 import router_for as ios_credit_router, PATH as IOS_CREDIT_PATH
 app.include_router(ios_credit_router(membership_registry))

@@ -36,6 +36,71 @@
    if(!isMember())return;
    membership=await json('/api/membership');membershipLabel();return membership;
  }
+ async function showProfile(){
+   const dialog=node('dialog',undefined,'home-dialog member-profile');
+   dialog.setAttribute('aria-label','My profile');
+   const status=node('p','Loading profile…','home-status');
+   status.setAttribute('role','status');
+   const heading=node('div',undefined,'home-dialog-heading');
+   heading.append(node('h2','My profile'),button('Close',()=>dialog.close()));
+   dialog.append(heading,status);
+   dialog.addEventListener('close',()=>dialog.remove());
+   document.body.append(dialog);
+   dialog.showModal();
+   try{
+     const profile=await json('/api/me/profile');
+     if(!dialog.open)return;
+     if(profile.accountKey!==state.accountKey)throw Error('Account changed. Reload before editing.');
+     const intro=node('div',undefined,'profile-intro');
+     const initial=node('strong'),name=node('b'),identity=node('div');
+     function preview(nickname){
+       name.textContent=nickname.trim()||profile.name;
+       initial.textContent=Array.from(name.textContent)[0]?.toUpperCase()||'•';
+     }
+     preview(profile.nickname);
+     identity.append(name,node('small','Community name · '+profile.name));
+     intro.append(initial,identity);
+     const form=node('form'),fields={};
+     function field(key,title,limit,tag='input'){
+       const label=node('label',title),input=node(tag);
+       if(tag==='select'){
+         input.add(new Option('Not sure yet',''));
+         for(const level of ['A1','A2','B1','B2','C1','C2'])input.add(new Option(level,level));
+       }else input.maxLength=limit;
+       input.value=profile[key];
+       fields[key]=input;
+       label.append(input);
+       form.append(label);
+     }
+     field('nickname','Preferred name',60);
+     field('language','Native language',60);
+     field('level','English level (CEFR)',0,'select');
+     field('goal','Learning goal',160,'textarea');
+     field('bio','About me',280,'textarea');
+     fields.nickname.oninput=()=>preview(fields.nickname.value);
+     const save=node('button','Save profile','profile-save');
+     save.type='submit';
+     form.append(save);
+     form.oninput=()=>{status.textContent=''};
+     form.onsubmit=async event=>{
+       event.preventDefault();
+       const data=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.value]));
+       for(const input of form.elements)input.disabled=true;
+       status.textContent='Saving…';
+       try{
+         const saved=await json('/api/me/profile',data,{'X-Speaky-Account':state.accountKey});
+         for(const key in fields)fields[key].value=saved[key];
+         preview(saved.nickname);
+         status.textContent='Profile saved.';
+       }catch(error){status.textContent=error.message}
+       finally{for(const input of form.elements)input.disabled=false}
+     };
+     status.textContent='';
+     dialog.insertBefore(intro,status);
+     dialog.insertBefore(node('small','Only you can see these details. Your chat name stays the same.'),status);
+     dialog.insertBefore(form,status);
+   }catch(error){status.textContent=error.message}
+ }
  async function showMembership(){
    if(state.role!=='member'||membershipDialog?.open)return;
    const dialog=node('dialog',undefined,'home-dialog admin-dialog'),body=node('div'),status=node('p','Loading membership…','home-status');
@@ -44,6 +109,7 @@
    dialog.addEventListener('close',()=>{dialog.remove();membershipDialog=null});
    document.body.append(dialog);dialog.showModal();
    try{
+     body.append(button('My profile',showProfile));
      const m=await refreshMembership();if(!dialog.open)return;
      status.textContent=(m.premium?'Premium':'Free')+' · '+m.credits+' usable AI credits';
      body.append(node('p','Free members can learn from saved lessons and join the community. Creating new AI lessons requires Premium credits. Video / podcast: 1 credit per started minute. Other AI requests: 1 credit.'));
@@ -77,6 +143,7 @@
    if(state.suspended){$('accessSignIn').textContent='Web access suspended';$('accessSignIn').title='Contact the site administrator to restore access.'}
    $('adminSignIn').hidden=isMember()||!state.public;
    $('accountLabel').hidden=!isMember();$('accountLabel').textContent=state.name||'';
+   if(state.role==='member')$('accountLabel').after(button('My profile',showProfile));
    $('webLogout').hidden=!isMember();
    $('aiSettings').hidden=state.role!=='admin';
    $('adminControl').hidden=state.role!=='admin';
@@ -90,8 +157,8 @@
    window.SpeakyCommunityHome?.focusChatLogin?.();
    return false;
  }
- async function json(path,body){
-   const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ async function json(path,body,headers={}){
+   const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)})});
    let d;try{d=await r.json()}catch{throw Error('Unexpected response')}
    if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Request failed');return d;
  }

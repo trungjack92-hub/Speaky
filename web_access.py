@@ -58,6 +58,10 @@ class AccessRegistry:
                 owner TEXT PRIMARY KEY, name TEXT NOT NULL,
                 first_seen INTEGER NOT NULL, suspended INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS member_profiles (
+                owner TEXT PRIMARY KEY, nickname TEXT NOT NULL, bio TEXT NOT NULL,
+                language TEXT NOT NULL, level TEXT NOT NULL, goal TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS quotas (
                 day INTEGER NOT NULL, owner TEXT NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL,
                 PRIMARY KEY(day, owner, kind)

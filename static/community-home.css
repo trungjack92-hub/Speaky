@@ -176,3 +176,12 @@ body.speaky-app > header [hidden]{display:none!important}
 .discovery-action{margin-top:auto;width:100%;font-size:12px;padding:8px}
 .discovery-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
 @media(max-width:600px){.discovery-grid{grid-auto-columns:minmax(155px,78%)}.discovery-shelf{padding-top:6px}}
+
+.member-profile .profile-intro{display:flex;align-items:center;gap:14px;margin:18px 0 10px;padding:16px;border-radius:16px;background:#edf7f5;color:#134e4a;overflow-wrap:anywhere}
+.member-profile .profile-intro strong{display:grid;place-items:center;flex:0 0 48px;height:48px;border-radius:50%;background:#116b64;color:white;font-size:22px}
+.member-profile small{display:block;line-height:1.5;color:#475569}
+.member-profile form{display:grid;gap:14px;margin-top:18px}
+.member-profile label{display:grid;gap:5px;font-size:14px;font-weight:600;text-align:left}
+.member-profile :is(input,textarea,select){box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid #b7cbd5;border-radius:10px;background:white;color:#153248;font-family:inherit;font-size:16px;font-weight:400;line-height:1.4}
+.member-profile textarea{resize:vertical;min-height:76px}
+.member-profile .profile-save{background:#116b64;color:white;padding:12px;border-radius:12px}
