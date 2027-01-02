@@ -49,11 +49,7 @@
           "vị umami, vị ngọt thịt",
           "Dried mushrooms add umami to the broth."
         ]
-      ],
-      "photo": {
-        "cell": 0,
-        "alt": "Mật ong, ớt, chanh và muối để minh họa các vị"
-      }
+      ]
     },
     {
       "name": "Kết cấu",
@@ -88,11 +84,7 @@
           "mọng nước",
           "The peaches are sweet and juicy."
         ]
-      ],
-      "photo": {
-        "cell": 1,
-        "alt": "Gà chiên có lớp vỏ giòn"
-      }
+      ]
     },
     {
       "name": "Độ tươi và độ chín",
@@ -127,11 +119,7 @@
           "nấu quá chín",
           "The pasta is a little overcooked."
         ]
-      ],
-      "photo": {
-        "cell": 2,
-        "alt": "Cà chua chín và rau thơm tươi"
-      }
+      ]
     },
     {
       "name": "Khen và góp ý",
@@ -166,11 +154,7 @@
           "có thể thêm một chút muối",
           "The soup could use a little more salt."
         ]
-      ],
-      "photo": {
-        "cell": 3,
-        "alt": "Món ăn được trình bày tại nhà hàng"
-      }
+      ]
     },
     {
       "name": "Gia vị và rau thơm",
@@ -205,11 +189,7 @@
           "rau mùi, ngò rí trong tiếng Anh Úc",
           "Top the soup with fresh coriander."
         ]
-      ],
-      "photo": {
-        "cell": 4,
-        "alt": "Tiêu, gừng, rau mùi và bột ớt"
-      }
+      ]
     },
     {
       "name": "Chế biến và nêm nếm",
@@ -249,11 +229,7 @@
           "đun liu riu",
           "Let the broth simmer for thirty minutes."
         ]
-      ],
-      "photo": {
-        "cell": 5,
-        "alt": "Xào rau củ trong chảo"
-      }
+      ]
     },
     {
       "name": "Gọi món và khẩu vị",
@@ -278,11 +254,148 @@
           "đồ ăn, thực phẩm",
           "The food here is delicious."
         ]
-      ],
-      "photo": {
-        "cell": 6,
-        "alt": "Suất ăn với nước xốt để riêng"
-      }
+      ]
     }
-  ]
+  ],
+  "photos": {
+    "stir-fry": {
+      "sheet": "techniques",
+      "cell": 0,
+      "alt": "Rau củ được đảo nhanh trong chảo xào"
+    },
+    "grill": {
+      "sheet": "techniques",
+      "cell": 1,
+      "alt": "Phi lê cá hồi đặt trực tiếp trên vỉ nướng"
+    },
+    "roast": {
+      "sheet": "techniques",
+      "cell": 2,
+      "alt": "Khay bí đỏ đang nướng trong lò"
+    },
+    "steam": {
+      "sheet": "techniques",
+      "cell": 3,
+      "alt": "Bánh bao trong xửng tre đang bốc hơi"
+    },
+    "marinate": {
+      "sheet": "techniques",
+      "cell": 4,
+      "alt": "Thịt gà sống đang ngâm trong hỗn hợp gia vị ướp"
+    },
+    "season to taste": {
+      "sheet": "techniques",
+      "cell": 5,
+      "alt": "Rắc một nhúm muối vào bát súp để nêm vị"
+    },
+    "simmer": {
+      "sheet": "techniques",
+      "cell": 6,
+      "alt": "Nồi nước dùng đun liu riu với ít bọt nhỏ quanh mép"
+    },
+    "fresh": {
+      "sheet": "techniques",
+      "cell": 7,
+      "alt": "Cà chua và rau xanh tươi còn đọng nước"
+    },
+    "rotten": {
+      "sheet": "techniques",
+      "cell": 8,
+      "alt": "Quả táo thối có một mảng nâu lớn"
+    },
+    "sweet": {
+      "sheet": "tastes",
+      "cell": 0,
+      "alt": "Xoài chín có mật ong rưới lên"
+    },
+    "salty": {
+      "sheet": "tastes",
+      "cell": 1,
+      "alt": "Muối hạt rắc lên khoai tây chiên"
+    },
+    "sour": {
+      "sheet": "tastes",
+      "cell": 2,
+      "alt": "Chanh vàng và chanh xanh cắt đôi"
+    },
+    "bitter": {
+      "sheet": "tastes",
+      "cell": 3,
+      "alt": "Cà phê đen và hạt ca cao"
+    },
+    "crunchy": {
+      "sheet": "tastes",
+      "cell": 4,
+      "alt": "Miếng khoai tây chiên dày bẻ đôi"
+    },
+    "crispy": {
+      "sheet": "tastes",
+      "cell": 5,
+      "alt": "Lớp da gà vàng giòn rụm"
+    },
+    "creamy": {
+      "sheet": "tastes",
+      "cell": 6,
+      "alt": "Xốt kem mịn sánh phủ trên thìa"
+    },
+    "juicy": {
+      "sheet": "tastes",
+      "cell": 7,
+      "alt": "Quả đào vừa cắt để lộ phần thịt mọng nước"
+    },
+    "on the side": {
+      "sheet": "tastes",
+      "cell": 8,
+      "alt": "Nước xốt đựng trong chén riêng bên cạnh món ăn"
+    },
+    "ripe": {
+      "sheet": "ingredients",
+      "cell": 0,
+      "alt": "Quả bơ chín được bổ đôi"
+    },
+    "ginger": {
+      "sheet": "ingredients",
+      "cell": 1,
+      "alt": "Củ gừng tươi và những lát gừng màu vàng"
+    },
+    "black pepper": {
+      "sheet": "ingredients",
+      "cell": 2,
+      "alt": "Hạt tiêu đen nguyên hạt và tiêu đen giã"
+    },
+    "paprika": {
+      "sheet": "ingredients",
+      "cell": 3,
+      "alt": "Bột ớt paprika đỏ cam trên thìa gỗ"
+    },
+    "cumin": {
+      "sheet": "ingredients",
+      "cell": 4,
+      "alt": "Hạt thì là Ai Cập và bột thì là Ai Cập"
+    },
+    "coriander": {
+      "sheet": "ingredients",
+      "cell": 5,
+      "alt": "Bó rau mùi tươi"
+    },
+    "fish sauce": {
+      "sheet": "ingredients",
+      "cell": 6,
+      "alt": "Nước mắm màu hổ phách được rót ra chén"
+    },
+    "tender": {
+      "sheet": "ingredients",
+      "cell": 7,
+      "alt": "Thịt bò nấu mềm dễ tách bằng nĩa"
+    },
+    "chewy": {
+      "sheet": "ingredients",
+      "cell": 8,
+      "alt": "Bánh gạo dai được kéo bằng đũa"
+    },
+    "spicy": {
+      "src": "/bee-library-curry.webp",
+      "alt": "Cà ri với ớt đỏ"
+    }
+  }
 }
