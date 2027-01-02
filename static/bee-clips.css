@@ -30,7 +30,8 @@ dialog form{float:right;font-size:24px}
 main{display:grid;grid-template-columns:16% minmax(0,1fr) 35%;gap:2vw;padding:20px 2vw;height:calc(100dvh - 76px);min-height:520px;max-width:1750px;margin:auto}
 main>*{min-height:0;min-width:0}
 #stage{display:flex;justify-content:center;align-items:center;gap:12px;touch-action:pan-x}
-#screen{width:min(calc(100% - 58px),max(345px,65dvh));height:100%;border-radius:18px;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;background:#080808}
+.viewer{width:min(calc(100% - 58px),max(345px,65dvh));height:100%;position:relative}
+#screen{width:100%;height:100%;border-radius:18px;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;background:#080808}
 .rail{display:flex;flex-direction:column;align-items:center;gap:11px}
 .rail button,.rail a{background:#343436;border-radius:50%;height:44px;width:44px;display:grid;place-items:center;font-size:23px}
 .rail :is(#speed,#cc,#source){font-size:14px;font-weight:600}
@@ -53,7 +54,7 @@ nav>*{padding:4px 10px}
 #query{font-size:13px;padding:8px;min-width:0}
 main{display:block;height:auto;padding:6px 9px}
 #stage{height:clamp(385px,calc(100dvh - 310px),145vw);gap:7px;margin:7px 0 12px}
-#screen{width:calc(100% - 46px)}
+.viewer{width:calc(100% - 46px)}
 .rail button,.rail a{width:39px;height:39px}
 .rail{gap:8px}
 aside{overflow:visible}
@@ -77,3 +78,23 @@ aside>*{flex:none}
 #thread .ld-heading{flex-wrap:wrap}
 #thread .ld-field{min-width:0}
 @media(max-width:760px){.discussion{padding:14px 12px}}
+
+/* Let gestures originating inside the embedded player scroll on either axis. */
+#screen::before{width:300%}
+#screen #player{margin-left:100%}
+#dots,.turn{position:absolute;touch-action:none}
+#dots{top:75%;left:50%;transform:translate(-50%,-50%);display:flex}
+#dots button{width:30px;height:44px;padding:0;display:grid;place-items:center}
+#dots button::before{content:"";width:9px;height:9px;border-radius:50%;background:#ffffff69;box-shadow:0 1px 4px #0009}
+#dots button[aria-current=true]::before{background:#ffda82;transform:scale(1.24)}
+.turn{display:none;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid #ffffff45;background:#19191ba8;color:white;place-items:center;opacity:0;pointer-events:none}
+.turn.left{left:10px}
+.turn.right{right:10px}
+.turn::before{content:"";width:11px;height:11px;border:solid currentColor;border-width:2px 2px 0 0;transform:translateX(-2px) rotate(45deg)}
+.turn.left::before{transform:translateX(2px) rotate(-135deg)}
+@media(hover:hover) and (pointer:fine){
+ .turn{display:grid;pointer-events:auto}
+ .turn:hover,.viewer:hover .turn,.viewer.over .turn,.turn:focus-visible{opacity:1;pointer-events:auto}
+ .turn:hover,.turn:focus-visible{color:#ffda82;border-color:currentColor}
+}
+@media(prefers-reduced-motion:no-preference){.turn{transition:opacity .16s}}

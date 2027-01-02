@@ -40,6 +40,10 @@
  }
  function controls(){
   const clip=cue();
+  dots.forEach((dot,i)=>{
+   dot.setAttribute('aria-current',String(i===choice));
+   dot.title=dot.getAttribute('aria-label')+' · '+current().clips[i].speaker;
+  });
   $('source').href='https://www.youtube.com/watch?v='+clip.video+'&t='+clip.start+'s';
   $('notice').textContent='';
  }
@@ -51,7 +55,7 @@
    start:c.start,end:c.end,enablejsapi:1,origin:location.origin,playsinline:1,autoplay:Number(auto),
    cc_load_policy:cc?1:0,cc_lang_pref:'en',rel:0
   });
-  screen.replaceChildren(el);screen.scrollTop=screen.clientHeight;
+  screen.replaceChildren(el);center();
   connect();
  }
  function connect(){
@@ -118,24 +122,56 @@
  };
  const step=d=>{if(rows.length>1)show((index+d+rows.length)%rows.length)};
  $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
- let last=0,y;
- function swipe(delta){
-  const now=Date.now();if(now-last>400)step(Math.sign(delta));last=now;
+ const viewer=screen.parentElement;
+ // Cross-origin video frames can swallow pointer events at their boundary.
+ document.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse')return;
+  const r=viewer.getBoundingClientRect();
+  viewer.classList.toggle('over',e.clientX>=r.left-24 && e.clientX<=r.right+24 &&
+   e.clientY>=r.top-24 && e.clientY<=r.bottom+24);
+ });
+ document.addEventListener('mouseleave',()=>viewer.classList.remove('over'));
+ const dots=Array.from($('dots').children);
+ function shiftClip(d){
+  if(current())play((choice+d+dots.length)%dots.length);
+ }
+ dots.forEach((dot,i)=>dot.onclick=()=>play(i));
+ $('previousClip').onclick=()=>shiftClip(-1);
+ $('nextClip').onclick=()=>shiftClip(1);
+ let last=0,origin;
+ function swipe(x,y){
+  if(Math.max(Math.abs(x),Math.abs(y))<4)return;
+  const now=Date.now(),fresh=now-last>400;
+  last=now;
+  if(!fresh)return;
+  if(Math.abs(x)>Math.abs(y))shiftClip(Math.sign(x));
+  else step(Math.sign(y));
+ }
+ function center(){
+  screen.scrollTo(screen.clientWidth,screen.clientHeight);
  }
  screen.onscroll=()=>{
-  const delta=screen.scrollTop-screen.clientHeight;
-  if(!cue()||Math.abs(delta)<4)return;
-  screen.scrollTop=screen.clientHeight;swipe(delta);
+  if(!cue())return;
+  const dx=screen.scrollLeft-screen.clientWidth,dy=screen.scrollTop-screen.clientHeight;
+  if(!dx&&!dy)return;
+  center();swipe(dx,dy);
  };
- new ResizeObserver(()=>{if(cue())screen.scrollTop=screen.clientHeight}).observe(screen);
+ new ResizeObserver(center).observe(screen);
  document.addEventListener('wheel',e=>{
-  if(e.ctrlKey||e.target.closest('aside,dialog,nav')||dialog.open||Math.abs(e.deltaY)<5)return;
-  e.preventDefault();swipe(e.deltaY);
+  if(e.ctrlKey||e.target.closest('aside,dialog,nav,input')||dialog.open)return;
+  e.preventDefault();swipe(e.deltaX,e.deltaY);
  },{passive:false});
- $('stage').ontouchstart=e=>y=e.touches[0].clientY;
- $('stage').ontouchend=e=>{const d=y-e.changedTouches[0].clientY;if(Math.abs(d)>48)swipe(d)};
+ $('stage').ontouchstart=e=>{origin=e.touches.length===1?e.touches[0]:null};
+ $('stage').ontouchend=e=>{
+  if(!origin)return;
+  const dx=origin.clientX-e.changedTouches[0].clientX,dy=origin.clientY-e.changedTouches[0].clientY;
+  origin=null;
+  if(Math.max(Math.abs(dx),Math.abs(dy))>42){e.preventDefault();swipe(dx,dy)}
+ };
  document.onkeydown=e=>{
   if(dialog.open||e.target.closest('input,textarea,select,aside'))return;
+  if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();shiftClip(e.key==='ArrowRight'?1:-1)}
   if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();step(e.key==='ArrowDown'?1:-1)}
  };
  $('propose').onclick=()=>{
