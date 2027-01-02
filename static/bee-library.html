@@ -6,8 +6,8 @@
 <title>Thư viện Ẩm thực · FluenBee</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/honey.css?v=white1">
-<link rel="stylesheet" href="/bee-library.css?v=ipa1">
-<script defer src="/bee-library.js?v=ipa1"></script>
+<link rel="stylesheet" href="/bee-library.css?v=suggest1">
+<script defer src="/bee-library.js?v=suggest1"></script>
 </head>
 <body>
 <header class="top">
@@ -25,7 +25,10 @@
   <div class="workspace">
     <h1>Tiếng Anh ẩm thực</h1>
     <label class="sr-only" for="search">Tìm từ tiếng Anh hoặc tiếng Việt</label>
-    <input id="search" type="search" placeholder="Tìm từ tiếng Anh hoặc tiếng Việt">
+    <div class="library-toolbar">
+      <input id="search" type="search" placeholder="Tìm từ tiếng Anh hoặc tiếng Việt">
+      <button id="propose-word" type="button" class="propose-word">＋ Đề xuất từ</button>
+    </div>
     <div class="columns">
       <section class="word-panel" aria-label="Danh sách từ">
         <p id="status" aria-live="polite"></p>
@@ -36,5 +39,18 @@
     <noscript>Bật JavaScript để xem thư viện từ vựng.</noscript>
   </div>
 </main>
+<dialog id="suggest-word-dialog" aria-labelledby="suggest-word-title">
+  <form id="suggest-word-form">
+    <div class="suggest-heading">
+      <h2 id="suggest-word-title">Đề xuất từ ẩm thực</h2>
+      <button id="close-word-suggestion" type="button" aria-label="Đóng">×</button>
+    </div>
+    <label for="suggested-word">Từ hoặc cụm từ tiếng Anh</label>
+    <input id="suggested-word" type="text" maxlength="70" placeholder="Ví dụ: flaky pastry" required>
+    <p id="suggest-word-status" role="status"></p>
+    <a id="suggest-word-login" href="/?join=clips" hidden>Đăng nhập để gửi đề xuất ↗</a>
+    <button id="send-word-suggestion" type="submit" class="propose-word">Gửi đề xuất</button>
+  </form>
+</dialog>
 </body>
 </html>

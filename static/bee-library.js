@@ -174,6 +174,53 @@
     groupSelect.value = currentGroup;
   }
 
+  const wordDialog = document.querySelector('#suggest-word-dialog');
+  const wordInput = document.querySelector('#suggested-word');
+  const wordStatus = document.querySelector('#suggest-word-status');
+  const wordLogin = document.querySelector('#suggest-word-login');
+  const sendWord = document.querySelector('#send-word-suggestion');
+  document.querySelector('#propose-word').onclick = () => {
+    wordStatus.textContent = '';
+    wordLogin.hidden = true;
+    wordDialog.showModal();
+    wordInput.focus();
+  };
+  document.querySelector('#close-word-suggestion').onclick = () => wordDialog.close();
+  document.querySelector('#suggest-word-form').onsubmit = async event => {
+    event.preventDefault();
+    const phrase = wordInput.value.trim().toLowerCase().replaceAll('’', "'").replace(/\s+/g, ' ');
+    wordLogin.hidden = true;
+    if (!/^[a-z]+(?:[' -][a-z]+)*$/.test(phrase)) {
+      wordStatus.textContent = 'Nhập một từ hoặc cụm từ tiếng Anh.';
+      return;
+    }
+    if (library?.groups.some(group => group.terms.some(([term]) => term === phrase))) {
+      wordStatus.textContent = 'Từ này đã có trong thư viện.';
+      return;
+    }
+    sendWord.disabled = true;
+    try {
+      const response = await fetch('/api/bee-suggestions', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({phrase}),
+      });
+      if (response.status === 401 || response.status === 403) {
+        wordStatus.textContent = 'Bạn cần đăng nhập để gửi đề xuất.';
+        wordLogin.hidden = false;
+      } else if (response.ok) {
+        wordStatus.textContent = 'Đã gửi từ vào hàng chờ duyệt.';
+        wordInput.value = '';
+      } else {
+        wordStatus.textContent = 'Chưa gửi được đề xuất. Vui lòng thử lại.';
+      }
+    } catch {
+      wordStatus.textContent = 'Chưa gửi được đề xuất. Vui lòng thử lại.';
+    } finally {
+      sendWord.disabled = false;
+    }
+  };
+
   function selectGroup(name) {
     currentGroup = name;
     search.value = '';
