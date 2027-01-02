@@ -2,7 +2,7 @@
  const $=id=>document.getElementById(id);
  const screen=$('screen'),dialog=document.querySelector('dialog');
  const get=async url=>{const r=await fetch(url);if(!r.ok)throw Error();return r.json()};
- let session,all,rows=[],index=0,choice=0,savedOnly=false,talking=false,rate=1,cc=true,player,ready=false;
+ let session,all,rows=[],index=0,choice=0,savedOnly=false,rate=1,cc=true,player,ready=false;
  try{
   [all,session]=await Promise.all([get('/api/bee-clips'),get('/api/auth/session')]);
  }catch{$('phrase').textContent='Chưa tải được bài. Hãy thử tải lại trang.';return}
@@ -15,11 +15,8 @@
  const cue=()=>current()?.clips[choice];
  function panel(){
   const box=$('content'),r=current();
-  $('words').classList.toggle('selected',!talking);
-  $('talk').classList.toggle('selected',talking);
   box.replaceChildren();
   if(!r)return;
-  if(talking){window.SpeakyDiscussion.mount(box,{publicationId:r.thread});return}
   function add(tag,text,parent=box){
    const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
   }
@@ -37,20 +34,12 @@
    const words=saved();
    words.has(r.phrase)?words.delete(r.phrase):words.add(r.phrase);
    try{localStorage.setItem(key,JSON.stringify([...words]))}catch{$('notice').textContent='Không thể lưu trên thiết bị này.';return}
-   if(savedOnly)filter();else panel();
+   if(savedOnly)filter();else btn.textContent=words.has(r.phrase)?'♥ Đã lưu':'♡ Lưu cụm từ';
   };
   add('p','Bật CC để đọc phụ đề của video gốc.');
  }
- const stamp=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
  function controls(){
   const clip=cue();
-  $('choices').replaceChildren();
-  current().clips.forEach((c,i)=>{
-   const b=document.createElement('button');b.textContent=(i+1)+' · '+c.speaker;
-   const time=document.createElement('small');time.textContent=stamp(c.start)+' – '+stamp(c.end);b.append(time);
-   b.classList.toggle('selected',i===choice);b.setAttribute('aria-pressed',i===choice);
-   b.onclick=()=>play(i);$('choices').append(b);
-  });
   $('source').href='https://www.youtube.com/watch?v='+clip.video+'&t='+clip.start+'s';
   $('notice').textContent='';
  }
@@ -94,6 +83,12 @@
   $('empty').hidden=!!r;
   document.querySelector('aside').hidden=!r;
   panel();
+  const thread=$('thread');
+  if(thread.dataset.id!==r?.thread){
+   thread.replaceChildren();
+   thread.dataset.id=r?.thread||'';
+   if(r)window.SpeakyDiscussion.mount(thread,{publicationId:r.thread});
+  }
   if(!r){dispose();history.replaceState(null,'','?q='+encodeURIComponent($('query').value));return}
   $('counter').textContent=(i+1)+'/'+rows.length;
   $('phrase').textContent=r.phrase;
@@ -112,8 +107,6 @@
  $('saved').onclick=()=>{savedOnly=true;$('query').value='';filter()};
  let timer;
  $('query').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>filter(),320)};
- $('words').onclick=()=>{talking=false;panel()};
- $('talk').onclick=()=>{talking=true;panel()};
  $('replay').onclick=()=>play(choice);
  $('speed').onclick=()=>{
   if(!ready){$('notice').textContent='Chờ trình phát YouTube kết nối.';return}
