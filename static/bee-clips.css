@@ -125,3 +125,8 @@ aside>*{flex:none}
 
 nav .library-link{color:#f0d295}
 @media(max-width:1070px){nav .library-link{display:block}}
+
+.viewer:has(#library-return:not([hidden])){display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px}
+#library-return{justify-self:start;display:inline-flex;align-items:center;min-height:38px;padding:5px 12px;border:1px solid #705d40;border-radius:20px;color:#f0d295;background:#26231f;font-size:.875rem;font-weight:600}
+#library-return:hover{background:#393329}
+#library-return:focus-visible{outline:2px solid #f0d295;outline-offset:2px}
