@@ -3217,7 +3217,7 @@ def answer_infographic(key: str, request: Request, index: int = 0, view: str = '
 
 
 # The discovery cache is separate from all existing learning and chat databases.
-from auto_discovery import DiscoveryStore, TOPICS as DISCOVERY_TOPICS
+from auto_discovery import DiscoveryStore, YouTubeDiscovery, TOPICS as DISCOVERY_TOPICS
 discovery = DiscoveryStore(DATA_DIR / 'auto_discovery.db')
 
 
@@ -3233,6 +3233,36 @@ def stop_discovery():
 
 from phrase_lessons import LESSONS, suggestions, phrase_hearts
 from bee_topic_verification import verify_topics
+from bee_suggestion_sources import candidate_list, run_due as run_bee_source_search
+
+bee_source_stop = threading.Event()
+
+
+@app.on_event("startup")
+def start_bee_source_search():
+    key = os.getenv("YOUTUBE_DATA_API_KEY", "").strip()
+    if not CLOUD or not key:
+        return
+
+    def search_pending():
+        provider = YouTubeDiscovery(key)
+        while not bee_source_stop.is_set():
+            try:
+                run_bee_source_search(
+                    DATA_DIR / "phrase_suggestions.db", provider,
+                    {row["phrase"] for row in LESSONS},
+                )
+            except (sqlite3.Error, ValueError, KeyError):
+                print("Bee Clips source search could not process the queue", flush=True)
+            bee_source_stop.wait(60)
+
+    bee_source_stop.clear()
+    threading.Thread(target=search_pending, daemon=True, name="bee-source-search").start()
+
+
+@app.on_event("shutdown")
+def stop_bee_source_search():
+    bee_source_stop.set()
 
 
 @app.on_event('startup')
@@ -3300,6 +3330,14 @@ def list_suggestions(request: Request):
     if request.state.actor.role != 'admin':
         raise HTTPException(403, 'Administrator only')
     return suggestions(DATA_DIR / 'phrase_suggestions.db')
+
+
+@app.get('/api/admin/bee-suggestion-sources')
+def list_bee_suggestion_sources(request: Request):
+    if request.state.actor.role != 'admin':
+        raise HTTPException(403, 'Administrator only')
+    path = DATA_DIR / 'phrase_suggestions.db'
+    return candidate_list(path, suggestions(path))
 
 
 @app.get('/api/discovery')

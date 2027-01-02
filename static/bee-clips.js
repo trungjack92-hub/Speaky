@@ -284,7 +284,36 @@
  $('queue').hidden=session.role!=='admin';
  $('queue').onclick=async()=>{
   dialog.showModal();
-  try{$('response').textContent=(await get('/api/admin/bee-suggestions')).join(' · ')||'Chưa có đề xuất.'}
+  $('response').textContent='Đang tải đề xuất…';
+  try{
+   const rows=await get('/api/admin/bee-suggestion-sources');
+   const results=rows.map(row=>{
+    const entry=document.createElement('div');
+    const title=document.createElement('strong');
+    title.textContent=row.phrase;
+    entry.append(title);
+    if(!row.videos?.length){
+     const status=document.createElement('p');
+     status.textContent=row.videos?'Chưa tìm thấy video từ các kênh ưu tiên.':'Đang chờ tìm video.';
+     entry.append(status);
+    }else{
+     const list=document.createElement('ul');
+     for(const video of row.videos){
+      const item=document.createElement('li');
+      const link=document.createElement('a');
+      link.href='https://www.youtube.com/watch?v='+encodeURIComponent(video.video_id);
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      link.textContent=video.channel+' · '+video.title;
+      item.append(link);
+      list.append(item);
+     }
+     entry.append(list);
+    }
+    return entry;
+   });
+   $('response').replaceChildren(...(results.length?results:['Chưa có đề xuất.']));
+  }
   catch{$('response').textContent='Không thể tải danh sách.'}
  };
  const term=(params.get('q')||'').toLowerCase();
