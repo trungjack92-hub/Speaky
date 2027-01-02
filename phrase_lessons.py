@@ -7,8 +7,7 @@ from pathlib import Path
 from uuid import uuid5, NAMESPACE_URL
 from fastapi import HTTPException
 
-def catalogue():
-    lessons = json.loads(Path(__file__).with_name('phrase_trios.json').read_text('utf8'))
+def prepare_lessons(lessons):
     for row in lessons:
         clips = row['clips']
         if (len(clips) != 7 or len({c['speaker'] for c in clips}) != 7
@@ -21,6 +20,10 @@ def catalogue():
             c['end'] = (c['offset'] + c['duration'] + 999)//1000 + 2
         row['thread'] = uuid5(NAMESPACE_URL, 'https://fluenbee.com/phrases/'+row['phrase']).hex
     return lessons
+
+def catalogue():
+    return prepare_lessons(json.loads(Path(__file__).with_name('phrase_trios.json').read_text('utf8')))
+
 
 LESSONS = catalogue()
 

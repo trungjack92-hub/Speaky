@@ -3232,6 +3232,18 @@ def stop_discovery():
 
 
 from phrase_lessons import LESSONS, suggestions, phrase_hearts
+from bee_topic_verification import verify_topics
+
+
+@app.on_event('startup')
+def start_bee_topic_verification():
+    if CLOUD and gemini_key():
+        threading.Thread(
+            target=verify_topics,
+            args=(DATA_DIR / 'bee_topic_verification.db', load_gemini_youtube_captions),
+            daemon=True,
+            name='bee-topic-verification',
+        ).start()
 
 
 @app.get('/api/bee-context')
