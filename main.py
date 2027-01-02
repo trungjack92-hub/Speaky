@@ -3234,6 +3234,7 @@ def stop_discovery():
 from phrase_lessons import LESSONS, suggestions, phrase_hearts
 from bee_topic_verification import verify_topics
 from bee_food_clips import run_food_verification
+from bee_suggestion_sources import candidate_list, run_due as run_bee_source_search
 
 
 def find_food_words(video, duration, words):
