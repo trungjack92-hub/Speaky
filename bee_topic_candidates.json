@@ -83,6 +83,41 @@
         "offset": 6824000,
         "duration": 6000,
         "source": "https://lexfridman.com/elon-musk-4-transcript/"
+      },
+      {
+        "video": "9xz8i90Hp2A",
+        "speaker": "Saagar Enjeti",
+        "offset": 3581000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/saagar-enjeti-2-transcript/"
+      },
+      {
+        "video": "r4wLXNydzeY",
+        "speaker": "John Mearsheimer",
+        "offset": 6577000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/john-mearsheimer-transcript/"
+      },
+      {
+        "video": "ZPUtA3W-7_I",
+        "speaker": "Narendra Modi",
+        "offset": 5607000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/narendra-modi-transcript/"
+      },
+      {
+        "video": "Rz-4ulRKnz4",
+        "speaker": "Jennifer Burns",
+        "offset": 4151000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/jennifer-burns-transcript/"
+      },
+      {
+        "video": "qa-wl8_wpZA",
+        "speaker": "Serhii Plokhy",
+        "offset": 3450000,
+        "duration": 6000,
+        "source": "https://lexfridman.com/serhii-plokhy-transcript/"
       }
     ]
   },
