@@ -209,7 +209,7 @@ async def protect(request: Request, call_next):
 @app.get('/api/auth/session')
 def auth_session(request: Request):
     actor = request.state.actor
-    return {"role":actor.role,"name":actor.name,"accountKey":actor.owner,"public":PUBLIC_ACCESS,
+    return {"role":actor.role,"name":web_registry.display_name(actor),"accountKey":actor.owner,"public":PUBLIC_ACCESS,
             "suspended":getattr(request.state,"suspended",False),
             "adminChatLinked":actor.role=="admin" and AUTH and READY and admin_bridge_configured()}
 

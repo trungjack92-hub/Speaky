@@ -72,7 +72,7 @@
        label.append(input);
        form.append(label);
      }
-     field('nickname','Preferred name',60);
+     field('nickname','Display name / Tên hiển thị',60);
      field('language','Native language',60);
      field('level','English level (CEFR)',0,'select');
      field('goal','Learning goal',160,'textarea');
@@ -91,13 +91,15 @@
          const saved=await json('/api/me/profile',data,{'X-Speaky-Account':state.accountKey});
          for(const key in fields)fields[key].value=saved[key];
          preview(saved.nickname);
+         state.name=saved.nickname||profile.name;
+         $('accountLabel').textContent=state.name;
          status.textContent='Profile saved.';
        }catch(error){status.textContent=error.message}
        finally{for(const input of form.elements)input.disabled=false}
      };
      status.textContent='';
      dialog.insertBefore(intro,status);
-     dialog.insertBefore(node('small','Only you can see these details. Your chat name stays the same.'),status);
+     dialog.insertBefore(node('small','Your display name appears on your dashboard and profile. Leave it blank to use your community name. Your chat name stays the same.'),status);
      dialog.insertBefore(form,status);
    }catch(error){status.textContent=error.message}
  }
